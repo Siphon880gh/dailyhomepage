@@ -69,3 +69,14 @@ test('news parse rejects junk and builds feed urls', function () {
     eq(news_feed_url('', $cfg), 'https://news.google.com/rss?hl=en-US&gl=US&ceid=US%3Aen');
     ok(strpos(news_feed_url('ai chips', $cfg), '/rss/search?q=ai%20chips&') !== false);
 });
+
+test('dh_cached bypass skips fresh cache but still falls back to it on failure', function () {
+    $key = 'test-bypass|' . uniqid();
+    dh_cached($key, 3600, function () { return array('ok' => true, 'v' => 1); });
+    $b = dh_cached($key, 3600, function () { return array('ok' => true, 'v' => 2); }, true);
+    eq($b['v'], 2);
+    $c = dh_cached($key, 3600, function () { throw new Exception('down'); }, true);
+    eq($c['v'], 2);
+    eq($c['stale'], true);
+    @unlink(dh_cache_dir() . '/' . sha1($key) . '.json');
+});

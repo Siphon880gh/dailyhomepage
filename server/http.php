@@ -45,11 +45,11 @@ function dh_cache_dir()
 
 // Returns fresh cache, else calls $fn and caches it. If $fn fails and an old
 // value exists, returns the old value with 'stale' => true. Rethrows otherwise.
-function dh_cached($key, $ttl, $fn)
+function dh_cached($key, $ttl, $fn, $bypass = false)
 {
     $file = dh_cache_dir() . '/' . sha1($key) . '.json';
     $cached = is_file($file) ? json_decode(@file_get_contents($file), true) : null;
-    if (is_array($cached) && isset($cached['t']) && time() - $cached['t'] < $ttl) {
+    if (!$bypass && is_array($cached) && isset($cached['t']) && time() - $cached['t'] < $ttl) {
         return $cached['data'];
     }
     try {

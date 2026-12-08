@@ -29,7 +29,7 @@ function stocks_quote_row($symbol, $q)
     );
 }
 
-function stocks_fetch($symbols, $key)
+function stocks_fetch($symbols, $key, $bypass = false)
 {
     $rows = array();
     foreach ($symbols as $s) {
@@ -37,7 +37,7 @@ function stocks_fetch($symbols, $key)
             $rows[] = dh_cached('quote|' . $s, 60, function () use ($s, $key) {
                 $q = dh_http_get_json('https://finnhub.io/api/v1/quote?symbol=' . rawurlencode($s) . '&token=' . rawurlencode($key));
                 return stocks_quote_row($s, $q);
-            });
+            }, $bypass);
         } catch (Exception $e) {
             $msg = $e->getMessage();
             if (strpos($msg, 'HTTP 401') !== false || strpos($msg, 'HTTP 403') !== false) {
