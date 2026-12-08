@@ -1,7 +1,8 @@
 // Daily Homepage bootstrap.
 import { db, openDB } from './db.js';
 import { greeting } from './lib/util.js';
-import { normalizeLayout } from './lib/layout.js';
+import { normalizeLayout, defaultLayout, moveModule, toggleHidden, toggleWide, hiddenItems } from './lib/layout.js';
+import { h, button } from './dom.js';
 import { MODULES } from './modules/registry.js';
 import { createShell } from './shell.js';
 
@@ -37,8 +38,50 @@ async function main() {
     makeCtx: (mod, extra) => ({ db, config, api, notify: (id) => shell.refresh(id), ...extra }),
   });
   let layout = normalizeLayout(await db.getSetting('layout', null), MODULES);
-  shell.render(layout);
+  let customizing = false;
+  const bar = document.getElementById('customize-bar');
+  const toggleBtn = document.getElementById('customize-toggle');
+  const titleOf = (id) => (MODULES.find((m) => m.id === id) || {}).title || id;
+
+  async function update(next) {
+    layout = next;
+    await db.setSetting('layout', layout);
+    draw();
+  }
+
+  function controls(item) {
+    return h('div', { class: 'customize-tools' },
+      button('↑', () => update(moveModule(layout, item.id, -1)), 'btn small'),
+      button('↓', () => update(moveModule(layout, item.id, 1)), 'btn small'),
+      button(item.wide ? 'Normal' : 'Wide', () => update(toggleWide(layout, item.id)), 'btn small'),
+      h('button', { type: 'button', class: 'btn small danger', 'data-action': 'hide', onclick: () => update(toggleHidden(layout, item.id)) }, 'Hide'));
+  }
+
+  function drawBar() {
+    bar.hidden = !customizing;
+    toggleBtn.textContent = customizing ? 'Done' : 'Customize';
+    toggleBtn.classList.toggle('primary', customizing);
+    if (!customizing) return;
+    const hidden = hiddenItems(layout);
+    bar.replaceChildren(
+      h('span', { class: 'muted' }, 'Reorder, resize, or hide modules. '),
+      hidden.length ? h('span', { class: 'row' }, 'Hidden:', hidden.map((x) =>
+        h('button', { type: 'button', class: 'btn small', 'data-show': x.id, onclick: () => update(toggleHidden(layout, x.id)) }, '+ ' + titleOf(x.id)))) : null,
+      h('button', { type: 'button', class: 'btn small', id: 'reset-layout', onclick: () => update(defaultLayout(MODULES)) }, 'Reset layout'));
+  }
+
+  function draw() {
+    drawBar();
+    shell.render(layout, { customizing, onCustomize: controls });
+    if (!hiddenItems(layout).length || layout.some((x) => !x.hidden)) return;
+    // Guardrail: everything hidden.
+    document.getElementById('grid').append(h('div', { class: 'state-empty' }, 'All modules are hidden. ', button('Reset layout', () => update(defaultLayout(MODULES)))));
+  }
+
+  toggleBtn.addEventListener('click', () => { customizing = !customizing; draw(); });
+  draw();
   window.dh.shell = shell;
+  window.dh.getLayout = () => layout;
   window.dh.ready = true;
 }
 

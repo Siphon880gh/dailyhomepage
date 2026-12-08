@@ -37,3 +37,5 @@ textarea { width:100%; resize:vertical; }
 .small { font-size:12px; }
 a { color:var(--accent); text-decoration:none; }
 a:hover { text-decoration:underline; }
+.customize-bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:8px 24px 0; padding:8px 12px; background:#eef2ff; border:1px solid #c7d2fe; border-radius:8px; }
+.customize-tools { display:flex; gap:4px; }

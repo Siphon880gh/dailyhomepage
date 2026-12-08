@@ -31,6 +31,20 @@ check('local modules are not in error state', async (p) => {
   return true;
 });
 
+// E1.M2: customizable layout persisted
+check('hide a module via Customize, persists across reload, reset restores', async (p) => {
+  await p.evaluate(`document.getElementById('customize-toggle').click(), true`);
+  await p.evaluate(`document.querySelector('[data-module="news"] [data-action="hide"]').click(), true`);
+  await p.waitFor(`!document.querySelector('[data-module="news"]')`);
+  await p.reload();
+  if (await p.evaluate(`!!document.querySelector('[data-module="news"]')`)) throw new Error('news visible after reload');
+  await p.evaluate(`document.getElementById('customize-toggle').click(), true`);
+  await p.evaluate(`document.getElementById('reset-layout').click(), true`);
+  await p.waitFor(`!!document.querySelector('[data-module="news"]')`);
+  await p.evaluate(`document.getElementById('customize-toggle').click(), true`);
+  return true;
+});
+
 // @checks-end
 
 const p = await launch();
