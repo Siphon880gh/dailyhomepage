@@ -101,6 +101,20 @@ check('quick-add #tag creates a tag chip that filters notes', async (p) => {
   return true;
 });
 
+// E6.M2: flashcards review
+check('seeded deck has due cards and grading reduces due count', async (p) => {
+  await p.waitFor(`document.querySelector('[data-module="flashcards"]').dataset.state === 'ready'`);
+  const before = await p.evaluate(`Number(document.getElementById('due-count').dataset.count)`);
+  if (!(before > 0)) throw new Error('no due cards seeded');
+  await p.evaluate(`document.querySelector('[data-module="flashcards"] .start-review').click(), true`);
+  await p.waitFor(`!!document.querySelector('[data-module="flashcards"] .show-answer')`);
+  await p.evaluate(`document.querySelector('[data-module="flashcards"] .show-answer').click(), true`);
+  await p.waitFor(`!!document.querySelector('[data-module="flashcards"] .grade-good')`);
+  await p.evaluate(`document.querySelector('[data-module="flashcards"] .grade-good').click(), true`);
+  await p.waitFor(`Number(document.getElementById('due-count').dataset.count) === ${before - 1}`);
+  return true;
+});
+
 // @checks-end
 
 const p = await launch();
