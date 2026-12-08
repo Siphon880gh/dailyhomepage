@@ -31,6 +31,15 @@ export function greeting(hour) {
   return 'Good evening';
 }
 
+export function timeUntil(diffMs) {
+  if (diffMs <= 0) return 'now';
+  const h = Math.floor(diffMs / 3600000);
+  const m = Math.floor((diffMs % 3600000) / 60000);
+  if (h >= 48) return Math.ceil(diffMs / 86400000) + 'd';
+  if (h >= 1) return h + 'h' + (m ? ' ' + m + 'm' : '');
+  return m + 'm';
+}
+
 export function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }

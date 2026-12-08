@@ -1,4 +1,4 @@
-import { h, emptyState, settingsToggle, field, icon, disclosure } from '../dom.js';
+import { h, emptyState, settingsToggle, field, icon, disclosure, openPopoverMenu } from '../dom.js';
 import { timeSince } from '../lib/visits.js';
 
 const PAGE_SIZE = 10;
@@ -132,31 +132,14 @@ export default {
     }
 
     function showPinMenu(it, btn, pinned) {
-      if (closeMenu) { closeMenu(); return; }
-
-      const makeItem = (label, cb) => h('button', { type: 'button', class: 'pin-menu-item',
-        onclick: () => { cb(); if (closeMenu) { closeMenu(); closeMenu = null; } redraw(); } }, label);
-
-      const menuItems = pinned
-        ? [makeItem('Unpin', () => doUnpin(it.link))]
-        : [makeItem('Pin for 24 hours', () => doPinItem(it, '24h')), makeItem('Pin permanently', () => doPinItem(it, 'permanent'))];
-
-      const menu = h('div', { class: 'pin-menu' }, ...menuItems);
-      document.body.append(menu);
-
-      const rect = btn.getBoundingClientRect();
-      menu.style.top = (rect.bottom + 6) + 'px';
-      menu.style.right = (window.innerWidth - rect.right) + 'px';
-
-      const dismiss = (e) => {
-        if (!menu.contains(e.target)) {
-          menu.remove();
-          closeMenu = null;
-          document.removeEventListener('click', dismiss, true);
-        }
-      };
-      closeMenu = () => { menu.remove(); closeMenu = null; document.removeEventListener('click', dismiss, true); };
-      setTimeout(() => document.addEventListener('click', dismiss, true), 0);
+      if (closeMenu) { closeMenu(); closeMenu = null; return; }
+      const items = pinned
+        ? [{ label: 'Unpin', onclick: () => doUnpin(it.link) }]
+        : [{ label: 'Pin for 24 hours', onclick: () => doPinItem(it, '24h') }, { label: 'Pin permanently', onclick: () => doPinItem(it, 'permanent') }];
+      closeMenu = openPopoverMenu(btn, items.map((item) => ({
+        ...item,
+        onclick: () => { item.onclick(); redraw(); },
+      })));
     }
 
     el.append(bodyEl, paginationEl);

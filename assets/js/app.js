@@ -1,10 +1,13 @@
 // Daily Homepage bootstrap.
 import { db, openDB } from './db.js';
 import { greeting } from './lib/util.js';
-import { normalizeLayout, defaultLayout, moveModule, toggleHidden, toggleWide, hiddenItems } from './lib/layout.js';
-import { h, button } from './dom.js';
+import { normalizeLayout, defaultLayout, reorderVisible, toggleHidden, toggleWide, hiddenItems } from './lib/layout.js';
+import { enableDragSort, flipCards } from './dragsort.js';
+import { h, button, iconButton, icon, segmented } from './dom.js';
 import { MODULES } from './modules/registry.js';
-import { createShell } from './shell.js';
+import { createDeckModule } from './modules/deck.js';
+import { createShell, applyFeatured } from './shell.js';
+import { enableMasonry } from './masonry.js';
 import { runSeeds } from './seed.js';
 
 const config = window.DH_CONFIG || {};
@@ -12,12 +15,61 @@ window.dh = { ready: false, db, config, modules: MODULES };
 
 function renderHeader() {
   const now = new Date();
-  document.getElementById('greeting-text').textContent = greeting(now.getHours());
+  const hour = now.getHours();
+  document.getElementById('greeting-text').textContent = greeting(hour);
   // Fixed single-user session: Weng is always logged in (no logout in MVP).
   document.getElementById('user-name').textContent = config.user || 'Weng';
   document.getElementById('today-date').textContent = now.toLocaleDateString(undefined, {
-    weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
+    weekday: 'long', month: 'long', day: 'numeric',
   });
+  const daytime = hour >= 6 && hour < 18;
+  const glyph = document.getElementById('day-glyph');
+  glyph.dataset.time = daytime ? 'day' : 'night';
+  glyph.replaceChildren(icon(daytime ? 'sun' : 'moon'));
+}
+
+// Theme switcher: System / Light / Dark. Saved in localStorage (applied before paint in index.php).
+const THEMES = [
+  { id: 'system', label: 'Match system', icon: 'monitor' },
+  { id: 'light', label: 'Light', icon: 'sun' },
+  { id: 'dark', label: 'Dark', icon: 'moon' },
+];
+function readTheme() {
+  try { const t = localStorage.getItem('dh.theme'); return t === 'light' || t === 'dark' ? t : 'system'; } catch (e) { return 'system'; }
+}
+function applyTheme(t) {
+  const root = document.documentElement;
+  if (t === 'system') delete root.dataset.theme; else root.dataset.theme = t;
+  try { if (t === 'system') localStorage.removeItem('dh.theme'); else localStorage.setItem('dh.theme', t); } catch (e) { /* storage blocked: applies for this visit only */ }
+}
+function renderThemeSwitch() {
+  const wrap = document.getElementById('theme-switch');
+  let current = readTheme();
+  const buttons = THEMES.map((t) => h('button', {
+    type: 'button', role: 'radio', class: 'theme-option', dataset: { theme: t.id }, 'aria-label': t.label, title: t.label,
+    onclick: () => select(t.id, true),
+  }, icon(t.icon)));
+  function select(id, focus) {
+    current = id;
+    applyTheme(id);
+    wrap.dataset.value = id;
+    buttons.forEach((b) => {
+      const on = b.dataset.theme === id;
+      b.setAttribute('aria-checked', String(on));
+      b.tabIndex = on ? 0 : -1;
+      if (on && focus) b.focus();
+    });
+  }
+  // Arrow keys move between options (radio group pattern).
+  wrap.addEventListener('keydown', (e) => {
+    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const i = THEMES.findIndex((t) => t.id === current);
+    select(THEMES[(i + step + THEMES.length) % THEMES.length].id, true);
+  });
+  wrap.replaceChildren(h('span', { class: 'theme-thumb', 'aria-hidden': 'true' }), ...buttons);
+  select(current, false);
 }
 
 async function api(path, options = {}) {
@@ -32,9 +84,10 @@ async function api(path, options = {}) {
 
 // Decision 4: last visit per tracked site from Chrome's local history (via PHP).
 async function getChromeHistory(sites) {
-  if (!sites.length) return { available: true, results: {} };
+  const targets = sites.filter((s) => s.url && /^https?:\/\//i.test(s.url));
+  if (!targets.length) return { available: true, results: {} };
   try {
-    const r = await api('api/history.php', { body: { targets: sites.map((s) => ({ id: s.id, url: s.url })) } });
+    const r = await api('api/history.php', { body: { targets: targets.map((s) => ({ id: s.id, url: s.url })) } });
     return { available: !!r.available, reason: r.reason || null, results: r.results || {} };
   } catch (e) {
     return { available: false, reason: 'history endpoint unreachable', results: {} };
@@ -43,64 +96,129 @@ async function getChromeHistory(sites) {
 
 async function main() {
   renderHeader();
+  renderThemeSwitch();
   await openDB();
   await runSeeds(db);
+
+  // Build full module list: static modules + one tile per deck
+  const decks = await db.getAll('decks');
+  const deckModules = decks.map(d => createDeckModule(d));
+  const allModules = [...MODULES, ...deckModules];
+  window.dh.modules = allModules;
+
+  const grid = document.getElementById('grid');
   const shell = createShell({
-    grid: document.getElementById('grid'),
-    modules: MODULES,
+    grid,
+    modules: allModules,
     makeCtx: (mod, extra) => ({ db, config, api, getChromeHistory, notify: (id) => shell.refresh(id), ...extra }),
   });
-  let layout = normalizeLayout(await db.getSetting('layout', null), MODULES);
+  let layout = normalizeLayout(await db.getSetting('layout', null), allModules);
   let customizing = false;
+  let mode = (await db.getSetting('layout.mode', 'mosaic')) === 'even' ? 'even' : 'mosaic';
+  let featured = Math.max(0, Math.min(3, Number(await db.getSetting('layout.featured', 0)) || 0));
   const bar = document.getElementById('customize-bar');
   const toggleBtn = document.getElementById('customize-toggle');
-  const titleOf = (id) => (MODULES.find((m) => m.id === id) || {}).title || id;
+  const titleOf = (id) => (allModules.find((m) => m.id === id) || {}).title || id;
 
-  async function update(next) {
+  async function update(next, focusSel) {
     layout = next;
     await db.setSetting('layout', layout);
     draw();
+    // Keep keyboard focus on the control that was used, now in its re-rendered card.
+    if (focusSel) { const el = document.querySelector(focusSel); if (el && !el.disabled) el.focus(); }
   }
 
+  // Customize controls: a drag handle (also arrow-key reorder) plus resize and hide.
   function controls(item) {
-    return h('div', { class: 'customize-tools' },
-      button('↑', () => update(moveModule(layout, item.id, -1)), 'btn small'),
-      button('↓', () => update(moveModule(layout, item.id, 1)), 'btn small'),
-      button(item.wide ? 'Normal' : 'Wide', () => update(toggleWide(layout, item.id)), 'btn small'),
-      h('button', { type: 'button', class: 'btn small danger', 'data-action': 'hide', onclick: () => update(toggleHidden(layout, item.id)) }, 'Hide'));
+    const sel = (a) => `[data-module="${item.id}"] [data-action="${a}"]`;
+    const name = titleOf(item.id);
+    return [
+      h('button', { type: 'button', class: 'btn icon-btn small drag-handle', 'data-action': 'drag', 'aria-label': `Reorder ${name}: drag, or use the arrow keys`, title: 'Drag to reorder' }, icon('grip')),
+      h('div', { class: 'customize-tools' },
+        iconButton(item.wide ? 'narrow' : 'widen', item.wide ? `Make ${name} normal width` : `Make ${name} wide`, () => update(toggleWide(layout, item.id), sel('wide')), 'small', { 'data-action': 'wide' }),
+        iconButton('eyeOff', `Hide ${name}`, () => update(toggleHidden(layout, item.id)), 'small danger', { 'data-action': 'hide' })),
+    ];
+  }
+
+  // Mosaic (cards keep their own height) or even rows; and how many leading cards are featured.
+  const mason = enableMasonry(grid);
+  const settle = () => { applyFeatured(grid, featured); mason.relayout(); };
+  grid.classList.toggle('is-mosaic', mode === 'mosaic');
+  function setLayoutMode(next) {
+    mode = next;
+    db.setSetting('layout.mode', mode);
+    flipCards(grid, () => { grid.classList.toggle('is-mosaic', mode === 'mosaic'); settle(); });
+  }
+  function setFeatured(n) {
+    featured = n;
+    db.setSetting('layout.featured', featured);
+    flipCards(grid, settle);
+  }
+
+  // Drag and drop: the DOM is already in its new order on drop, so save without re-rendering.
+  enableDragSort(grid, {
+    isActive: () => customizing,
+    labelOf: titleOf,
+    onReorder: settle,
+    onCommit: (ids) => { layout = reorderVisible(layout, ids); db.setSetting('layout', layout); },
+  });
+
+  async function resetLayout() {
+    featured = 0;
+    db.setSetting('layout.featured', 0);
+    if (mode !== 'mosaic') setLayoutMode('mosaic');
+    await update(defaultLayout(allModules));
   }
 
   function drawBar() {
     bar.hidden = !customizing;
-    toggleBtn.textContent = customizing ? 'Done' : 'Customize';
+    toggleBtn.replaceChildren(icon(customizing ? 'check' : 'layout'), h('span', {}, customizing ? 'Done' : 'Customize'));
+    // Customize is occasional: a quiet ghost button until the mode is on.
     toggleBtn.classList.toggle('primary', customizing);
+    toggleBtn.classList.toggle('link', !customizing);
+    toggleBtn.setAttribute('aria-pressed', String(customizing));
+    document.body.classList.toggle('is-customizing', customizing);
     if (!customizing) return;
     const hidden = hiddenItems(layout);
     bar.replaceChildren(...[
-      h('span', { class: 'muted' }, 'Reorder, resize, or hide modules. '),
-      hidden.length ? h('span', { class: 'row' }, 'Hidden:', hidden.map((x) =>
-        h('button', { type: 'button', class: 'btn small', 'data-show': x.id, onclick: () => update(toggleHidden(layout, x.id)) }, '+ ' + titleOf(x.id)))) : null,
-      h('button', { type: 'button', class: 'btn small', id: 'reset-layout', onclick: () => update(defaultLayout(MODULES)) }, 'Reset layout'),
+      h('p', { class: 'customize-hint' }, 'Drag cards by their header to reorder. Changes save as you go.'),
+      h('div', { class: 'customize-options' },
+        segmented('Layout', [{ value: 'mosaic', label: 'Mosaic', title: 'Cards keep their own height' }, { value: 'even', label: 'Even rows', title: 'Cards in a row share one height' }], mode, setLayoutMode),
+        segmented('Feature', [{ value: 0, label: 'None' }, { value: 1, label: '1' }, { value: 2, label: '2' }, { value: 3, label: '3' }].map((o) => ({ ...o, title: o.value ? `Make the first ${o.value === 1 ? 'card' : o.value + ' cards'} larger` : 'No featured cards' })),
+          featured, (v) => setFeatured(Number(v)))),
+      hidden.length ? h('div', { class: 'customize-hidden' }, h('span', { class: 'customize-label' }, 'Hidden:'), hidden.map((x) =>
+        h('button', { type: 'button', class: 'chip chip-add', 'data-show': x.id, onclick: () => update(toggleHidden(layout, x.id)) }, icon('eye'), h('span', {}, 'Show ' + titleOf(x.id))))) : null,
+      h('button', { type: 'button', class: 'btn small link', id: 'reset-layout', onclick: resetLayout }, icon('reset'), h('span', {}, 'Reset layout')),
     ].filter(Boolean));
   }
 
+  let firstDraw = true;
   function draw() {
+    // Only the first render plays the entrance; later redraws (customize, reorder) appear at once.
+    if (!firstDraw) grid.classList.remove('is-entering');
+    firstDraw = false;
     drawBar();
-    shell.render(layout, { customizing, onCustomize: controls });
+    shell.render(layout, { customizing, onCustomize: controls, featured });
     if (!hiddenItems(layout).length || layout.some((x) => !x.hidden)) return;
     // Guardrail: everything hidden.
-    document.getElementById('grid').append(h('div', { class: 'state-empty' }, 'All modules are hidden. ', button('Reset layout', () => update(defaultLayout(MODULES)))));
+    grid.append(h('div', { class: 'state-empty all-hidden' },
+      h('div', { class: 'state-empty-body' }, h('p', {}, 'Every module is hidden.'),
+        h('div', { class: 'row' }, button('Reset layout', () => update(defaultLayout(allModules)), 'btn primary', 'reset')))));
   }
 
   toggleBtn.addEventListener('click', () => { customizing = !customizing; draw(); });
   draw();
+  // The staggered entrance plays once, on first load only.
+  setTimeout(() => grid.classList.remove('is-entering'), 1600);
   window.dh.shell = shell;
   window.dh.getLayout = () => layout;
   window.dh.ready = true;
 }
 
 main().catch((err) => {
-  document.getElementById('grid').innerHTML = '<p class="state-error">Could not open local storage: ' + String(err && err.message) + '</p>';
+  const grid = document.getElementById('grid');
+  grid.classList.remove('is-entering');
+  grid.innerHTML = '<p class="state-error">Couldn\'t open local storage: ' + String(err && err.message) + '. Check that this browser allows IndexedDB for this site, then reload.</p>';
   window.dh.ready = true;
   throw err;
 });

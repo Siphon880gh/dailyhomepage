@@ -7,3 +7,11 @@
     RewriteEngine On
     RewriteRule (^|/)(\.git|server|tests|scripts)(/|$) - [F,L]
 </IfModule>
+
+# JS modules import each other without version stamps, so make browsers revalidate
+# JS/CSS on every load (a cheap 304 when unchanged) instead of reusing stale copies.
+<IfModule mod_headers.c>
+    <FilesMatch "\.(js|css)$">
+        Header set Cache-Control "no-cache"
+    </FilesMatch>
+</IfModule>

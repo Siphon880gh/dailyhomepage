@@ -16,26 +16,73 @@ const SEEDS = {
 SEEDS.sites = async (db) => {
   const now = Date.now();
   const items = [
-    { title: 'Hacker News', url: 'https://news.ycombinator.com/', intervalDays: 1 },
-    { title: 'WengTeachesCode on YouTube', url: 'https://www.youtube.com/@WengTeachesCode/', intervalDays: 7 },
+    { title: 'Hacker News', url: 'https://news.ycombinator.com/', intervalDays: null },
+    { title: 'WengTeachesCode on YouTube', url: 'https://www.youtube.com/@WengTeachesCode/', intervalDays: null },
     { title: 'LinkedIn', url: 'https://www.linkedin.com/', intervalDays: null },
   ];
   for (const s of items) await db.put('sites', { id: uid(), createdAt: now, lastClickAt: null, lastManualAt: null, ...s });
 };
 
-SEEDS.flashcards = async (db) => {
-  const now = Date.now();
+const PERSONAL_DECKS = [
+  {
+    name: 'Logistics',
+    cards: [
+      ["Mom's Pharmacy for Keytruda", 'Prevon Specialty'],
+      ['Reward apps at', 'Ralphs, Baskin Robbins'],
+      ['Pasadena Whole Foods Amazon Hub Lockers hours end', 'Before 9pm on weekdays, before 7pm on Sat Sun'],
+      ['Empty trash on', 'Dump into on Mon night >5pm. If lucky, Tues 7am\nDump into on Wed night >5pm. If lucky, Thurs 7am\nDump into on Fri night >5pm. If lucky, Sat 7am'],
+      ['Avoid emptying trash on', 'Likely full on any time Sunday and the hours before emptying trash on Mon, Wed, Fri (before 5pm)'],
+    ],
+  },
+  {
+    name: 'PC Workflow',
+    cards: [
+      ['Mac Dock accidentally autohide', 'CMD+OPT+D. Toggle it back on.'],
+      ['Cursor fold all levels in JS', 'CMD+SHIFT+P.. type “> fold level”'],
+    ],
+  },
+  {
+    name: 'RN Travel',
+    cards: [
+      ['Alhambra Password', 'W..5'],
+      ['GMC Password', 'NewLogin66'],
+      ['When signing in at nurseops', 'Always look at watch for date when signing in'],
+      ['At end of shift', 'Next time make sure everything on right most column and bottom right corners of cells'],
+    ],
+  },
+];
+
+async function putDeckCards(db, { name, cards }, now) {
   const deckId = uid();
-  await db.put('decks', { id: deckId, name: 'Must know', createdAt: now });
-  const cards = [
-    ['What does SM-2 stand for?', 'SuperMemo 2, the spaced repetition algorithm behind these reviews.'],
-    ['Chrome history timestamps count from…', 'Microseconds since 1601-01-01 UTC.'],
-    ['HTTP status for "Too Many Requests"?', '429'],
-  ];
+  await db.put('decks', { id: deckId, name, createdAt: now });
   for (const [front, back] of cards) {
-    await db.put('cards', { id: uid(), deckId, front, back, reps: 0, interval: 0, ease: 2.5, due: now, lapses: 0, lastReviewedAt: null, createdAt: now });
+    await db.put('cards', {
+      id: uid(), deckId, front, back, reps: 0, interval: 0, ease: 2.5, due: now, lapses: 0, lastReviewedAt: null, createdAt: now,
+    });
   }
-};
+}
+
+async function seedPersonalDecks(db) {
+  const now = Date.now();
+  for (const deck of PERSONAL_DECKS) await putDeckCards(db, deck, now);
+}
+
+SEEDS.flashcards = seedPersonalDecks;
+
+/** Replace legacy “Must know” starter deck on existing installs. */
+async function migrateLegacyMustKnowDeck(db, done) {
+  if (done.flashcardsPersonal) return;
+  const decks = await db.getAll('decks');
+  const mustKnow = decks.find((d) => d.name === 'Must know');
+  const hasPersonal = PERSONAL_DECKS.every((d) => decks.some((x) => x.name === d.name));
+  if (mustKnow) {
+    const cards = await db.getAll('cards');
+    for (const c of cards.filter((card) => card.deckId === mustKnow.id)) await db.delete('cards', c.id);
+    await db.delete('decks', mustKnow.id);
+  }
+  if (!hasPersonal) await seedPersonalDecks(db);
+  done.flashcardsPersonal = true;
+}
 
 SEEDS.habits = async (db) => {
   const now = Date.now();
@@ -51,6 +98,10 @@ export async function runSeeds(db) {
     if (done[key]) continue;
     await fn(db);
     done[key] = true;
+    changed = true;
+  }
+  if (!done.flashcardsPersonal) {
+    await migrateLegacyMustKnowDeck(db, done);
     changed = true;
   }
   if (changed) await db.setSetting('seeded', done);

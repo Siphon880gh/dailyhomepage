@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultLayout, normalizeLayout, moveModule, toggleHidden, toggleWide, visibleItems, hiddenItems } from '../../assets/js/lib/layout.js';
+import { defaultLayout, normalizeLayout, moveModule, toggleHidden, toggleWide, visibleItems, hiddenItems, reorderVisible } from '../../assets/js/lib/layout.js';
 
 const mods = [{ id: 'a', defaultWide: true }, { id: 'b' }, { id: 'c' }];
 
@@ -40,4 +40,12 @@ test('reset = defaultLayout', () => {
   const messy = toggleWide(toggleHidden(moveModule(defaultLayout(mods), 'c', -1), 'a'), 'b');
   assert.notDeepEqual(messy, defaultLayout(mods));
   assert.deepEqual(normalizeLayout(defaultLayout(mods), mods), defaultLayout(mods));
+});
+
+test('reorderVisible applies a drag order and keeps hidden slots', () => {
+  const l = [{ id: 'a' }, { id: 'b', hidden: true }, { id: 'c' }, { id: 'd' }].map((x) => ({ hidden: false, wide: false, ...x }));
+  assert.deepEqual(reorderVisible(l, ['d', 'a', 'c']).map((x) => x.id), ['d', 'b', 'a', 'c']);
+  assert.deepEqual(reorderVisible(l, ['c']).map((x) => x.id), ['c', 'b', 'a', 'd']);
+  assert.deepEqual(reorderVisible(l, ['zz', 'b', 'd']).map((x) => x.id), ['d', 'b', 'a', 'c']);
+  assert.equal(reorderVisible(l, ['d', 'a', 'c'])[1].hidden, true);
 });

@@ -44,3 +44,15 @@ export function toggleWide(layout, id) {
 
 export const visibleItems = (layout) => layout.filter((x) => !x.hidden);
 export const hiddenItems = (layout) => layout.filter((x) => x.hidden);
+
+// Apply a new order for the visible modules (e.g. after drag and drop).
+// Hidden modules keep their slots; visible ids missing from `ids` keep their relative order at the end.
+export function reorderVisible(layout, ids) {
+  const list = layout.map((x) => ({ ...x }));
+  const byId = new Map(list.map((x) => [x.id, x]));
+  const queue = [...new Set(ids)].filter((id) => byId.has(id) && !byId.get(id).hidden);
+  const rest = list.filter((x) => !x.hidden && !queue.includes(x.id)).map((x) => x.id);
+  const order = [...queue, ...rest];
+  let k = 0;
+  return list.map((x) => (x.hidden ? x : byId.get(order[k++])));
+}
