@@ -121,6 +121,13 @@ check('weather module settles to ready (data) or a handled error with retry', as
   return p.evaluate(`!!document.querySelector('[data-module="weather"] .weather-temp') || !!document.querySelector('[data-module="weather"] .state-error button')`);
 });
 
+// E7.M2: stocks
+check('stocks shows quotes or the add-key empty state', async (p) => {
+  await p.waitFor(`['ready','error'].includes(document.querySelector('[data-module="stocks"]').dataset.state)`, 20000);
+  const hasKey = await p.evaluate(`window.dh.config.hasFinnhubKey`);
+  return p.evaluate(hasKey ? `!!document.querySelector('[data-module="stocks"] table.quotes')` : `!!document.querySelector('[data-module="stocks"] .add-key')`);
+});
+
 // @checks-end
 
 const p = await launch();
