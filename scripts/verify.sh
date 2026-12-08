@@ -57,6 +57,7 @@ for f in api/*.php; do
   if [ "$f" = api/history.php ]; then http_check "$f" json GET "" available; else http_check "$f" json GET "" ok; fi
 done
 [ -e api/history.php ] && http_check "api/history.php" json POST '{"targets":[{"id":"t1","url":"https://github.com/"}]}' results
+[ -e api/stocks.php ] && http_check "api/stocks.php?symbols=AAPL" json GET "" ok
 [ -e api/weather.php ] && http_check "api/weather.php?city=New%20York&unit=c" json GET "" ok
 
 echo "== smoke (headless Chrome)"

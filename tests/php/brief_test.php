@@ -24,3 +24,22 @@ test('dh_cached caches, then serves stale on failure', function () {
     ok($threw, 'expected rethrow without cache');
     @unlink(dh_cache_dir() . '/' . sha1($key) . '.json');
 });
+
+require_once dirname(__DIR__, 2) . '/server/stocks.php';
+
+test('stocks symbols parse: uppercase, dedupe, reject junk', function () {
+    eq(stocks_parse_symbols(' aapl, msft AAPL;drop  brk.b '), array('AAPL', 'MSFT', 'BRK.B'));
+    eq(stocks_parse_symbols(''), array());
+});
+
+test('stocks quote row computes today vs yesterday', function () {
+    $r = stocks_quote_row('AAPL', array('c' => 110.0, 'pc' => 100.0, 't' => 1700000000));
+    eq($r['ok'], true);
+    eq($r['current'], 110.0);
+    eq($r['prevClose'], 100.0);
+    eq($r['change'], 10.0);
+    eq($r['changePct'], 10.0);
+    eq($r['time'], 1700000000000);
+    $bad = stocks_quote_row('ZZZZ', array('c' => 0, 'pc' => 0));
+    eq($bad['ok'], false);
+});
