@@ -83,6 +83,15 @@ check('history endpoint answers and sites module reflects availability', async (
   return true;
 });
 
+// E5.M1: quick notes
+check('quick note via UI persists across reload', async (p) => {
+  await p.evaluate(`(() => { const t = document.querySelector('[data-module="notes"] textarea[name="quick-note"]'); t.value = 'Smoke note title\\nbody #smoke'; document.querySelector('[data-module="notes"] .quick-add-btn').click(); return true; })()`);
+  await p.waitFor(`[...document.querySelectorAll('[data-module="notes"] li.note strong')].some((s) => s.textContent === 'Smoke note title')`);
+  await p.reload();
+  await p.waitFor(`[...document.querySelectorAll('[data-module="notes"] li.note strong')].some((s) => s.textContent === 'Smoke note title')`);
+  return true;
+});
+
 // @checks-end
 
 const p = await launch();

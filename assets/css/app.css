@@ -45,3 +45,6 @@ a:hover { text-decoration:underline; }
 .badge.external { background:#ecfeff; color:#0e7490; }
 li.site.overdue { background:var(--red-bg); border-left:3px solid var(--red); padding-left:8px; border-radius:4px; }
 li.site.overdue a, li.site.overdue .small { color:var(--red); font-weight:600; }
+.quick-add { display:flex; flex-direction:column; gap:6px; margin-bottom:8px; }
+.notes-list { max-height:340px; overflow:auto; }
+.note-body { white-space:pre-wrap; }
