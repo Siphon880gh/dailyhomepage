@@ -5,6 +5,7 @@ import { normalizeLayout, defaultLayout, moveModule, toggleHidden, toggleWide, h
 import { h, button } from './dom.js';
 import { MODULES } from './modules/registry.js';
 import { createShell } from './shell.js';
+import { runSeeds } from './seed.js';
 
 const config = window.DH_CONFIG || {};
 window.dh = { ready: false, db, config, modules: MODULES };
@@ -32,6 +33,7 @@ async function api(path, options = {}) {
 async function main() {
   renderHeader();
   await openDB();
+  await runSeeds(db);
   const shell = createShell({
     grid: document.getElementById('grid'),
     modules: MODULES,
