@@ -16,6 +16,21 @@ check('setting persists across reload', async (p) => {
   return p.evaluate(`window.dh.db.getSetting('smoke').then((v) => v === 42)`);
 });
 
+// E1.M1: module registry + states
+check('every registered module renders a card', async (p) => {
+  await p.waitFor(`[...document.querySelectorAll('[data-module]')].every((c) => c.dataset.state !== 'loading')`);
+  const r = await p.evaluate(`({ ids: window.dh.modules.map((m) => m.id), cards: [...document.querySelectorAll('[data-module]')].map((c) => c.dataset.module) })`);
+  if (r.ids.length !== 10) throw new Error('expected 10 modules, got ' + r.ids.length);
+  const missing = r.ids.filter((id) => !r.cards.includes(id));
+  if (missing.length) throw new Error('missing cards: ' + missing.join(','));
+  return true;
+});
+check('local modules are not in error state', async (p) => {
+  const bad = await p.evaluate(`[...document.querySelectorAll('[data-module]')].filter((c) => c.dataset.state === 'error' && !['weather','stocks','news'].includes(c.dataset.module)).map((c) => c.dataset.module + ': ' + c.innerText.slice(0, 120))`);
+  if (bad.length) throw new Error(bad.join(' | '));
+  return true;
+});
+
 // @checks-end
 
 const p = await launch();

@@ -1,9 +1,12 @@
 // Daily Homepage bootstrap.
 import { db, openDB } from './db.js';
 import { greeting } from './lib/util.js';
+import { normalizeLayout } from './lib/layout.js';
+import { MODULES } from './modules/registry.js';
+import { createShell } from './shell.js';
 
 const config = window.DH_CONFIG || {};
-window.dh = { ready: false, db, config };
+window.dh = { ready: false, db, config, modules: MODULES };
 
 function renderHeader() {
   const now = new Date();
@@ -15,9 +18,27 @@ function renderHeader() {
   });
 }
 
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    method: options.body ? 'POST' : 'GET',
+    headers: options.body ? { 'Content-Type': 'application/json' } : {},
+    body: options.body ? JSON.stringify(options.body) : undefined,
+  });
+  if (!res.ok) throw new Error(`${path} returned HTTP ${res.status}`);
+  return res.json();
+}
+
 async function main() {
   renderHeader();
   await openDB();
+  const shell = createShell({
+    grid: document.getElementById('grid'),
+    modules: MODULES,
+    makeCtx: (mod, extra) => ({ db, config, api, notify: (id) => shell.refresh(id), ...extra }),
+  });
+  let layout = normalizeLayout(await db.getSetting('layout', null), MODULES);
+  shell.render(layout);
+  window.dh.shell = shell;
   window.dh.ready = true;
 }
 
