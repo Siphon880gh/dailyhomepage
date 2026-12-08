@@ -1,0 +1,9 @@
+# Block web access to dotfiles (.env, .git, ...) and to server-side includes and docs.
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule (^|/)(\.git|server|tests|scripts)(/|$) - [F,L]
+</IfModule>
