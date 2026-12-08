@@ -75,3 +75,8 @@ code { font-size:12px; background:#f1f5f9; padding:0 4px; border-radius:4px; }
 .headlines { max-height:360px; overflow:auto; }
 .headlines a { color:var(--text); font-weight:500; }
 .news-settings, .stocks-settings { margin-bottom:8px; }
+.learning-week { display:flex; flex-direction:column; gap:4px; margin:4px 0 6px; }
+.bar-row { display:grid; grid-template-columns:90px 1fr 50px; gap:8px; align-items:center; }
+.bar-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.bar { height:8px; background:#f1f5f9; border-radius:4px; overflow:hidden; }
+.bar-fill { display:block; height:100%; background:var(--accent); }

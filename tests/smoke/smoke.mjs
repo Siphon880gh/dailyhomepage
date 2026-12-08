@@ -134,6 +134,13 @@ check('news shows headlines or a handled error', async (p) => {
   return p.evaluate(`document.querySelectorAll('[data-module="news"] .headlines li').length > 0 || !!document.querySelector('[data-module="news"] .state-error button')`);
 });
 
+// E8.M1: learning
+check('logging a learning session updates this-week total', async (p) => {
+  await p.evaluate(`(() => { const f = document.querySelector('[data-module="learning"] .learning-form'); f.querySelector('[name=topic]').value = 'Smoke topic'; f.querySelector('[name=minutes]').value = '25'; f.requestSubmit(); return true; })()`);
+  await p.waitFor(`(document.getElementById('learning-week-total') || {}).textContent === 'This week: 25m'`);
+  return true;
+});
+
 // @checks-end
 
 const p = await launch();
