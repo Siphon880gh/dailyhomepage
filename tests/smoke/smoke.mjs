@@ -115,6 +115,12 @@ check('seeded deck has due cards and grading reduces due count', async (p) => {
   return true;
 });
 
+// E7.M1: weather
+check('weather module settles to ready (data) or a handled error with retry', async (p) => {
+  await p.waitFor(`['ready','error'].includes(document.querySelector('[data-module="weather"]').dataset.state)`, 20000);
+  return p.evaluate(`!!document.querySelector('[data-module="weather"] .weather-temp') || !!document.querySelector('[data-module="weather"] .state-error button')`);
+});
+
 // @checks-end
 
 const p = await launch();

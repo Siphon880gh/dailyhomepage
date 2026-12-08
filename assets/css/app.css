@@ -59,3 +59,9 @@ li.note.pinned strong::after { content:' · pinned'; font-weight:400; font-size:
 .flash-front { font-size:17px; font-weight:600; padding:12px; background:#f8fafc; border-radius:8px; }
 .flash-back { padding:10px 12px; border-left:3px solid var(--accent); margin-bottom:8px; white-space:pre-wrap; }
 .review-cta { margin-bottom:6px; }
+.weather-now { display:flex; gap:14px; align-items:center; margin-bottom:10px; }
+.weather-temp { font-size:38px; font-weight:300; }
+.weather-days { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }
+.weather-day { background:#f8fafc; border-radius:8px; padding:6px 8px; }
+.weather-settings { margin-bottom:8px; }
+.updated { margin:8px 0 0; }
