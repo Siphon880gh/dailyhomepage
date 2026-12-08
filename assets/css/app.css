@@ -40,3 +40,6 @@ a:hover { text-decoration:underline; }
 .customize-bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:8px 24px 0; padding:8px 12px; background:#eef2ff; border:1px solid #c7d2fe; border-radius:8px; }
 .customize-tools { display:flex; gap:4px; }
 .search-input { font-size:16px; padding:10px 12px; }
+.link-group h3, .card h3 { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:8px 0 2px; }
+.badge { font-size:10px; text-transform:uppercase; padding:1px 6px; border-radius:999px; background:#eef2ff; color:#4338ca; }
+.badge.external { background:#ecfeff; color:#0e7490; }

@@ -48,6 +48,12 @@ check('hide a module via Customize, persists across reload, reset restores', asy
 // E3.M1: Google search
 check('search form present', async (p) => p.evaluate(`!!document.querySelector('[data-module="search"] form#search-form input[name="q"]')`));
 
+// E3.M2: links
+check('seeded internal and external links render', async (p) => {
+  await p.waitFor(`document.querySelector('[data-module="links"]').dataset.state === 'ready'`);
+  return p.evaluate(`!!document.querySelector('[data-module="links"] li[data-kind="internal"] a:not([target])') && !!document.querySelector('[data-module="links"] li[data-kind="external"] a[target="_blank"]')`);
+});
+
 // @checks-end
 
 const p = await launch();
