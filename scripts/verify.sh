@@ -30,8 +30,8 @@ echo "== php unit"
 if "$PHP" tests/php/run.php; then pass "php unit"; else failed "php unit"; fi
 
 echo "== http"
-http_check() { # path kind [method] [body]
-  local path="$1" kind="$2" method="${3:-GET}" body="${4:-}" tmp code
+http_check() { # path kind [method] [body] [required-json-key]
+  local path="$1" kind="$2" method="${3:-GET}" body="${4:-}" key="${5:-}" tmp code
   tmp=$(mktemp)
   if [ "$method" = POST ]; then
     code=$(curl -s -o "$tmp" -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data "$body" "$BASE_URL$path")
@@ -40,8 +40,8 @@ http_check() { # path kind [method] [body]
   fi
   if [ "$code" != 200 ]; then failed "http $method $path -> $code"; rm -f "$tmp"; return; fi
   if [ "$kind" = json ]; then
-    if node -e 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))' "$tmp" 2>/dev/null; then
-      pass "http $method $path 200 json"
+    if node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if (process.argv[2] && !(process.argv[2] in j)) process.exit(2)' "$tmp" "$key" 2>/dev/null; then
+      pass "http $method $path 200 json${key:+ (has $key)}"
     else
       failed "http $method $path invalid json: $(head -c 200 "$tmp")"
     fi
@@ -54,9 +54,10 @@ http_check "index.php" html
 http_check "" html
 for f in api/*.php; do
   [ -e "$f" ] || continue
-  http_check "$f" json
+  if [ "$f" = api/history.php ]; then http_check "$f" json GET "" available; else http_check "$f" json GET "" ok; fi
 done
-[ -e api/history.php ] && http_check "api/history.php" json POST '{"targets":[{"id":"t1","url":"https://github.com/"}]}'
+[ -e api/history.php ] && http_check "api/history.php" json POST '{"targets":[{"id":"t1","url":"https://github.com/"}]}' results
+[ -e api/weather.php ] && http_check "api/weather.php?city=New%20York&unit=c" json GET "" ok
 
 echo "== smoke (headless Chrome)"
 if [ "${SKIP_SMOKE:-0}" = 1 ]; then

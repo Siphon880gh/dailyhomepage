@@ -1,0 +1,26 @@
+<?php
+require_once dirname(__DIR__, 2) . '/server/http.php';
+require_once dirname(__DIR__, 2) . '/server/weather.php';
+
+test('weather code text', function () {
+    eq(weather_code_text(0), 'Clear');
+    eq(weather_code_text(63), 'Rain');
+    eq(weather_code_text(1234), 'Unknown');
+});
+
+test('dh_cached caches, then serves stale on failure', function () {
+    $key = 'test|' . uniqid();
+    $calls = 0;
+    $a = dh_cached($key, 3600, function () use (&$calls) { $calls++; return array('ok' => true, 'v' => 1); });
+    $b = dh_cached($key, 3600, function () use (&$calls) { $calls++; return array('ok' => true, 'v' => 2); });
+    eq($calls, 1);
+    eq($b['v'], 1);
+    ok(isset($a['fetchedAt']));
+    $c = dh_cached($key, -1, function () { throw new Exception('down'); });
+    eq($c['stale'], true);
+    eq($c['v'], 1);
+    $threw = false;
+    try { dh_cached($key . 'x', 60, function () { throw new Exception('down'); }); } catch (Exception $e) { $threw = true; }
+    ok($threw, 'expected rethrow without cache');
+    @unlink(dh_cache_dir() . '/' . sha1($key) . '.json');
+});
