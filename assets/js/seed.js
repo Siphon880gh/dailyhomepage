@@ -37,6 +37,13 @@ SEEDS.flashcards = async (db) => {
   }
 };
 
+SEEDS.habits = async (db) => {
+  const now = Date.now();
+  for (const [i, name] of ['Exercise', 'Read 20 minutes', 'Review flashcards'].entries()) {
+    await db.put('habits', { id: uid(), name, order: i, createdAt: now });
+  }
+};
+
 export async function runSeeds(db) {
   const done = await db.getSetting('seeded', {});
   let changed = false;

@@ -141,6 +141,15 @@ check('logging a learning session updates this-week total', async (p) => {
   return true;
 });
 
+// E9.M1: habits
+check('checking a habit marks today done and starts a streak', async (p) => {
+  await p.waitFor(`!!document.querySelector('[data-module="habits"] li.habit .habit-check')`);
+  const id = await p.evaluate(`document.querySelector('[data-module="habits"] li.habit').dataset.id`);
+  await p.evaluate(`document.querySelector('[data-module="habits"] li.habit[data-id="${id}"] .habit-check').click(), true`);
+  await p.waitFor(`(() => { const li = document.querySelector('[data-module="habits"] li.habit[data-id="${id}"]'); return li && li.classList.contains('done') && li.querySelector('.streak').textContent.includes('1'); })()`);
+  return true;
+});
+
 // @checks-end
 
 const p = await launch();

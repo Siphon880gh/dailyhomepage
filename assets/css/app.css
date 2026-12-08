@@ -80,3 +80,10 @@ code { font-size:12px; background:#f1f5f9; padding:0 4px; border-radius:4px; }
 .bar-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .bar { height:8px; background:#f1f5f9; border-radius:4px; overflow:hidden; }
 .bar-fill { display:block; height:100%; background:var(--accent); }
+.habit.done > span.grow { text-decoration:line-through; color:var(--muted); }
+.habit-check { width:16px; height:16px; }
+.streak { min-width:36px; text-align:right; }
+.dots { display:flex; gap:3px; }
+.dot { width:10px; height:10px; border-radius:50%; border:1px solid #cbd5e1; background:#fff; padding:0; cursor:pointer; }
+.dot.on { background:var(--green); border-color:var(--green); }
+.habit-add { margin-top:8px; }
