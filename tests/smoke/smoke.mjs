@@ -45,6 +45,9 @@ check('hide a module via Customize, persists across reload, reset restores', asy
   return true;
 });
 
+// E3.M1: Google search
+check('search form present', async (p) => p.evaluate(`!!document.querySelector('[data-module="search"] form#search-form input[name="q"]')`));
+
 // @checks-end
 
 const p = await launch();
