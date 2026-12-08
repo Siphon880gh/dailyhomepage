@@ -1,4 +1,4 @@
-import { h, emptyState, settingsToggle, field, icon, disclosure, openPopoverMenu } from '../dom.js';
+import { h, emptyState, settingsToggle, field, icon, disclosure, openPopoverMenu, openPopover } from '../dom.js';
 import { timeSince } from '../lib/visits.js';
 
 const PAGE_SIZE = 10;
@@ -16,6 +16,15 @@ function loadPins() {
 
 function savePins(pins) {
   localStorage.setItem(PINS_KEY, JSON.stringify(pins));
+}
+
+// What the pin-type popover says: kind of pin, plus when it ends or when it was made.
+function pinTypeDetails(p) {
+  const when = (ms) => new Date(ms).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  if (!p.pinnedUntil) {
+    return { kind: 'permanent', title: 'Permanent pin', detail: p.pinnedAt ? 'Pinned ' + when(p.pinnedAt) + ' · stays until you unpin it' : 'Stays until you unpin it' };
+  }
+  return { kind: 'temporary', title: '24-hour pin', detail: pinExpiry(p) + ' · ends ' + when(p.pinnedUntil) };
 }
 
 function pinExpiry(p) {
@@ -67,10 +76,28 @@ export default {
         page === 'pins' ? pinExpiry(it) : '',
       ].filter(Boolean);
 
-      return h('li', { class: pinned && page !== 'pins' ? 'is-pinned' : '' },
-        h('a', { class: 'headline', href: it.link, target: '_blank', rel: 'noopener' },
-          h('span', { class: 'headline-title' }, it.title),
-          h('span', { class: 'meta' }, metaParts.join(' · '))),
+      // Pinned tiles: only the title is the link, so the rest of the tile can be clicked to see the pin type.
+      const pinInfo = isPinItem ? pinTypeDetails(it) : null;
+      const showPinType = (e) => {
+        if (e.target.closest('a, button') || String(window.getSelection?.() || '')) return;
+        openPopover(e.currentTarget,
+          [h('p', { class: 'pin-type-title' }, icon(pinInfo.kind === 'permanent' ? 'star' : 'clock'), pinInfo.title),
+            h('p', { class: 'pin-type-detail' }, pinInfo.detail)],
+          { label: pinInfo.title, className: 'pin-type-popover is-' + pinInfo.kind, point: { x: e.clientX, y: e.clientY } });
+      };
+
+      return h('li', {
+        class: [pinned && page !== 'pins' ? 'is-pinned' : '', isPinItem ? 'is-pin-tile' : ''].filter(Boolean).join(' '),
+        title: pinInfo ? pinInfo.title + ' (click for details)' : null,
+        onclick: pinInfo ? showPinType : null,
+      },
+        isPinItem
+          ? h('div', { class: 'headline' },
+            h('a', { class: 'headline-link', href: it.link, target: '_blank', rel: 'noopener' }, h('span', { class: 'headline-title' }, it.title)),
+            h('span', { class: 'meta' }, h('span', { class: 'pin-kind is-' + pinInfo.kind }, pinInfo.kind === 'permanent' ? 'Permanent' : '24h'), ...metaParts.flatMap((m) => [' · ', m])))
+          : h('a', { class: 'headline', href: it.link, target: '_blank', rel: 'noopener' },
+            h('span', { class: 'headline-title' }, it.title),
+            h('span', { class: 'meta' }, metaParts.join(' · '))),
         h('div', { class: 'row-actions' },
           h('button', { type: 'button', class: 'btn icon-btn small pin-btn' + (pinned ? ' is-on' : ''), 'aria-label': pinned ? 'Unpin headline' : 'Pin headline', title: pinned ? 'Pinned' : 'Pin headline',
             onclick: (e) => { e.preventDefault(); e.stopPropagation(); showPinMenu(it, e.currentTarget, pinned); } },

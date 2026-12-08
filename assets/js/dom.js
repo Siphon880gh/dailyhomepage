@@ -160,12 +160,19 @@ export function openPopoverMenu(trigger, items) {
 }
 
 /** Non-menu popover (e.g. a note) anchored under `trigger`, kept inside the viewport.
- *  Closes on outside click, Escape, or a second click on the trigger; follows it on scroll. Returns close(). */
-export function openPopover(trigger, content, { label = '', className = '' } = {}) {
+ *  Closes on outside click, Escape, or a second click on the trigger; follows it on scroll.
+ *  Pass `point` to anchor at a click position inside the trigger. Returns close(). */
+export function openPopover(trigger, content, { label = '', className = '', point = null } = {}) {
   const pop = h('div', { class: 'popover' + (className ? ' ' + className : ''), role: 'dialog', 'aria-label': label || null, tabindex: '-1' }, content);
   document.body.append(pop);
+  // `point` ({ x, y } in viewport px) anchors at a click spot instead of under the whole trigger.
+  const r0 = trigger.getBoundingClientRect();
+  const offset = point ? { x: point.x - r0.left, y: point.y - r0.top } : null;
   const place = () => {
-    const rect = trigger.getBoundingClientRect();
+    const tr = trigger.getBoundingClientRect();
+    const rect = offset
+      ? { left: tr.left + offset.x, top: tr.top + offset.y, bottom: tr.top + offset.y, width: 0 }
+      : tr;
     const margin = 8;
     const w = pop.offsetWidth;
     const left = Math.min(Math.max(margin, rect.left + rect.width / 2 - w / 2), window.innerWidth - w - margin);
@@ -191,7 +198,9 @@ export function openPopover(trigger, content, { label = '', className = '' } = {
   };
   const onDoc = (e) => {
     if (pop.contains(e.target)) return;
-    if (trigger.contains(e.target)) { e.stopPropagation(); e.preventDefault(); }
+    // A second click on the trigger only closes; links/buttons inside it still work.
+    const inner = e.target.closest('a, button');
+    if (trigger.contains(e.target) && (!inner || inner === trigger)) { e.stopPropagation(); e.preventDefault(); }
     close(false);
   };
   const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };

@@ -793,7 +793,7 @@ body:not(.is-key-hints) .grade-row .shortcut-hint { display: none; }
 /* ---------- News ---------- */
 .headline { display: flex; flex-direction: column; gap: 3px; color: var(--ink); }
 .headline-title { font-weight: 600; line-height: 1.35; text-wrap: pretty; }
-.headline:hover .headline-title { color: var(--pine-ink); text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+a.headline:hover .headline-title { color: var(--pine-ink); text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
 .headline .meta { margin: 0; }
 
 /* News pagination + pins section + pin menu */
@@ -818,6 +818,19 @@ body:not(.is-key-hints) .grade-row .shortcut-hint { display: none; }
 .list > li.is-pinned::before, .list > li.is-pinned + li::before { opacity: 0 !important; }
 .list > li.is-pinned + li.is-pinned { margin-top: 3px; }
 .list > li.is-pinned .row-actions { opacity: 1; }
+/* Pinned tiles: the title is the link; the rest of the tile opens the pin-type popover. */
+.list > li.is-pin-tile { cursor: pointer; }
+.is-pin-tile .headline-link { align-self: flex-start; color: var(--ink); text-decoration: none; cursor: pointer; }
+.is-pin-tile .headline-link:hover .headline-title { color: var(--pine-ink); text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.pin-kind { font-weight: 700; }
+.pin-kind.is-temporary { color: var(--marigold-ink); }
+.pin-kind.is-permanent { color: var(--ink); }
+.pin-type-popover { max-width: 240px; }
+.pin-type-title { display: flex; align-items: center; gap: 6px; margin: 0 0 3px; font-size: var(--text-sm); font-weight: 700; }
+.pin-type-title .icon { width: 15px; height: 15px; }
+.pin-type-popover.is-temporary .pin-type-title { color: var(--marigold-ink); }
+.pin-type-popover.is-permanent .pin-type-title .icon { color: var(--marigold); fill: currentColor; }
+.pin-type-detail { margin: 0; font-size: var(--text-xs); color: var(--ink-2); }
 .news-more-pins {
   display: flex; align-items: center; gap: 6px;
   width: calc(100% + 20px); margin: 0 -10px; padding: 6px 10px;
