@@ -73,6 +73,16 @@ check('overdue site turns red; no-interval site never red; Visited clears red', 
   return true;
 });
 
+// E4.M3: Chrome history
+check('history endpoint answers and sites module reflects availability', async (p) => {
+  const r = await p.evaluate(`fetch('api/history.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ targets: [{ id: 'x', url: 'https://github.com/' }] }) }).then((r) => r.json())`);
+  if (typeof r.available !== 'boolean' || !('results' in r || !r.available)) throw new Error('bad payload ' + JSON.stringify(r));
+  await p.waitFor(`document.querySelector('[data-module="sites"]').dataset.state === 'ready'`);
+  const notice = await p.evaluate(`!!document.querySelector('[data-module="sites"] .history-notice')`);
+  if (r.available === notice) throw new Error('notice shown=' + notice + ' but available=' + r.available);
+  return true;
+});
+
 // @checks-end
 
 const p = await launch();

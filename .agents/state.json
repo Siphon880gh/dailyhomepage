@@ -1,8 +1,8 @@
 {
   "status": "epics_confirmed",
-  "current_epic_id": "E4",
-  "current_milestone": "E4.M3",
-  "last_updated_iso": "2026-12-08T03:48:28.499Z",
+  "current_epic_id": "E5",
+  "current_milestone": "E5.M1",
+  "last_updated_iso": "2026-12-08T03:49:47.894Z",
   "app_url": "http://localhost:8888/weng/app/dailyhomepage/",
   "prompts": {
     "graph": "docs/prompts/graph.md",
@@ -180,14 +180,15 @@
       "last_error": null
     },
     "E4.M3": {
-      "status": "todo",
+      "status": "done",
       "depends_on": [
         "E4.M2"
       ],
       "attempts": 0,
       "commits": [],
       "blocker": null,
-      "last_error": null
+      "last_error": null,
+      "human_followup": "Live Chrome history is blocked by macOS privacy (fopen: Operation not permitted). Weng: System Settings > Privacy & Security > Full Disk Access > add /Applications/MAMP/Library/bin/httpd (or MAMP.app), then restart MAMP. Until then the app degrades to click + Visited tracking and shows a notice. Code path verified with a fixture DB."
     },
     "E5.M1": {
       "status": "todo",

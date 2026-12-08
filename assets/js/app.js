@@ -30,6 +30,17 @@ async function api(path, options = {}) {
   return res.json();
 }
 
+// Decision 4: last visit per tracked site from Chrome's local history (via PHP).
+async function getChromeHistory(sites) {
+  if (!sites.length) return { available: true, results: {} };
+  try {
+    const r = await api('api/history.php', { body: { targets: sites.map((s) => ({ id: s.id, url: s.url })) } });
+    return { available: !!r.available, reason: r.reason || null, results: r.results || {} };
+  } catch (e) {
+    return { available: false, reason: 'history endpoint unreachable', results: {} };
+  }
+}
+
 async function main() {
   renderHeader();
   await openDB();
@@ -37,7 +48,7 @@ async function main() {
   const shell = createShell({
     grid: document.getElementById('grid'),
     modules: MODULES,
-    makeCtx: (mod, extra) => ({ db, config, api, notify: (id) => shell.refresh(id), ...extra }),
+    makeCtx: (mod, extra) => ({ db, config, api, getChromeHistory, notify: (id) => shell.refresh(id), ...extra }),
   });
   let layout = normalizeLayout(await db.getSetting('layout', null), MODULES);
   let customizing = false;
