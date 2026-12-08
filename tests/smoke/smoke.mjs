@@ -159,6 +159,16 @@ check('no literal null/undefined text rendered', async (p) => {
   return true;
 });
 
+// E1.M1: shell error state + Retry when a module's API fails
+check('failed API shows module error with Retry, Retry recovers', async (p) => {
+  await p.evaluate(`(async () => { window.__fetch = window.fetch; window.fetch = () => Promise.reject(new Error('simulated offline')); await window.dh.shell.refresh('news'); return true; })()`);
+  const r = await p.evaluate(`({ state: document.querySelector('[data-module="news"]').dataset.state, retry: !!document.querySelector('[data-module="news"] .state-error button') })`);
+  await p.evaluate(`(() => { window.fetch = window.__fetch; document.querySelector('[data-module="news"] .state-error button').click(); return true; })()`);
+  if (r.state !== 'error' || !r.retry) throw new Error('no error state: ' + JSON.stringify(r));
+  await p.waitFor(`document.querySelector('[data-module="news"]').dataset.state !== 'loading' && document.querySelector('[data-module="news"]').dataset.state !== 'error'`, 20000);
+  return true;
+});
+
 // @checks-end
 
 const p = await launch();
