@@ -54,6 +54,25 @@ check('seeded internal and external links render', async (p) => {
   return p.evaluate(`!!document.querySelector('[data-module="links"] li[data-kind="internal"] a:not([target])') && !!document.querySelector('[data-module="links"] li[data-kind="external"] a[target="_blank"]')`);
 });
 
+// E4.M2: site reminders
+check('overdue site turns red; no-interval site never red; Visited clears red', async (p) => {
+  await p.evaluate(`(async () => {
+    const D = 86400000, now = Date.now();
+    await window.dh.db.put('sites', { id: 'smoke-late', title: 'Smoke late', url: 'https://example.com/late', intervalDays: 1, createdAt: now - 10 * D, lastClickAt: null, lastManualAt: now - 3 * D });
+    await window.dh.db.put('sites', { id: 'smoke-free', title: 'Smoke free', url: 'https://example.com/free', intervalDays: null, createdAt: now - 900 * D, lastClickAt: null, lastManualAt: now - 800 * D });
+    await window.dh.shell.refresh('sites');
+    return true;
+  })()`);
+  await p.waitFor(`!!document.querySelector('[data-module="sites"] li[data-id="smoke-late"]')`);
+  const r = await p.evaluate(`({ late: document.querySelector('li[data-id="smoke-late"]').classList.contains('overdue'), free: document.querySelector('li[data-id="smoke-free"]').classList.contains('overdue') })`);
+  if (!r.late) throw new Error('late site not red');
+  if (r.free) throw new Error('no-interval site is red');
+  await p.evaluate(`document.querySelector('li[data-id="smoke-late"] .visited-btn').click(), true`);
+  await p.waitFor(`!document.querySelector('li[data-id="smoke-late"]').classList.contains('overdue')`);
+  await p.evaluate(`(async () => { await window.dh.db.delete('sites', 'smoke-late'); await window.dh.db.delete('sites', 'smoke-free'); await window.dh.shell.refresh('sites'); return true; })()`);
+  return true;
+});
+
 // @checks-end
 
 const p = await launch();

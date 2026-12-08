@@ -43,3 +43,5 @@ a:hover { text-decoration:underline; }
 .link-group h3, .card h3 { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:8px 0 2px; }
 .badge { font-size:10px; text-transform:uppercase; padding:1px 6px; border-radius:999px; background:#eef2ff; color:#4338ca; }
 .badge.external { background:#ecfeff; color:#0e7490; }
+li.site.overdue { background:var(--red-bg); border-left:3px solid var(--red); padding-left:8px; border-radius:4px; }
+li.site.overdue a, li.site.overdue .small { color:var(--red); font-weight:600; }
