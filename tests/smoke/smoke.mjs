@@ -169,6 +169,48 @@ check('failed API shows module error with Retry, Retry recovers', async (p) => {
   return true;
 });
 
+// Stocks session cache: second load uses sessionStorage and makes no stocks request
+check('stocks session cache: reload makes no stocks request; manual refresh does', async (p) => {
+  const count = `(() => {
+    if (!window.__stocksReqs) {
+      window.__stocksReqs = [];
+      const of = window.fetch;
+      window.fetch = (u, o) => { if (String(u).includes('api/stocks.php')) window.__stocksReqs.push(String(u)); return of(u, o); };
+    }
+    return window.__stocksReqs;
+  })()`;
+  const src = `(document.querySelector('[data-module="stocks"] .card-inner') || {}).dataset?.source`;
+  await p.evaluate(count);
+  await p.evaluate(`sessionStorage.clear(), true`);
+  await p.evaluate(`window.dh.shell.refresh('stocks'), true`);
+  await p.waitFor(`${src} === 'network'`);
+  const first = await p.evaluate(`${count}.length`);
+  await p.reload();
+  await p.waitFor(`!!document.querySelector('[data-module="stocks"] .card-inner') && ['ready','error'].includes(document.querySelector('[data-module="stocks"]').dataset.state)`, 20000);
+  const cachedCount = await p.evaluate(`${count}.length`);
+  const cachedSrc = await p.evaluate(src);
+  if (cachedSrc !== 'cache' || cachedCount !== 0) throw new Error(`after reload source=${cachedSrc} requests=${cachedCount} (first load ${first})`);
+  const asOf = await p.evaluate(`document.querySelector('[data-module="stocks"] .updated').textContent`);
+  if (!asOf.includes('as of')) throw new Error('missing as-of time: ' + asOf);
+  await p.evaluate(`document.querySelector('[data-module="stocks"] .stocks-refresh').click(), true`);
+  await p.waitFor(`${count}.length === 1 && ${src} === 'network'`);
+  const refreshedUrl = await p.evaluate(`${count}[0]`);
+  if (!refreshedUrl.includes('refresh=1')) throw new Error('manual refresh did not bypass server cache');
+  return true;
+});
+
+// Stocks: failed refresh keeps showing cached quotes with a notice
+check('stocks: failed manual refresh keeps cached quotes + stale notice', async (p) => {
+  const inner = `document.querySelector('[data-module="stocks"] .card-inner')`;
+  await p.evaluate(`(() => { window.__f2 = window.fetch; window.fetch = (u, o) => String(u).includes('api/stocks.php') ? Promise.reject(new Error('simulated offline')) : window.__f2(u, o); document.querySelector('[data-module="stocks"] .stocks-refresh').click(); return true; })()`);
+  await p.waitFor(`${inner} && ${inner}.dataset.source === 'stale-cache'`);
+  const r = await p.evaluate(`({ rows: document.querySelectorAll('[data-module="stocks"] table.quotes tbody tr').length, notice: !!document.querySelector('[data-module="stocks"] .stocks-stale button'), state: document.querySelector('[data-module="stocks"]').dataset.state })`);
+  await p.evaluate(`(() => { window.fetch = window.__f2; document.querySelector('[data-module="stocks"] .stocks-stale button').click(); return true; })()`);
+  await p.waitFor(`${inner} && ${inner}.dataset.source === 'network'`);
+  if (!r.rows || !r.notice || r.state !== 'ready') throw new Error(JSON.stringify(r));
+  return true;
+});
+
 // @checks-end
 
 const p = await launch();
