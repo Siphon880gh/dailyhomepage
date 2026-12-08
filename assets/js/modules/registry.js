@@ -1,4 +1,4 @@
-// Module registry. Contract: { id, title, defaultWide?, render(container, ctx) } where render may be async.
+// Module registry. Contract: { id, title, defaultWide?, onTitleClick?, titleClickLabel?, render(container, ctx) } where render may be async.
 // ctx: { db, config, api(path, options), refresh(), reload(), setTools(...els), notify(id) }
 import search from './search.js';
 import links from './links.js';

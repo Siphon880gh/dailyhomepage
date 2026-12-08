@@ -348,6 +348,12 @@ function renderManage(el, ctx, deck, deckCards, now, go, deleteDeck) {
 export default {
   id: 'flashcards',
   title: 'Flashcards',
+  titleClickLabel: 'Back to all decks',
+  // Clicking the card title leaves any review, quiz or Manage view and shows the deck list.
+  onTitleClick({ refresh }) {
+    Object.assign(view, sessionReset());
+    refresh();
+  },
   async render(el, ctx) {
     const [decks, cards] = await Promise.all([ctx.db.getAll('decks'), ctx.db.getAll('cards')]);
     const now = Date.now();

@@ -71,7 +71,13 @@ export function createShell({ grid, modules, makeCtx }) {
       const card = h('section', { class: 'card' + (item.wide ? ' wide' : ''), dataset: { module: mod.id }, style: `--i:${i}`, 'aria-labelledby': headId },
         h('header', { class: 'card-head' },
           h('span', { class: 'card-icon' }, icon(mod.icon || ICONS[mod.id] || 'info')),
-          h('h2', { id: headId }, mod.title),
+          // Optional mod.onTitleClick({ refresh }): the title becomes a button (e.g. Flashcards → back to all decks).
+          h('h2', { id: headId }, mod.onTitleClick
+            ? h('button', {
+              type: 'button', class: 'card-title-btn', title: mod.titleClickLabel || null,
+              onclick: () => mod.onTitleClick({ refresh: () => mount(card, mod, { quiet: true }) }),
+            }, mod.title)
+            : mod.title),
           h('div', { class: 'card-tools' }),
           customizing && onCustomize ? onCustomize(item, i, items.length) : null),
         h('div', { class: 'card-body' }));
