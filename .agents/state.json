@@ -1,8 +1,8 @@
 {
   "status": "epics_confirmed",
   "current_epic_id": "E2",
-  "current_milestone": "E2.M1",
-  "last_updated_iso": "2026-12-08T03:42:12.899Z",
+  "current_milestone": "E2.M2",
+  "last_updated_iso": "2026-12-08T03:43:50.253Z",
   "app_url": "http://localhost:8888/weng/app/dailyhomepage/",
   "prompts": {
     "graph": "docs/prompts/graph.md",
@@ -97,12 +97,15 @@
       "last_error": null
     },
     "E2.M1": {
-      "status": "todo",
+      "status": "done",
       "depends_on": [
         "E0.M1"
       ],
       "attempts": 0,
-      "commits": [],
+      "commits": [
+        "b7b742c",
+        "1016597"
+      ],
       "blocker": null,
       "last_error": null
     },
