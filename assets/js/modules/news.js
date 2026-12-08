@@ -22,6 +22,6 @@ export default {
     el.append(h('ul', { class: 'list headlines' }, r.items.map((it) => h('li', {},
       h('div', {}, h('a', { href: it.link, target: '_blank', rel: 'noopener' }, it.title),
         h('div', { class: 'small muted' }, [it.source, it.published ? timeSince(it.published, now) : ''].filter(Boolean).join(' · ')))))),
-    r.stale ? h('p', { class: 'small muted' }, 'Offline — showing cached headlines') : null);
+    ...(r.stale ? [h('p', { class: 'small muted' }, 'Offline — showing cached headlines')] : []));
   },
 };

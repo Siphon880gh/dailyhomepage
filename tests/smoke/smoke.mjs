@@ -150,6 +150,15 @@ check('checking a habit marks today done and starts a streak', async (p) => {
   return true;
 });
 
+// Rendering hygiene: no stray "null"/"undefined" text nodes anywhere.
+check('no literal null/undefined text rendered', async (p) => {
+  await p.evaluate(`document.getElementById('customize-toggle').click(), true`);
+  const bad = await p.evaluate(`(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); const out = []; while (w.nextNode()) { if (/^(null|undefined|NaN)$/.test(w.currentNode.nodeValue.trim())) out.push(w.currentNode.parentElement.className || w.currentNode.parentElement.tagName); } return out; })()`);
+  await p.evaluate(`document.getElementById('customize-toggle').click(), true`);
+  if (bad.length) throw new Error('found in: ' + bad.join(', '));
+  return true;
+});
+
 // @checks-end
 
 const p = await launch();

@@ -20,7 +20,7 @@ export default {
       if (!topic.value.trim() || !(m > 0)) return;
       await ctx.db.put('learning', { id: uid(), topic: topic.value.trim(), minutes: m, date: date.value || today, note: note.value.trim(), createdAt: Date.now() });
       ctx.refresh();
-    } }, h('div', { class: 'row' }, topic, minutes, date), h('div', { class: 'row' }, note, h('button', { type: 'submit', class: 'btn primary small' }, 'Log')),
+    } }, h('div', { class: 'row' }, topic, minutes), h('div', { class: 'row' }, date, note, h('button', { type: 'submit', class: 'btn primary small' }, 'Log')),
     h('datalist', { id: 'learning-topics' }, topics.map((t) => h('option', { value: t }))));
 
     el.append(form);

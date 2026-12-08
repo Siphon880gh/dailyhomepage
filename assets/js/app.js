@@ -76,11 +76,12 @@ async function main() {
     toggleBtn.classList.toggle('primary', customizing);
     if (!customizing) return;
     const hidden = hiddenItems(layout);
-    bar.replaceChildren(
+    bar.replaceChildren(...[
       h('span', { class: 'muted' }, 'Reorder, resize, or hide modules. '),
       hidden.length ? h('span', { class: 'row' }, 'Hidden:', hidden.map((x) =>
         h('button', { type: 'button', class: 'btn small', 'data-show': x.id, onclick: () => update(toggleHidden(layout, x.id)) }, '+ ' + titleOf(x.id)))) : null,
-      h('button', { type: 'button', class: 'btn small', id: 'reset-layout', onclick: () => update(defaultLayout(MODULES)) }, 'Reset layout'));
+      h('button', { type: 'button', class: 'btn small', id: 'reset-layout', onclick: () => update(defaultLayout(MODULES)) }, 'Reset layout'),
+    ].filter(Boolean));
   }
 
   function draw() {
