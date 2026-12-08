@@ -7,6 +7,17 @@ const check = (name, fn) => checks.push([name, fn]);
 
 check('page loads and dh is ready', async (p) => p.evaluate('window.dh.ready === true'));
 
+// E2.M2: always-Weng session + persistence
+check('header greets Weng, no logout', async (p) =>
+  p.evaluate(`document.getElementById('user-name').textContent === 'Weng' && !/log ?out/i.test(document.body.innerText)`));
+check('setting persists across reload', async (p) => {
+  await p.evaluate(`window.dh.db.setSetting('smoke', 42)`);
+  await p.reload();
+  return p.evaluate(`window.dh.db.getSetting('smoke').then((v) => v === 42)`);
+});
+
+// @checks-end
+
 const p = await launch();
 let fail = 0;
 try {
