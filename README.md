@@ -1,0 +1,108 @@
+By Weng (Weng Fei Fung)
+
+![Last Commit](https://img.shields.io/github/last-commit/Siphon880gh/dailyhomepage/main)
+<a target="_blank" href="https://github.com/Siphon880gh" rel="nofollow"><img src="https://img.shields.io/badge/GitHub--blue?style=social&logo=GitHub" alt="Github" data-canonical-src="https://img.shields.io/badge/GitHub--blue?style=social&logo=GitHub" style="max-width:8.5ch;"></a>
+<a target="_blank" href="https://www.linkedin.com/in/weng-fung/" rel="nofollow"><img src="https://img.shields.io/badge/LinkedIn-blue?style=flat&logo=linkedin&labelColor=blue" alt="Linked-In" data-canonical-src="https://img.shields.io/badge/LinkedIn-blue?style=flat&amp;logo=linkedin&amp;labelColor=blue" style="max-width:10ch;"></a>
+<a target="_blank" href="https://www.youtube.com/@WengTeachesCode/" rel="nofollow"><img src="https://img.shields.io/badge/Youtube-red?style=flat&logo=youtube&labelColor=red" alt="Youtube" data-canonical-src="https://img.shields.io/badge/Youtube-red?style=flat&amp;logo=youtube&amp;labelColor=red" style="max-width:10ch;"></a>
+
+**Daily Homepage** is a personal start page that puts your whole morning on one screen: Google search, the sites you mean to revisit (they turn red when overdue), your links, quick notes, spaced-repetition flashcards, weather, stocks, news headlines, a learning log, and habit streaks. Everything is stored locally in your browser with IndexedDB. It runs as a single `index.php` with plain JavaScript and no build step.
+
+![Dashboard](docs/screenshots/dashboard.png)
+
+## Features
+
+| Module | What it does |
+|--------|--------------|
+| **Google search** | Type and press Enter to open Google results in a new tab. |
+| **Site reminders** | Track sites with an optional "revisit every N days" interval. Shows time since your last visit, and turns **red** only when a site has an interval and the last visit is older than it. A never-visited site counts from when you added it. Last visit = the latest of Chrome history, a click on the link here, or the **Visited** button. Overdue sites sort first. |
+| **Links** | Internal app links (relative paths, localhost, same host) open in the same tab. External links open a new tab. Links have optional groups. |
+| **Notes** | Quick capture where the first line is the title and `#tags` are picked up automatically. Edit, pin, give a note a folder and tags, search, and filter by folder or tag. |
+| **Flashcards** | Decks and cards with **SM-2** spaced repetition (Again / Hard / Good / Easy), a due badge, a review session, and a "Nothing due" state. |
+| **Weather** | Current conditions plus a 3-day forecast from [Open-Meteo](https://open-meteo.com/) (no key needed). City and °F/°C are configurable. |
+| **Stocks** | Watchlist showing today's price vs yesterday's close and the change, from [Finnhub](https://finnhub.io/) (free key). |
+| **News** | Top 10 headlines from Google News RSS, or headlines for a topic you set (no key needed). |
+| **Learning** | Log sessions (topic, minutes, date, note). Shows this week's total and per-topic bars. |
+| **Habits** | Daily check-ins, current streak, and last-7-days dots you can click to fill in past days. |
+| **Customizable layout** | **Customize** lets you move modules up or down, make them wide or normal, hide or show them, and reset the layout. The layout is saved in the browser. |
+
+Every module is on by default. Each one has its own loading, empty, and error states (with Retry), so one failing API never breaks the board. Weng is always signed in, and there is no logout in this MVP.
+
+![Customize mode](docs/screenshots/customize.png)
+
+![Flashcard review](docs/screenshots/flashcards-review.png)
+
+## Setup
+
+Requirements: PHP 7.4+ with `curl`, `sqlite3`, and `SimpleXML`. MAMP's PHP 7.4 has all of them. No Composer, no npm packages, no build step.
+
+1. Put the folder under your web root. With MAMP it is served at
+   `http://localhost:8888/weng/app/dailyhomepage/`.
+2. Optional: copy the config and add your keys:
+   ```bash
+   cp config.example.php config.php   # config.php is gitignored
+   ```
+
+### API keys
+
+| Module | Provider | Key |
+|--------|----------|-----|
+| Weather | Open-Meteo | none |
+| News | Google News RSS | none (set `news_hl` / `news_gl` / `news_ceid` in `config.php` for another edition) |
+| Stocks | Finnhub `/quote` | free key from [finnhub.io/register](https://finnhub.io/register), saved as `'finnhub_key'` in `config.php` |
+
+Without a Finnhub key, the Stocks module shows an "add a key" message with these steps instead of an error. Keys stay on the server and are never sent to the browser.
+
+### Chrome history (visit tracking)
+
+`api/history.php` reads Chrome's local history so that visits outside this page still count:
+
+- It copies `~/Library/Application Support/Google/Chrome/Default/History` to a temp file (Chrome keeps the original locked), reads `urls.last_visit_time`, and deletes the copy.
+- Chrome stores time in microseconds since 1601-01-01 UTC, which the endpoint converts to Unix milliseconds.
+- A visit matches a tracked site when the host matches (ignoring `www.`) and the page path starts with the tracked path. A tracked `https://news.ycombinator.com/` matches any page on that site.
+- To use a different Chrome profile, set `'chrome_history_path'` in `config.php` (for example `.../Chrome/Profile 1/History`).
+
+**macOS permission:** macOS privacy protection blocks the web server from reading another app's data by default. If the Site reminders card says *"Chrome history unavailable (macOS blocked access; give MAMP Full Disk Access)"*:
+
+1. Open System Settings → Privacy & Security → Full Disk Access.
+2. Add `/Applications/MAMP/Library/bin/httpd` (or `MAMP.app`) and turn it on.
+3. Restart MAMP's servers.
+
+Until then, the app falls back to tracking clicks on links in Site reminders plus the **Visited** button, and shows that small notice. The endpoint only runs on your Mac, so it doesn't work when the app is hosted elsewhere.
+
+## Usage
+
+- **Search:** the search box is focused when the page loads. Type and press Enter.
+- **Site reminders:** use **+ Add** to add a URL, a title, and an optional interval in days (leave it blank for no reminder). Open a site from its link, or press **Visited** after you've been there.
+- **Notes:** type in the quick box and press ⌘↵ or **Add note**. Click a `#tag` chip or pick a folder to filter, and use ☆ to pin a note.
+- **Flashcards:** **Review N due** starts a session. Use **Show answer**, then grade the card. Click a deck to add or remove cards. **+ Deck** creates a deck.
+- **Weather / Stocks / News:** use ⚙ to change the city and unit, the watchlist symbols, or the news topic.
+- **Learning:** enter a topic and minutes, then press **Log**.
+- **Habits:** tick today's box, or click a dot to fill in an earlier day. Use **Edit** to rename or delete a habit.
+- **Layout:** **Customize** → ↑ ↓ / Wide / Hide, re-add hidden modules from the bar, or **Reset layout**.
+
+Data lives in this browser's IndexedDB (`dailyhomepage` database). Clearing site data resets the app to its first-run defaults.
+
+## Project structure
+
+```
+index.php              App shell (the only page)
+api/                   JSON endpoints: history.php, weather.php, stocks.php, news.php
+server/                PHP helpers (config, HTTP + cache, Chrome history, providers)
+assets/js/app.js       Bootstrap, layout + customize
+assets/js/shell.js     Module cards with loading / error states
+assets/js/db.js        IndexedDB data layer
+assets/js/lib/         Pure logic (SM-2, visit rhythm, streaks, notes, layout…), unit-tested in Node
+assets/js/modules/     One file per dashboard module
+config.example.php     Copy to config.php for API keys / paths
+docs/product/          Product plan, epics, milestones
+docs/prompts/          Graph + loop prompts used to build the MVP
+.agents/state.json     Milestone status
+```
+
+## Verification
+
+```bash
+bash scripts/verify.sh
+```
+
+This runs `php -l` on all PHP files (using MAMP's PHP 7.4 when available), the Node built-in test runner on `tests/js`, the PHP CLI tests in `tests/php`, HTTP checks that `index.php` and every `api/*.php` return 200 with valid JSON, and a headless Chrome smoke test (`tests/smoke/smoke.mjs`, which uses the DevTools protocol over Node's built-in WebSocket). The smoke test loads the app in a fresh profile, fails on any console error, and exercises each module. To regenerate the screenshots, run `node tests/smoke/screenshot.mjs`.

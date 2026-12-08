@@ -60,6 +60,17 @@ done
 [ -e api/stocks.php ] && http_check "api/stocks.php?symbols=AAPL" json GET "" ok
 [ -e api/weather.php ] && http_check "api/weather.php?city=New%20York&unit=c" json GET "" ok
 
+echo "== docs"
+if [ -e README.md ]; then
+  docs_ok=1
+  head -1 README.md | grep -q '^By Weng (Weng Fei Fung)$' || { echo "README missing author line"; docs_ok=0; }
+  grep -q 'REPO_NAME' README.md && { echo "README still has REPO_NAME"; docs_ok=0; }
+  for img in $(grep -o 'docs/screenshots/[A-Za-z0-9_-]*\.png' README.md | sort -u); do
+    [ -s "$img" ] || { echo "missing screenshot $img"; docs_ok=0; }
+  done
+  [ $docs_ok = 1 ] && pass docs || failed docs
+fi
+
 echo "== smoke (headless Chrome)"
 if [ "${SKIP_SMOKE:-0}" = 1 ]; then
   echo "WARN smoke skipped (SKIP_SMOKE=1)"

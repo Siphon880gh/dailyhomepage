@@ -1,8 +1,8 @@
 {
   "status": "epics_confirmed",
   "current_epic_id": "REL",
-  "current_milestone": "REL.M1",
-  "last_updated_iso": "2026-12-08T03:55:59.268Z",
+  "current_milestone": "REL.M2",
+  "last_updated_iso": "2026-12-08T03:59:08.027Z",
   "app_url": "http://localhost:8888/weng/app/dailyhomepage/",
   "prompts": {
     "graph": "docs/prompts/graph.md",
@@ -281,7 +281,7 @@
       "last_error": null
     },
     "REL.M1": {
-      "status": "todo",
+      "status": "done",
       "depends_on": [
         "E1.M2",
         "E3.M1",
