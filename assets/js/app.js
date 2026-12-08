@@ -5,7 +5,6 @@ import { normalizeLayout, defaultLayout, reorderVisible, toggleHidden, toggleWid
 import { enableDragSort, flipCards } from './dragsort.js';
 import { h, button, iconButton, icon, segmented } from './dom.js';
 import { MODULES } from './modules/registry.js';
-import { createDeckModule } from './modules/deck.js';
 import { createShell, applyFeatured } from './shell.js';
 import { enableMasonry } from './masonry.js';
 import { runSeeds } from './seed.js';
@@ -100,10 +99,8 @@ async function main() {
   await openDB();
   await runSeeds(db);
 
-  // Build full module list: static modules + one tile per deck
-  const decks = await db.getAll('decks');
-  const deckModules = decks.map(d => createDeckModule(d));
-  const allModules = [...MODULES, ...deckModules];
+  // Decks live inside the Flashcards card (deck menu: Review / Quiz me / Manage cards), not as grid cards.
+  const allModules = [...MODULES];
   window.dh.modules = allModules;
 
   const grid = document.getElementById('grid');

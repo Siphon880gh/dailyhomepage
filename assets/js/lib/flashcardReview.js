@@ -37,3 +37,32 @@ export function stepTileFace(face, dir) {
   const i = Number.isInteger(face) ? face : 0;
   return Math.max(0, Math.min(TILE_FACES.length - 1, i + dir));
 }
+
+/** Session kinds: global weighted review, one deck's due cards, or a quiz over a whole deck. */
+export const SESSION_KINDS = ['global', 'deck', 'quiz'];
+
+/** One deck's due cards, most overdue first. */
+export function deckDueQueue(dueList, deckId) {
+  return dueList.filter((c) => c.deckId === deckId).sort((a, b) => (a.due ?? 0) - (b.due ?? 0));
+}
+
+/** Fisher–Yates copy; `rand` is injectable for tests. */
+export function shuffled(list, rand = Math.random) {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+/** Every card in a deck, shuffled. Quizzes don't touch scheduling. */
+export function quizQueue(cards, deckId, rand = Math.random) {
+  return shuffled(cards.filter((c) => c.deckId === deckId), rand);
+}
+
+/** Quiz grading: "again" is a miss, anything else counts as known. */
+export function scoreQuiz(stats, grade) {
+  const s = stats || { got: 0, missed: 0 };
+  return grade === 'again' ? { ...s, missed: s.missed + 1 } : { ...s, got: s.got + 1 };
+}

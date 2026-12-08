@@ -48,3 +48,23 @@ test('stepTileFace clamps between front and rate', async () => {
   assert.equal(stepTileFace(2, -1), 1);
   assert.equal(stepTileFace(undefined, 1), 1);
 });
+
+test('deck queues and quiz scoring', async () => {
+  const { deckDueQueue, shuffled, quizQueue, scoreQuiz } = await import('../../assets/js/lib/flashcardReview.js');
+  const cards = [
+    { id: 'a', deckId: 'd1', due: 30 }, { id: 'b', deckId: 'd2', due: 10 },
+    { id: 'c', deckId: 'd1', due: 10 }, { id: 'd', deckId: 'd1', due: 20 },
+  ];
+  assert.deepEqual(deckDueQueue(cards, 'd1').map((c) => c.id), ['c', 'd', 'a']);
+  const seq = [0.9, 0.1, 0.5];
+  let i = 0;
+  const rand = () => seq[i++ % seq.length];
+  const s = shuffled([1, 2, 3, 4], rand);
+  assert.deepEqual([...s].sort(), [1, 2, 3, 4]);
+  assert.deepEqual(quizQueue(cards, 'd1', () => 0).map((c) => c.id).sort(), ['a', 'c', 'd']);
+  assert.equal(quizQueue(cards, 'none').length, 0);
+  let st = scoreQuiz(null, 'good');
+  st = scoreQuiz(st, 'again');
+  st = scoreQuiz(st, 'easy');
+  assert.deepEqual(st, { got: 2, missed: 1 });
+});

@@ -628,6 +628,38 @@ li.note { align-items: flex-start; }
 .deck-weight-badge { font-size: var(--text-xs); font-weight: 700; color: var(--pine-ink); padding: 1px 7px; border-radius: 999px; background: var(--pine-soft); }
 .deck-weight-badge.is-off { color: var(--ink-3); background: var(--surface-2); }
 
+/* Deck rows open a menu: Review / Quiz me / Manage cards / Delete deck. */
+.deck-list > li.deck-row { padding: 0; }
+.deck-row-btn {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0;
+  padding: 10px 6px; border: none; border-radius: 10px; background: transparent;
+  font: inherit; color: inherit; text-align: left; cursor: pointer;
+}
+.deck-row-btn:hover, .deck-row-btn[aria-expanded='true'] { background: var(--surface-2); }
+.deck-row-btn .deck-link { min-width: 0; }
+.deck-row-btn .deck-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deck-row-more { display: inline-grid; color: var(--ink-3); }
+.deck-row-more .icon { width: 16px; height: 16px; }
+
+/* Quiz: just Missed / Got it. */
+.grade-row.grade-row-quiz,
+.review-tile .tile-rate.grade-row-quiz { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.quiz-done-actions { display: flex; gap: 8px; }
+.quiz-done-actions .btn { flex: 1; }
+
+/* Manage a deck */
+.manage-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -4px 0 8px; }
+.manage-back { margin-left: -9px; }
+.manage-rename { display: flex; gap: 8px; margin-bottom: 12px; }
+.manage-rename input { flex: 1; min-width: 0; font-weight: 650; }
+.manage-add { display: grid; gap: 6px; padding: 10px; margin-bottom: 12px; border-radius: 12px; background: var(--surface-2); }
+.manage-label { margin: 0; font-size: var(--text-xs); font-weight: 650; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.04em; }
+.manage-add .form-actions { margin: 0; }
+.manage-list .card-a { white-space: pre-wrap; overflow-wrap: anywhere; }
+.manage-card.is-editing .form { display: grid; gap: 6px; width: 100%; }
+.manage-empty { margin: 0 0 12px; }
+.manage-foot { display: flex; justify-content: flex-end; margin-top: 8px; }
+
 /* Weight sliders panel */
 .weight-hint { margin: 0 0 10px; font-size: var(--text-sm); color: var(--ink-2); }
 .weight-sliders { display: flex; flex-direction: column; gap: 10px; }

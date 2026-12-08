@@ -1,11 +1,12 @@
-// Flashcards manager: global weighted review + deck overview + weight config.
-import { h, emptyState, field, icon, panelToggle } from '../dom.js';
+// Flashcards: global weighted review, plus per-deck Review / Quiz me / Manage / Delete from the deck list.
+import { h, emptyState, field, icon, panelToggle, iconButton, button, openPopoverMenu } from '../dom.js';
 import { uid, timeUntil } from '../lib/util.js';
-import { review, dueCards } from '../lib/sm2.js';
+import { review, dueCards, newCard } from '../lib/sm2.js';
 import { duration } from '../lib/visits.js';
 import { initWeights, adjustWeights, toggleWeight, buildWeightedQueue } from '../lib/deckWeights.js';
 import {
   normalizeReviewDisplay, displayModeLabel, removeCardFromQueue, tileBatchComplete, TILE_FACES, stepTileFace,
+  deckDueQueue, quizQueue, scoreQuiz,
 } from '../lib/flashcardReview.js';
 import { flashActionButton, appendFlashKeyChrome, syncFlashcardCardChrome, wireFlashcardKeys } from '../lib/flashcardKeys.js';
 
@@ -31,7 +32,18 @@ const view = {
   tileBatchCards: null,
   tileSaved: {},
   savingIds: {},
+  // 'global' | 'deck' (one deck's due cards) | 'quiz' (whole deck, no scheduling changes)
+  sessionKind: 'global',
+  sessionDeckId: null,
+  quizStats: null,
+  quizTotal: 0,
+  // mode 'manage': edit one deck's cards
+  manageDeckId: null,
+  managePage: 0,
+  editingCardId: null,
 };
+
+const MANAGE_PAGE_SIZE = 6;
 
 function focusLater(el, sel) {
   requestAnimationFrame(() => { const t = el.querySelector(sel); if (t && el.isConnected) t.focus({ preventScroll: true }); });
@@ -51,7 +63,51 @@ function sessionReset() {
     tileBatchCards: null,
     tileSaved: {},
     savingIds: {},
+    sessionKind: 'global',
+    sessionDeckId: null,
+    quizStats: null,
+    quizTotal: 0,
+    manageDeckId: null,
+    managePage: 0,
+    editingCardId: null,
   };
+}
+
+function sessionDeckName(decks) {
+  return decks.find((d) => d.id === view.sessionDeckId)?.name || 'Deck';
+}
+
+function sessionTitle(decks) {
+  if (view.sessionKind === 'quiz') return sessionDeckName(decks) + ' quiz';
+  if (view.sessionKind === 'deck') return sessionDeckName(decks) + ' review';
+  return 'Global review';
+}
+
+// Session summary disclosure, shared by the 1-by-1 and tile layouts.
+function sessionDisclosure(decks, suffix = '') {
+  const elapsed = view.sessionStartedAt ? duration(Date.now() - view.sessionStartedAt) : null;
+  const row = (label, val) => h('div', { class: 'session-info-row' }, h('span', {}, label), h('span', { class: 'session-info-val' }, String(val)));
+  const rows = view.sessionKind === 'quiz'
+    ? [row('Got it', view.quizStats?.got || 0), row('Missed', view.quizStats?.missed || 0), row('Cards remaining', view.queue.length)]
+    : [row('Reviewed this session', view.reviewedCount || 0), row('Cards remaining', view.queue.length)];
+  return h('details', { class: 'disclosure session-disclosure' },
+    h('summary', {}, sessionTitle(decks) + (elapsed ? ' · ' + elapsed + ' in' : '') + suffix),
+    h('div', { class: 'session-info-body' }, ...rows));
+}
+
+// Rating buttons. A quiz only asks "did you know it?" and never changes scheduling.
+function gradeButtons(onGrade) {
+  const b = (label, key, g, cls) => flashActionButton(label, key, () => onGrade(g), cls, null);
+  if (view.sessionKind === 'quiz') {
+    return h('div', { class: 'grade-row grade-row-quiz', role: 'group', 'aria-label': 'Did you know it?' },
+      b('Missed', '1', 'again', 'btn grade grade-again'),
+      b('Got it', '2', 'good', 'btn primary grade grade-good'));
+  }
+  return h('div', { class: 'grade-row', role: 'group', 'aria-label': 'How well did you know it?' },
+    b('Again', '1', 'again', 'btn grade grade-again'),
+    b('Hard', '2', 'hard', 'btn grade grade-hard'),
+    b('Good', '3', 'good', 'btn primary grade grade-good'),
+    b('Easy', '4', 'easy', 'btn grade grade-easy'));
 }
 
 function ensureTileBatch() {
@@ -154,7 +210,6 @@ function renderTileReview(el, ctx, decks, go, gradeCard, endSession) {
   ensureTileBatch();
   if (!view.tileBatchCards?.length) return false;
 
-  const elapsed = view.sessionStartedAt ? duration(Date.now() - view.sessionStartedAt) : null;
   const FACE_LABELS = { front: 'Front', back: 'Back', rate: 'Rate' };
   const tiles = h('div', { class: 'review-tiles' },
     ...view.tileBatchCards.map((card) => {
@@ -174,19 +229,13 @@ function renderTileReview(el, ctx, decks, go, gradeCard, endSession) {
           focus: `${sel} ${(dir > 0 ? next < TILE_FACES.length - 1 : next === 0) ? '.tile-next' : '.tile-prev'}`,
         });
       };
-      const gradeBtn = (label, key, g, cls) => flashActionButton(label, key, () => gradeCard(card.id, g), cls, null);
-
       const body = saved
-        ? h('p', { class: 'review-tile-done' }, icon('check'), 'Reviewed')
+        ? h('p', { class: 'review-tile-done' }, icon('check'), view.sessionKind === 'quiz' ? 'Answered' : 'Reviewed')
         : face === 'front'
           ? h('div', { class: 'tile-face tile-front' }, card.front)
           : face === 'back'
             ? h('div', { class: 'tile-face tile-back' }, card.back)
-            : h('div', { class: 'grade-row tile-rate', role: 'group', 'aria-label': 'How well did you know it?' },
-              gradeBtn('Again', '1', 'again', 'btn grade grade-again'),
-              gradeBtn('Hard', '2', 'hard', 'btn grade grade-hard'),
-              gradeBtn('Good', '3', 'good', 'btn primary grade grade-good'),
-              gradeBtn('Easy', '4', 'easy', 'btn grade grade-easy'));
+            : Object.assign(gradeButtons((g) => gradeCard(card.id, g)), { className: 'grade-row tile-rate' + (view.sessionKind === 'quiz' ? ' grade-row-quiz' : '') });
 
       const chevron = (dir) => h('button', {
         type: 'button',
@@ -215,16 +264,85 @@ function renderTileReview(el, ctx, decks, go, gradeCard, endSession) {
     }));
 
   el.append(
-    h('details', { class: 'disclosure session-disclosure' },
-      h('summary', {}, 'Global review' + (elapsed ? ' · ' + elapsed + ' in' : '') + ' · tiles'),
-      h('div', { class: 'session-info-body' },
-        h('div', { class: 'session-info-row' },
-          h('span', {}, 'Reviewed this session'), h('span', { class: 'session-info-val' }, String(view.reviewedCount || 0))),
-        h('div', { class: 'session-info-row' },
-          h('span', {}, 'Cards remaining'), h('span', { class: 'session-info-val' }, String(view.queue.length))))),
+    sessionDisclosure(decks, ' · tiles'),
     tiles,
     h('div', {}, flashActionButton('End session', 'Esc', endSession, 'btn link small end-session')));
   return true;
+}
+
+// Manage one deck: rename, add cards, edit or delete existing ones.
+function renderManage(el, ctx, deck, deckCards, now, go, deleteDeck) {
+  const back = () => go({ mode: 'home', manageDeckId: null, managePage: 0, editingCardId: null });
+
+  const nameInput = h('input', { type: 'text', value: deck.name, 'aria-label': 'Deck name' });
+  const renameForm = h('form', { class: 'manage-rename', onsubmit: async (e) => {
+    e.preventDefault();
+    const name = nameInput.value.trim();
+    if (!name || name === deck.name) return;
+    await ctx.db.put('decks', { ...deck, name });
+    ctx.refresh();
+  } }, nameInput, h('button', { type: 'submit', class: 'btn small' }, 'Rename'));
+
+  const front = h('input', { type: 'text', name: 'front', placeholder: 'Question', 'aria-label': 'Question' });
+  const backIn = h('textarea', { name: 'back', rows: '2', placeholder: 'Answer', 'aria-label': 'Answer' });
+  const addForm = h('form', { class: 'form manage-add', onsubmit: async (e) => {
+    e.preventDefault();
+    const f = front.value.trim(), b = backIn.value.trim();
+    if (!f || !b) { (f ? backIn : front).focus(); return; }
+    await ctx.db.put('cards', newCard({ id: uid(), deckId: deck.id, front: f, back: b, createdAt: Date.now() }));
+    view.focus = '.manage-add input[name="front"]';
+    ctx.refresh();
+  } },
+  h('p', { class: 'manage-label' }, 'Add a card'),
+  front, backIn,
+  h('div', { class: 'form-actions' }, h('button', { type: 'submit', class: 'btn small primary' }, icon('plus'), h('span', {}, 'Add card'))));
+
+  const pages = Math.max(1, Math.ceil(deckCards.length / MANAGE_PAGE_SIZE));
+  const page = Math.min(view.managePage || 0, pages - 1);
+  const shown = [...deckCards].sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0)).slice(page * MANAGE_PAGE_SIZE, (page + 1) * MANAGE_PAGE_SIZE);
+
+  const cardRow = (c) => {
+    if (view.editingCardId === c.id) {
+      const f = h('input', { type: 'text', value: c.front, 'aria-label': 'Question' });
+      const b = h('textarea', { rows: '2', 'aria-label': 'Answer' }, c.back);
+      return h('li', { class: 'manage-card is-editing' }, h('form', { class: 'form', onsubmit: async (e) => {
+        e.preventDefault();
+        if (!f.value.trim() || !b.value.trim()) return;
+        await ctx.db.put('cards', { ...c, front: f.value.trim(), back: b.value.trim() });
+        go({ editingCardId: null });
+      } }, f, b, h('div', { class: 'row form-actions' },
+        h('button', { type: 'submit', class: 'btn small primary' }, 'Save'),
+        button('Cancel', () => go({ editingCardId: null }), 'btn small link'))));
+    }
+    const isDue = (c.due ?? 0) <= now;
+    return h('li', { class: 'manage-card' },
+      h('div', { class: 'grow' },
+        h('div', { class: 'card-q' }, c.front),
+        h('div', { class: 'meta card-a' }, c.back)),
+      h('span', { class: 'meta card-due' + (isDue ? ' is-due' : '') }, isDue ? 'Due' : 'In ' + timeUntil(c.due - now)),
+      h('div', { class: 'row-actions' },
+        iconButton('pencil', 'Edit card', () => go({ editingCardId: c.id, focus: '.manage-card.is-editing input' }), 'small'),
+        iconButton('trash', 'Delete card', async () => { await ctx.db.delete('cards', c.id); ctx.refresh(); }, 'small danger')));
+  };
+
+  el.append(
+    h('div', { class: 'manage-head' },
+      button('Decks', back, 'btn small link manage-back', 'chevronLeft'),
+      h('span', { class: 'manage-count meta' }, deckCards.length + (deckCards.length === 1 ? ' card' : ' cards'))),
+    renameForm,
+    addForm,
+    deckCards.length
+      ? h('ul', { class: 'list cards-list manage-list' }, ...shown.map(cardRow))
+      : h('p', { class: 'meta manage-empty' }, 'No cards yet. Add the first one above.'),
+    pages > 1
+      ? h('div', { class: 'cards-pagination' },
+        iconButton('chevronLeft', 'Previous page', () => go({ managePage: page - 1 }), 'small', page === 0 ? { disabled: true } : {}),
+        h('span', { class: 'page-info' }, (page + 1) + ' / ' + pages),
+        iconButton('chevronRight', 'Next page', () => go({ managePage: page + 1 }), 'small', page >= pages - 1 ? { disabled: true } : {}))
+      : '',
+    h('div', { class: 'manage-foot' },
+      button('Delete deck…', () => deleteDeck(deck, deckCards), 'btn small link danger')));
+  if (view.focus) { focusLater(el, view.focus); view.focus = null; }
 }
 
 export default {
@@ -257,10 +375,14 @@ export default {
     const badge = h('span', { class: 'pill due-badge' + (due.length ? ' has-due' : ''), id: 'due-count', dataset: { count: String(due.length) } },
       due.length ? due.length + ' due' : 'All done');
 
-    const startReview = () => {
+    // kind: 'global' | 'deck' | 'quiz'. All three follow the "Start global review" layout setting.
+    const startReview = (kind = 'global', deckId = null) => {
       const display = view.displayPref;
       go({
         mode: 'review',
+        sessionKind: kind,
+        sessionDeckId: deckId,
+        quizStats: kind === 'quiz' ? { got: 0, missed: 0 } : null,
         revealed: false,
         tileFaceById: {},
         activeTileId: null,
@@ -278,7 +400,10 @@ export default {
 
     if (view.mode === 'review') {
       if (!view.queue) {
-        view.queue = buildWeightedQueue(due, decks, weights);
+        view.queue = view.sessionKind === 'quiz' ? quizQueue(cards, view.sessionDeckId)
+          : view.sessionKind === 'deck' ? deckDueQueue(due, view.sessionDeckId)
+            : buildWeightedQueue(due, decks, weights);
+        view.quizTotal = view.queue.length;
         view.sessionStartedAt = view.sessionStartedAt || Date.now();
         if (!view.sessionDisplay) view.sessionDisplay = view.displayPref;
       }
@@ -297,8 +422,19 @@ export default {
           onEndSession: () => go(sessionReset()),
           shortcutsBlocked: () => view.displayMenuOpen,
         });
+        if (view.sessionKind === 'quiz') {
+          const st = view.quizStats || { got: 0, missed: 0 };
+          const deckId = view.sessionDeckId;
+          el.append(
+            emptyState(view.quizTotal ? `You got ${st.got} of ${view.quizTotal}` : 'This deck has no cards to quiz.', 'party'),
+            h('div', { class: 'review-cta quiz-done-actions' },
+              h('button', { type: 'button', class: 'btn small primary', onclick: () => startReview('quiz', deckId) }, icon('refresh'), 'Quiz again'),
+              h('button', { type: 'button', class: 'btn small', onclick: () => go(sessionReset()) }, 'Done')));
+          appendFlashKeyChrome(el);
+          return;
+        }
         el.append(
-          emptyState('All caught up!', 'party'),
+          emptyState(view.sessionKind === 'deck' ? sessionDeckName(decks) + ': all caught up!' : 'All caught up!', 'party'),
           h('details', { class: 'disclosure session-disclosure session-done' },
             h('summary', {}, 'Session complete'),
             h('div', { class: 'session-info-body' },
@@ -322,7 +458,8 @@ export default {
         if (!card) return;
         view.savingIds = { ...view.savingIds, [cardId]: true };
         try {
-          await ctx.db.put('cards', review(card, g, Date.now()));
+          if (view.sessionKind === 'quiz') view.quizStats = scoreQuiz(view.quizStats, g);
+          else await ctx.db.put('cards', review(card, g, Date.now()));
           view.queue = removeCardFromQueue(view.queue, cardId);
           view.tileSaved = { ...view.tileSaved, [cardId]: true };
           view.reviewedCount = (view.reviewedCount || 0) + 1;
@@ -380,9 +517,9 @@ export default {
 
       const card = view.queue[0] ?? null;
       const deck = decks.find(d => d.id === card.deckId);
-      const elapsed = view.sessionStartedAt ? duration(Date.now() - view.sessionStartedAt) : null;
       const grade = async g => {
-        await ctx.db.put('cards', review(card, g, Date.now()));
+        if (view.sessionKind === 'quiz') view.quizStats = scoreQuiz(view.quizStats, g);
+        else await ctx.db.put('cards', review(card, g, Date.now()));
         view.queue = view.queue.slice(1);
         view.reviewedCount = (view.reviewedCount || 0) + 1;
         go({ revealed: false, focus: '.show-answer' });
@@ -396,13 +533,7 @@ export default {
       });
 
       el.append(
-        h('details', { class: 'disclosure session-disclosure' },
-          h('summary', {}, 'Global review' + (elapsed ? ' · ' + elapsed + ' in' : '')),
-          h('div', { class: 'session-info-body' },
-            h('div', { class: 'session-info-row' },
-              h('span', {}, 'Reviewed this session'), h('span', { class: 'session-info-val' }, String(view.reviewedCount || 0))),
-            h('div', { class: 'session-info-row' },
-              h('span', {}, 'Cards remaining'), h('span', { class: 'session-info-val' }, String(view.queue.length))))),
+        sessionDisclosure(decks),
         h('div', { class: 'review' },
           h('div', { class: 'review-meta' },
             h('span', {}, deck ? deck.name : '–'),
@@ -411,15 +542,29 @@ export default {
             h('div', { class: 'flash-front' }, card.front),
             view.revealed ? h('div', { class: 'flash-back' }, card.back) : null),
           view.revealed
-            ? h('div', { class: 'grade-row', role: 'group', 'aria-label': 'How well did you know it?' },
-              flashActionButton('Again', '1', () => grade('again'), 'btn grade grade-again'),
-              flashActionButton('Hard', '2', () => grade('hard'), 'btn grade grade-hard'),
-              flashActionButton('Good', '3', () => grade('good'), 'btn primary grade grade-good'),
-              flashActionButton('Easy', '4', () => grade('easy'), 'btn grade grade-easy'))
+            ? gradeButtons(grade)
             : flashActionButton('Show answer', 'Space', () => go({ revealed: true, focus: '.grade-good' }), 'btn primary show-answer', 'eye'),
           h('div', {}, flashActionButton('End session', 'Esc', endSession, 'btn link small end-session'))));
       appendFlashKeyChrome(el);
       if (view.focus) { focusLater(el, view.focus); view.focus = null; }
+      return;
+    }
+
+    let closeDeckMenu = null;
+    const deleteDeck = async (deck, deckCards) => {
+      const n = deckCards.length;
+      if (!confirm(`Delete "${deck.name}" and its ${n} card${n === 1 ? '' : 's'}? This can't be undone.`)) return;
+      for (const c of deckCards) await ctx.db.delete('cards', c.id);
+      await ctx.db.delete('decks', deck.id);
+      go(sessionReset());
+    };
+
+    if (view.mode === 'manage') {
+      const deck = decks.find((d) => d.id === view.manageDeckId);
+      if (!deck) { go(sessionReset()); return; }
+      renderManage(el, ctx, deck, cards.filter((c) => c.deckId === deck.id), now, go, deleteDeck);
+      ctx.setTools(badge);
+      syncFlashcardCardChrome(el, false);
       return;
     }
 
@@ -431,7 +576,8 @@ export default {
         if (!name) return;
         const id = uid();
         await ctx.db.put('decks', { id, name, createdAt: Date.now() });
-        location.reload();
+        // Straight to Manage so the new deck can get its first cards.
+        go({ ...sessionReset(), mode: 'manage', manageDeckId: id });
       } },
       field('Deck name', nameInput),
       h('div', { class: 'form-actions' },
@@ -494,13 +640,13 @@ export default {
       onReveal: () => {},
       onGrade: () => {},
       onEndSession: () => {},
-      onStartReview: startReview,
+      onStartReview: () => startReview(),
       shortcutsBlocked: () => view.displayMenuOpen,
     });
 
     if (!decks.length) {
       el.append(addDeckForm, emptyState(
-        'Create your first deck — each deck you add gets its own tile on the homepage.',
+        'Create your first deck, then click it to add cards, review or quiz yourself.',
         'layers'));
       return;
     }
@@ -508,7 +654,7 @@ export default {
     el.append(
       addDeckForm,
       weightsPanel,
-      renderReviewDisplayCta(el, ctx, due, startReview, view.displayPref, go)
+      renderReviewDisplayCta(el, ctx, due, () => startReview(), view.displayPref, go)
         ?? (() => {
           const nextDueAt = cards.reduce((min, c) => (c.due ?? 0) > now ? Math.min(min, c.due) : min, Infinity);
           return h('p', { class: 'caught-up' }, icon('check'),
@@ -518,12 +664,31 @@ export default {
         const dc = cards.filter(c => c.deckId === d.id);
         const dd = due.filter(c => c.deckId === d.id).length;
         const w = weights[d.id] ?? 0;
-        return h('li', {},
+        const openDeckMenu = (e) => {
+          if (closeDeckMenu) { closeDeckMenu(); closeDeckMenu = null; return; }
+          const btn = e.currentTarget;
+          closeDeckMenu = openPopoverMenu(btn, [
+            { label: dd ? `Review · ${dd} due` : 'Review · nothing due', disabled: !dd, onclick: () => startReview('deck', d.id) },
+            { label: dc.length ? `Quiz me · ${dc.length} card${dc.length === 1 ? '' : 's'}` : 'Quiz me · no cards yet', disabled: !dc.length, onclick: () => startReview('quiz', d.id) },
+            { label: 'Manage cards', onclick: () => go({ ...sessionReset(), mode: 'manage', manageDeckId: d.id }) },
+            { label: 'Delete deck…', danger: true, onclick: () => deleteDeck(d, dc) },
+          ].map((item) => ({ ...item, onclick: () => { closeDeckMenu = null; item.onclick(); } })));
+          // Outside click / Esc close it inside openPopoverMenu; forget the handle then.
+          const forget = () => { closeDeckMenu = null; };
+          setTimeout(() => document.addEventListener('click', forget, { once: true, capture: true }), 0);
+        };
+        return h('li', { class: 'deck-row' },
+          h('button', {
+            type: 'button', class: 'deck-row-btn', 'aria-haspopup': 'menu',
+            'aria-label': `${d.name}: ${dc.length} cards, ${dd} due. Open deck menu`,
+            onclick: openDeckMenu,
+          },
           h('span', { class: 'grow deck-link' }, icon('layers'), h('span', {}, d.name)),
           h('span', { class: 'meta deck-list-meta' },
             dc.length + (dc.length === 1 ? ' card' : ' cards'),
             dd ? h('span', { class: 'deck-due-pill' }, dd + ' due') : null),
-          h('span', { class: 'deck-weight-badge' + (w === 0 ? ' is-off' : '') }, w === 0 ? 'off' : w + '%'));
+          h('span', { class: 'deck-weight-badge' + (w === 0 ? ' is-off' : '') }, w === 0 ? 'off' : w + '%'),
+          h('span', { class: 'deck-row-more', 'aria-hidden': 'true' }, icon('more'))));
       })));
     appendFlashKeyChrome(el);
   },

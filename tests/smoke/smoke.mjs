@@ -20,7 +20,7 @@ check('setting persists across reload', async (p) => {
 check('every registered module renders a card', async (p) => {
   await p.waitFor(`[...document.querySelectorAll('[data-module]')].every((c) => c.dataset.state !== 'loading')`);
   const r = await p.evaluate(`({ ids: window.dh.modules.map((m) => m.id), cards: [...document.querySelectorAll('[data-module]')].map((c) => c.dataset.module) })`);
-  if (r.ids.length !== 13) throw new Error('expected 13 modules, got ' + r.ids.length);
+  if (r.ids.length !== 10) throw new Error('expected 10 modules, got ' + r.ids.length);
   const missing = r.ids.filter((id) => !r.cards.includes(id));
   if (missing.length) throw new Error('missing cards: ' + missing.join(','));
   return true;
