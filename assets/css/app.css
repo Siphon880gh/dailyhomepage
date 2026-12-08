@@ -72,3 +72,6 @@ li.note.pinned strong::after { content:' · pinned'; font-weight:400; font-size:
 .down { color:var(--red); }
 .add-key ol { margin:4px 0 8px; padding-left:18px; }
 code { font-size:12px; background:#f1f5f9; padding:0 4px; border-radius:4px; }
+.headlines { max-height:360px; overflow:auto; }
+.headlines a { color:var(--text); font-weight:500; }
+.news-settings, .stocks-settings { margin-bottom:8px; }

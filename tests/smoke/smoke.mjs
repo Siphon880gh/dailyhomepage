@@ -128,6 +128,12 @@ check('stocks shows quotes or the add-key empty state', async (p) => {
   return p.evaluate(hasKey ? `!!document.querySelector('[data-module="stocks"] table.quotes')` : `!!document.querySelector('[data-module="stocks"] .add-key')`);
 });
 
+// E7.M3: news
+check('news shows headlines or a handled error', async (p) => {
+  await p.waitFor(`['ready','error'].includes(document.querySelector('[data-module="news"]').dataset.state)`, 20000);
+  return p.evaluate(`document.querySelectorAll('[data-module="news"] .headlines li').length > 0 || !!document.querySelector('[data-module="news"] .state-error button')`);
+});
+
 // @checks-end
 
 const p = await launch();
