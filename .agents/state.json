@@ -1,8 +1,8 @@
 {
-  "status": "epics_confirmed",
-  "current_epic_id": "REL",
-  "current_milestone": "REL.M2",
-  "last_updated_iso": "2026-12-08T03:59:08.027Z",
+  "status": "mvp_complete",
+  "current_epic_id": null,
+  "current_milestone": null,
+  "last_updated_iso": "2026-12-08T03:59:42.490Z",
   "app_url": "http://localhost:8888/weng/app/dailyhomepage/",
   "prompts": {
     "graph": "docs/prompts/graph.md",
@@ -92,7 +92,9 @@
       "status": "done",
       "depends_on": [],
       "attempts": 0,
-      "commits": [],
+      "commits": [
+        "3f42ff8"
+      ],
       "blocker": null,
       "last_error": null
     },
@@ -104,7 +106,8 @@
       "attempts": 0,
       "commits": [
         "b7b742c",
-        "1016597"
+        "1016597",
+        "0ab0baf"
       ],
       "blocker": null,
       "last_error": null
@@ -115,7 +118,10 @@
         "E2.M1"
       ],
       "attempts": 0,
-      "commits": [],
+      "commits": [
+        "0f44731",
+        "299aa5a"
+      ],
       "blocker": null,
       "last_error": null
     },
@@ -125,7 +131,10 @@
         "E2.M2"
       ],
       "attempts": 0,
-      "commits": [],
+      "commits": [
+        "4bebd71",
+        "e0802fe"
+      ],
       "blocker": null,
       "last_error": null
     },
@@ -135,7 +144,10 @@
         "E1.M1"
       ],
       "attempts": 0,
-      "commits": [],
+      "commits": [
+        "2e4af1e",
+        "7448c46"
+      ],
       "blocker": null,
       "last_error": null
     },
@@ -145,7 +157,9 @@
         "E1.M1"
       ],
       "attempts": 0,
-      "commits": [],
+      "commits": [
+        "f98893d"
+      ],
       "blocker": null,
       "last_error": null
     },
@@ -155,7 +169,11 @@
         "E1.M1"
       ],
       "attempts": 1,
-      "commits": [],
+      "commits": [
+        "0c0e8fb",
+        "3ba19b5",
+        "ef4507b"
+      ],
       "blocker": null,
       "last_error": "groupLinks test expected unsorted order"
     },
@@ -165,7 +183,9 @@
         "E1.M1"
       ],
       "attempts": 0,
-      "commits": [],
+      "commits": [
+        "950ded0"
+      ],
       "blocker": null,
       "last_error": null
     },
@@ -175,7 +195,10 @@
         "E4.M1"
       ],
       "attempts": 0,
-      "commits": [],
+      "commits": [
+        "3c77ed2",
+        "c79363e"
+      ],
       "blocker": null,
       "last_error": null
     },
@@ -185,7 +208,11 @@
         "E4.M2"
       ],
       "attempts": 0,
-      "commits": [],
+      "commits": [
+        "2c7920d",
+        "a8c6a4e",
+        "48abe32"
+      ],
       "blocker": null,
       "last_error": null,
       "human_followup": "Live Chrome history is blocked by macOS privacy (fopen: Operation not permitted). Weng: System Settings > Privacy & Security > Full Disk Access > add /Applications/MAMP/Library/bin/httpd (or MAMP.app), then restart MAMP. Until then the app degrades to click + Visited tracking and shows a notice. Code path verified with a fixture DB."
@@ -196,7 +223,9 @@
         "E1.M1"
       ],
       "attempts": 1,
-      "commits": [],
+      "commits": [
+        "1bfba29"
+      ],
       "blocker": null,
       "last_error": "smoke eval escaped newline"
     },
@@ -206,7 +235,10 @@
         "E5.M1"
       ],
       "attempts": 0,
-      "commits": [],
+      "commits": [
+        "1b1132a",
+        "2c13d32"
+      ],
       "blocker": null,
       "last_error": null
     },
@@ -216,7 +248,9 @@
         "E1.M1"
       ],
       "attempts": 0,
-      "commits": [],
+      "commits": [
+        "545a23b"
+      ],
       "blocker": null,
       "last_error": null
     },
@@ -226,7 +260,10 @@
         "E6.M1"
       ],
       "attempts": 0,
-      "commits": [],
+      "commits": [
+        "8006a57",
+        "dd2012f"
+      ],
       "blocker": null,
       "last_error": null
     },
@@ -236,7 +273,11 @@
         "E1.M1"
       ],
       "attempts": 0,
-      "commits": [],
+      "commits": [
+        "3ec9131",
+        "727ce3a",
+        "30c89ed"
+      ],
       "blocker": null,
       "last_error": null
     },
@@ -246,7 +287,10 @@
         "E7.M1"
       ],
       "attempts": 0,
-      "commits": [],
+      "commits": [
+        "c1ee884",
+        "b02318b"
+      ],
       "blocker": null,
       "last_error": null
     },
@@ -256,7 +300,10 @@
         "E7.M1"
       ],
       "attempts": 0,
-      "commits": [],
+      "commits": [
+        "e205205",
+        "4c201d1"
+      ],
       "blocker": null,
       "last_error": null
     },
@@ -266,7 +313,10 @@
         "E1.M1"
       ],
       "attempts": 0,
-      "commits": [],
+      "commits": [
+        "5c12cc0",
+        "115ffe1"
+      ],
       "blocker": null,
       "last_error": null
     },
@@ -276,7 +326,10 @@
         "E1.M1"
       ],
       "attempts": 0,
-      "commits": [],
+      "commits": [
+        "556f7d5",
+        "41721fb"
+      ],
       "blocker": null,
       "last_error": null
     },
@@ -295,19 +348,23 @@
         "E9.M1"
       ],
       "attempts": 0,
-      "commits": [],
+      "commits": [
+        "241b0e3",
+        "27e31f7"
+      ],
       "blocker": null,
       "last_error": null
     },
     "REL.M2": {
-      "status": "todo",
+      "status": "done",
       "depends_on": [
         "REL.M1"
       ],
       "attempts": 0,
       "commits": [],
       "blocker": null,
-      "last_error": null
+      "last_error": null,
+      "note": "git push origin main (no PR), per Weng"
     }
   },
   "completed": [
@@ -318,7 +375,8 @@
     "E0.docs_written",
     "E0.decisions_resolved",
     "E0.milestones",
-    "E0.prompts"
+    "E0.prompts",
+    "MVP"
   ],
   "docs": {
     "index": "docs/product/README.md",
@@ -331,5 +389,14 @@
       "docs/product/epic-map.md",
       "docs/product/verification-checklist.md"
     ]
-  }
+  },
+  "post_milestone_commits": [
+    "1cd0f59 Fix hidden settings forms showing, stray null text, and search card height",
+    "8f328cc Add smoke check for module error state and Retry recovery"
+  ],
+  "final_verification": "scripts/verify.sh: VERIFY OK (lint, 47 js unit, 13 php unit, 9 http, docs, 21 smoke checks, 0 console errors)",
+  "human_followups": [
+    "Live Chrome history is blocked by macOS privacy (fopen: Operation not permitted). Weng: System Settings > Privacy & Security > Full Disk Access > add /Applications/MAMP/Library/bin/httpd (or MAMP.app), then restart MAMP. Until then the app degrades to click + Visited tracking and shows a notice. Code path verified with a fixture DB.",
+    "Optional: add a free Finnhub key to config.php to see stock quotes (module shows add-key state until then)."
+  ]
 }

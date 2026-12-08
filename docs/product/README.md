@@ -36,3 +36,4 @@ Epic-based product plan for incremental implementation. Agent state: [`.agents/s
 - **Epic map:** confirmed by Weng (2026-12-07). Decisions 1–6 resolved in [E0](./E0-planning-and-decisions.md).
 - **Milestones:** [epic-map.md § F](./epic-map.md#f-milestones).
 - **Execution prompts:** [graph](../prompts/graph.md), [loop](../prompts/loop.md), per-epic prompts in [`docs/prompts/epics/`](../prompts/epics/).
+- **MVP:** complete (2026-12-07). All milestones in [`.agents/state.json`](../../.agents/state.json) are `done`; `scripts/verify.sh` passes. Follow-ups for Weng: grant MAMP Full Disk Access for live Chrome history; optionally add a Finnhub key.
