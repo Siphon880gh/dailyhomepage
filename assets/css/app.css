@@ -415,18 +415,87 @@ body:not(.is-customizing) .card[data-module='search'] .card-head { position: abs
 .notice > span { flex: 1; min-width: 0; }
 .updated { margin: 14px 0 0; }
 
-/* ---------- Site reminders ---------- */
-.site-main { min-width: 0; }
-.site-link { color: var(--ink); font-weight: 650; overflow-wrap: break-word; }
-.site-link:hover { color: var(--pine-ink); text-decoration: underline; }
+/* ---------- Status checkers ---------- */
+/* Fixed layout: the Name column takes what's left and ellipsizes, so the table never outgrows the card. */
+.checkers-wrap { container-type: inline-size; }
+.checkers { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: var(--text-sm); }
+.checkers thead th {
+  font-size: var(--text-xs); font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--ink-3); text-align: left; padding: 0 6px 8px; border-bottom: 1px solid var(--line);
+}
+.checkers tbody td { padding: 8px 6px; vertical-align: middle; border-bottom: 1px solid var(--line); }
+.checkers tbody tr:last-child td { border-bottom: none; }
+.checkers tbody tr.overdue { background: var(--brick-soft); }
+.checkers tbody tr.overdue td { border-bottom-color: transparent; }
+.checkers tbody tr.overdue + tr td { border-top: none; }
+.checkers td[colspan] { white-space: normal; }
+.checker-col-last, .checker-col-every, .checker-col-next {
+  text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-2);
+}
+.checkers th.checker-col-last, .checkers th.checker-col-every, .checkers th.checker-col-next { text-align: right; color: var(--ink-3); }
+.checker-col-last { width: 64px; }
+.checker-col-every { width: 50px; }
+.checker-col-next { width: 72px; }
+.checker-col-menu { width: 40px; text-align: right; padding-left: 0 !important; padding-right: 0 !important; }
+.checkers tr.overdue .checker-col-next { white-space: normal; }
+.checker-name-wrap { min-width: 0; }
+.checker-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.checker-link, .checker-text {
+  color: var(--ink); font-weight: 650; border: none; background: none; padding: 0; font: inherit;
+  cursor: pointer; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%;
+}
+.checker-link:hover, .checker-text:hover { color: var(--pine-ink); text-decoration: underline; }
+.checker-text.is-logged { color: var(--pine-ink); }
+.checker-app-glyph { display: inline-flex; color: var(--ink-3); flex-shrink: 0; }
+.checker-app-glyph .icon { width: 14px; height: 14px; }
+.checker-note-btn { border: none; background: none; padding: 0; color: var(--ink-3); cursor: pointer; flex-shrink: 0; }
+.checker-note-btn .icon { width: 14px; height: 14px; }
+.checker-next.is-late { color: var(--brick-ink); font-weight: 650; display: inline-flex; align-items: center; gap: 4px; }
+.checker-next-wrap { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.checker-next-text { color: var(--brick-ink); font-weight: 650; white-space: nowrap; }
+.checker-next-wrap .visited-btn { --btn-h: 26px; padding: 0 8px; }
+/* Overdue = time since Last has passed the interval: name, Last and Next all go red. */
+.checkers tbody tr.overdue .checker-link,
+.checkers tbody tr.overdue .checker-text,
+.checkers tbody tr.overdue .checker-col-last { color: var(--brick-ink); }
+.checkers tbody tr.overdue .checker-col-last { font-weight: 650; }
+.checkers-summary {
+  display: flex; align-items: flex-start; gap: 7px; margin: 0 0 10px; padding: 8px 11px; border-radius: 12px;
+  font-size: var(--text-sm); line-height: 1.35;
+}
+.checkers-summary .icon { width: 15px; height: 15px; margin-top: 1px; flex-shrink: 0; }
+.checkers-summary.is-late { background: var(--brick-soft); color: var(--brick-ink); }
+.checkers-summary.is-ok { background: var(--pine-soft); color: var(--pine-ink); font-weight: 650; }
+.checker-note-btn { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; }
+.checker-note-btn:hover, .checker-note-btn[aria-expanded='true'] { background: var(--surface-2); color: var(--ink); }
+.popover {
+  position: fixed; z-index: 100; max-width: min(280px, calc(100vw - 16px)); padding: 10px 12px; border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.12);
+  outline: none;
+}
+.note-popover-title { margin: 0 0 4px; font-size: var(--text-xs); font-weight: 650; color: var(--ink-3); }
+.note-popover-text { margin: 0; font-size: var(--text-sm); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+.checker-log-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+.checker-log-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.popover-menu {
+  position: fixed; z-index: 100; min-width: 168px; padding: 6px; border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.12);
+}
+.popover-menu-item {
+  display: block; width: 100%; text-align: left; padding: 8px 10px; border: none; border-radius: 8px;
+  background: transparent; font: inherit; cursor: pointer;
+}
+.popover-menu-item:hover:not(:disabled) { background: var(--surface-2); }
+.popover-menu-item.danger { color: var(--brick-ink); }
+.popover-menu-item:disabled { opacity: 0.45; cursor: default; }
+@container (max-width: 340px) {
+  .checker-col-every { display: none; }
+}
 .status { display: inline-flex; align-items: center; gap: 4px; }
 .status-ok { color: var(--ink-2); }
 .status-none { color: var(--ink-3); }
 .status-overdue { color: var(--brick-ink); font-weight: 700; }
 .status .icon { width: 14px; height: 14px; stroke-width: 2.2; }
-.list > li.site.overdue { background: var(--brick-soft); }
-.list > li.site.overdue::before, .list > li.site.overdue + li::before { opacity: 0; }
-.list > li.site.overdue .site-link { color: var(--brick-ink); }
 @container (max-width: 340px) {
   .visited-btn { width: var(--btn-h); padding: 0; }
   .visited-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { timeSince, isOverdue, mergeLastVisit, lastVisitOf, dueIn, intervalLabel, sortSites } from '../../assets/js/lib/visits.js';
+import {
+  timeSince, isOverdue, mergeLastVisit, lastVisitOf, dueIn, intervalLabel, intervalShort, sortSites,
+  classifyTarget, logsOf, appendLog, removeLog,
+} from '../../assets/js/lib/visits.js';
 
 const H = 3600000, D = 24 * H;
 const now = Date.UTC(2026, 11, 7, 12);
@@ -57,4 +60,41 @@ test('sortSites: overdue first, then soonest due, then no-interval', () => {
   ];
   const last = { free: now - D, ok: now - D, late: now - 3 * D };
   assert.deepEqual(sortSites(sites, last, now).map((s) => s.id), ['late', 'ok', 'free']);
+});
+
+test('classifyTarget', () => {
+  assert.equal(classifyTarget('https://x.com').kind, 'url');
+  assert.equal(classifyTarget('news.ycombinator.com').kind, 'url');
+  assert.equal(classifyTarget('obsidian://open?vault=x').kind, 'deeplink');
+  assert.equal(classifyTarget('mailto:a@b.com').kind, 'deeplink');
+  assert.equal(classifyTarget('things:///show?id=today').kind, 'deeplink');
+  assert.equal(classifyTarget('Check mailbox').kind, 'text');
+  assert.equal(classifyTarget('javascript:alert(1)').ok, false);
+  assert.equal(classifyTarget('data:text/html,x').ok, false);
+  assert.equal(classifyTarget('').ok, false);
+});
+
+test('logsOf lazy migration and appendLog', () => {
+  const site = { id: 'a', lastClickAt: 100, lastManualAt: 200 };
+  assert.equal(logsOf(site).length, 2);
+  const next = appendLog(site, 'click', 1000);
+  assert.ok(next.logs.length >= 1);
+  assert.equal(next.lastClickAt, undefined);
+  const again = appendLog(next, 'click', 1500);
+  assert.equal(again.logs[again.logs.length - 1].at, 1500);
+  const bust = appendLog(again, 'manual', 5000);
+  assert.equal(bust.logs.length, again.logs.length + 1);
+});
+
+test('removeLog and lastVisitOf after undo', () => {
+  const site = appendLog({ id: 'a' }, 'manual', 500);
+  const undone = removeLog(site, site.logs[0].id);
+  assert.equal(lastVisitOf(undone), null);
+  assert.equal(isOverdue({ ...undone, intervalDays: 1, createdAt: now - 5 * D }, lastVisitOf(undone), now), true);
+});
+
+test('intervalShort', () => {
+  assert.equal(intervalShort({ intervalDays: null }), '—');
+  assert.equal(intervalShort({ intervalDays: 1 }), '1d');
+  assert.equal(intervalShort({ intervalDays: 0.5 }), '12h');
 });

@@ -37,6 +37,23 @@ test('history lookup reads a copy of a Chrome-style sqlite file', function () {
     eq($r['results']['none'], null);
 });
 
+test('history lookup ignores non-http(s) targets', function () {
+    $file = tempnam(sys_get_temp_dir(), 'dh-fixture-');
+    $db = new SQLite3($file);
+    $db->exec('CREATE TABLE urls (id INTEGER PRIMARY KEY, url TEXT, last_visit_time INTEGER)');
+    $t1 = (1796601600 + 11644473600) * 1000000;
+    $db->exec("INSERT INTO urls (url, last_visit_time) VALUES ('http://open/', $t1)");
+    $db->close();
+    $r = history_lookup($file, array(
+        array('id' => 'obs', 'url' => 'obsidian://open?vault=x'),
+        array('id' => 'web', 'url' => 'http://open/'),
+    ));
+    @unlink($file);
+    eq($r['available'], true);
+    ok(!isset($r['results']['obs']));
+    eq($r['results']['web'], 1796601600000);
+});
+
 test('history lookup degrades when file missing', function () {
     $r = history_lookup('/nonexistent/History', array(array('id' => 'a', 'url' => 'https://a.com')));
     eq($r['available'], false);

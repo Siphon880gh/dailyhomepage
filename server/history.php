@@ -70,6 +70,10 @@ function history_lookup($path, $targets)
         foreach ($targets as $t) {
             $id = isset($t['id']) ? (string) $t['id'] : '';
             $url = isset($t['url']) ? (string) $t['url'] : '';
+            $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+            if ($scheme !== 'http' && $scheme !== 'https') {
+                continue;
+            }
             $host = history_host($url);
             if ($id === '' || $host === '') {
                 continue;

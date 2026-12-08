@@ -1,6 +1,10 @@
 // Website visit rhythm (decision 6): a site turns red only when it has an interval
 // and its last visit (or, if never visited, the time it was added) is older than that interval.
-import { DAY_MS } from './util.js';
+import { DAY_MS, uid } from './util.js';
+import { normalizeLink } from './links.js';
+
+const UNSAFE_SCHEME = /^(javascript|data|vbscript|file):/i;
+const BARE_DOMAIN = /^[a-z0-9]([a-z0-9-]*\.)+[a-z]{2,}(\/.*)?$/i;
 
 export function duration(ms) {
   const m = Math.floor(Math.abs(ms) / 60000);
@@ -35,6 +39,79 @@ export function intervalLabel(site) {
   return 'every ' + d + ' days';
 }
 
+export function intervalShort(site) {
+  const d = Number(site?.intervalDays);
+  if (!Number.isFinite(d) || d <= 0) return '—';
+  if (d < 1) return Math.round(d * 24) + 'h';
+  if (d === 1) return '1d';
+  return d + 'd';
+}
+
+export function checkerKind(site) {
+  if (site?.kind === 'text' || site?.kind === 'deeplink' || site?.kind === 'url') return site.kind;
+  if (site?.text && !site?.url) return 'text';
+  return 'url';
+}
+
+export function checkerTarget(site) {
+  const kind = checkerKind(site);
+  if (kind === 'text') return site.text || site.url || '';
+  return site.url || '';
+}
+
+export function checkerDisplayName(site) {
+  const target = checkerTarget(site);
+  return (site.title && site.title.trim()) || target || 'Checker';
+}
+
+/** Classify user input: url, deeplink, text, or invalid/unsafe. */
+export function classifyTarget(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return { ok: false, error: 'empty' };
+  if (UNSAFE_SCHEME.test(s)) return { ok: false, error: 'unsafe' };
+  if (/^https?:\/\//i.test(s)) {
+    return { ok: true, kind: 'url', href: normalizeLink({ href: s }).href };
+  }
+  if (BARE_DOMAIN.test(s)) {
+    return { ok: true, kind: 'url', href: normalizeLink({ href: s }).href };
+  }
+  if (/^[a-z][a-z0-9+.-]*:/i.test(s)) {
+    return { ok: true, kind: 'deeplink', href: s };
+  }
+  return { ok: true, kind: 'text', text: s };
+}
+
+export function logsOf(site) {
+  if (Array.isArray(site.logs)) return [...site.logs].sort((a, b) => a.at - b.at);
+  const logs = [];
+  if (typeof site.lastClickAt === 'number') logs.push({ id: 'legacy-click', at: site.lastClickAt, source: 'click' });
+  if (typeof site.lastManualAt === 'number') logs.push({ id: 'legacy-manual', at: site.lastManualAt, source: 'manual' });
+  return logs.sort((a, b) => a.at - b.at);
+}
+
+export function appendLog(site, source, now = Date.now()) {
+  const logs = logsOf(site).filter((e) => e.id && !String(e.id).startsWith('legacy-'));
+  const latest = logs[logs.length - 1];
+  if (latest && latest.source === source && now - latest.at < 5000) {
+    latest.at = now;
+    return { ...site, logs };
+  }
+  logs.push({ id: uid(), at: now, source });
+  while (logs.length > 50) logs.shift();
+  const next = { ...site, logs };
+  delete next.lastClickAt;
+  delete next.lastManualAt;
+  return next;
+}
+
+export function removeLog(site, logId) {
+  const logs = logsOf(site).filter((e) => e.id !== logId);
+  const next = { ...site, logs };
+  delete next.lastClickAt;
+  delete next.lastManualAt;
+  return next;
+}
+
 // Latest of any visit sources (click, manual, Chrome history). null if none.
 export function mergeLastVisit(...sources) {
   const vals = sources.filter((v) => typeof v === 'number' && Number.isFinite(v) && v > 0);
@@ -42,7 +119,14 @@ export function mergeLastVisit(...sources) {
 }
 
 export function lastVisitOf(site, chromeMs = null) {
-  return mergeLastVisit(site.lastClickAt, site.lastManualAt, chromeMs);
+  const logs = logsOf(site);
+  const fromLogs = logs.length ? Math.max(...logs.map((e) => e.at)) : null;
+  return mergeLastVisit(fromLogs, chromeMs);
+}
+
+export function logSourceLabel(source) {
+  if (source === 'manual') return 'Marked visited';
+  return 'Clicked';
 }
 
 // ms until due (negative = overdue), or null when the site has no interval.

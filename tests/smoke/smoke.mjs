@@ -20,7 +20,7 @@ check('setting persists across reload', async (p) => {
 check('every registered module renders a card', async (p) => {
   await p.waitFor(`[...document.querySelectorAll('[data-module]')].every((c) => c.dataset.state !== 'loading')`);
   const r = await p.evaluate(`({ ids: window.dh.modules.map((m) => m.id), cards: [...document.querySelectorAll('[data-module]')].map((c) => c.dataset.module) })`);
-  if (r.ids.length !== 10) throw new Error('expected 10 modules, got ' + r.ids.length);
+  if (r.ids.length !== 13) throw new Error('expected 13 modules, got ' + r.ids.length);
   const missing = r.ids.filter((id) => !r.cards.includes(id));
   if (missing.length) throw new Error('missing cards: ' + missing.join(','));
   return true;
@@ -54,22 +54,42 @@ check('seeded internal and external links render', async (p) => {
   return p.evaluate(`!!document.querySelector('[data-module="links"] li[data-kind="internal"] a:not([target])') && !!document.querySelector('[data-module="links"] li[data-kind="external"] a[target="_blank"]')`);
 });
 
-// E4.M2: site reminders
-check('overdue site turns red; no-interval site never red; Visited clears red', async (p) => {
+// E4.M2: Status Checkers
+check('Status Checkers table, kinds, notes, deeplinks', async (p) => {
   await p.evaluate(`(async () => {
     const D = 86400000, now = Date.now();
-    await window.dh.db.put('sites', { id: 'smoke-late', title: 'Smoke late', url: 'https://example.com/late', intervalDays: 1, createdAt: now - 10 * D, lastClickAt: null, lastManualAt: now - 3 * D });
-    await window.dh.db.put('sites', { id: 'smoke-free', title: 'Smoke free', url: 'https://example.com/free', intervalDays: null, createdAt: now - 900 * D, lastClickAt: null, lastManualAt: now - 800 * D });
+    await window.dh.db.put('sites', { id: 'smoke-late', title: 'Smoke late', url: 'https://example.com/late', intervalDays: 1, createdAt: now - 10 * D, logs: [{ id: 'm1', at: now - 3 * D, source: 'manual' }] });
+    await window.dh.db.put('sites', { id: 'smoke-free', title: 'Smoke free', url: 'https://example.com/free', intervalDays: null, createdAt: now - 900 * D });
+    await window.dh.db.put('sites', { id: 'smoke-text', title: '', kind: 'text', text: 'Smoke text reminder', createdAt: now });
+    await window.dh.db.put('sites', { id: 'smoke-note', title: 'Smoke note', url: 'https://example.com/note', note: 'Has a note', createdAt: now });
+    await window.dh.db.put('sites', { id: 'smoke-deep', title: 'Smoke deep', kind: 'deeplink', url: 'obsidian://open?vault=smoke', createdAt: now });
     await window.dh.shell.refresh('sites');
     return true;
   })()`);
-  await p.waitFor(`!!document.querySelector('[data-module="sites"] li[data-id="smoke-late"]')`);
-  const r = await p.evaluate(`({ late: document.querySelector('li[data-id="smoke-late"]').classList.contains('overdue'), free: document.querySelector('li[data-id="smoke-free"]').classList.contains('overdue') })`);
-  if (!r.late) throw new Error('late site not red');
-  if (r.free) throw new Error('no-interval site is red');
-  await p.evaluate(`document.querySelector('li[data-id="smoke-late"] .visited-btn').click(), true`);
-  await p.waitFor(`!document.querySelector('li[data-id="smoke-late"]').classList.contains('overdue')`);
-  await p.evaluate(`(async () => { await window.dh.db.delete('sites', 'smoke-late'); await window.dh.db.delete('sites', 'smoke-free'); await window.dh.shell.refresh('sites'); return true; })()`);
+  await p.waitFor(`document.querySelector('[data-module="sites"] h2')?.textContent === 'Status Checkers'`);
+  await p.waitFor(`!!document.querySelector('[data-module="sites"] tr[data-id="smoke-late"]')`);
+  const r = await p.evaluate(`({
+    late: document.querySelector('tr[data-id="smoke-late"]').classList.contains('overdue'),
+    free: document.querySelector('tr[data-id="smoke-free"]').classList.contains('overdue'),
+    note: !!document.querySelector('tr[data-id="smoke-note"] .checker-note-btn'),
+    deepTarget: document.querySelector('tr[data-id="smoke-deep"] a.checker-link')?.hasAttribute('target'),
+  })`);
+  if (!r.late) throw new Error('late checker not red');
+  if (r.free) throw new Error('no-interval checker is red');
+  if (!r.note) throw new Error('note indicator missing');
+  if (r.deepTarget) throw new Error('deeplink should not have target=_blank');
+  await p.evaluate(`document.querySelector('tr[data-id="smoke-late"] .visited-btn').click(), true`);
+  await p.waitFor(`!document.querySelector('tr[data-id="smoke-late"]').classList.contains('overdue')`);
+  await p.evaluate(`document.querySelector('tr[data-id="smoke-text"] .checker-text').click(), true`);
+  await p.waitFor(`(() => {
+    const rows = [...document.querySelectorAll('tr[data-id="smoke-text"]')];
+    return rows.some((r) => r.querySelector('.checker-more'));
+  })()`);
+  await p.evaluate(`(async () => {
+    for (const id of ['smoke-late','smoke-free','smoke-text','smoke-note','smoke-deep']) await window.dh.db.delete('sites', id);
+    await window.dh.shell.refresh('sites');
+    return true;
+  })()`);
   return true;
 });
 

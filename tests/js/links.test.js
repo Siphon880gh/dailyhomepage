@@ -20,6 +20,11 @@ test('normalizeLink adds scheme, label and kind', () => {
   assert.equal(normalizeLink({ href: '../app/', label: 'Apps' }).kind, 'internal');
   assert.equal(normalizeLink({ href: 'https://x.com', kind: 'internal' }).kind, 'internal');
 });
+test('normalizeLink keeps custom URL schemes', () => {
+  assert.equal(normalizeLink({ href: 'obsidian://open?vault=x' }).href, 'obsidian://open?vault=x');
+  assert.equal(normalizeLink({ href: 'mailto:a@b.com' }).href, 'mailto:a@b.com');
+  assert.equal(normalizeLink({ href: 'things:///show?id=today' }).href, 'things:///show?id=today');
+});
 test('groupLinks defaults group by kind', () => {
   const g = groupLinks([
     { label: 'B', kind: 'external', group: '' },
