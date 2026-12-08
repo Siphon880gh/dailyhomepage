@@ -92,6 +92,15 @@ check('quick note via UI persists across reload', async (p) => {
   return true;
 });
 
+// E5.M2: organizing tools
+check('quick-add #tag creates a tag chip that filters notes', async (p) => {
+  await p.waitFor(`!!document.querySelector('[data-module="notes"] .chip[data-tag="smoke"]')`);
+  await p.evaluate(`document.querySelector('[data-module="notes"] .chip[data-tag="smoke"]').click(), true`);
+  await p.waitFor(`document.querySelectorAll('[data-module="notes"] li.note').length >= 1 && [...document.querySelectorAll('[data-module="notes"] li.note strong')].every((s) => s.textContent === 'Smoke note title')`);
+  await p.evaluate(`document.querySelector('[data-module="notes"] .chip[data-tag="smoke"]').click(), true`);
+  return true;
+});
+
 // @checks-end
 
 const p = await launch();

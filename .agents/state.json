@@ -1,8 +1,8 @@
 {
   "status": "epics_confirmed",
-  "current_epic_id": "E5",
-  "current_milestone": "E5.M2",
-  "last_updated_iso": "2026-12-08T03:50:30.037Z",
+  "current_epic_id": "E6",
+  "current_milestone": "E6.M1",
+  "last_updated_iso": "2026-12-08T03:51:11.610Z",
   "app_url": "http://localhost:8888/weng/app/dailyhomepage/",
   "prompts": {
     "graph": "docs/prompts/graph.md",
@@ -201,7 +201,7 @@
       "last_error": "smoke eval escaped newline"
     },
     "E5.M2": {
-      "status": "todo",
+      "status": "done",
       "depends_on": [
         "E5.M1"
       ],

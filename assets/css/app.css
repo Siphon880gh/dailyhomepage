@@ -48,3 +48,8 @@ li.site.overdue a, li.site.overdue .small { color:var(--red); font-weight:600; }
 .quick-add { display:flex; flex-direction:column; gap:6px; margin-bottom:8px; }
 .notes-list { max-height:340px; overflow:auto; }
 .note-body { white-space:pre-wrap; }
+.notes-tools { display:flex; flex-direction:column; gap:6px; margin-bottom:4px; }
+.chip { font:inherit; font-size:11px; border:1px solid var(--line); background:#fff; border-radius:999px; padding:1px 8px; cursor:pointer; color:var(--muted); }
+.chip.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+li.note.pinned strong::after { content:' · pinned'; font-weight:400; font-size:11px; color:var(--muted); }
+.pin-btn { font-size:15px; color:#f59e0b; }
