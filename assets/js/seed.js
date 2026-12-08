@@ -23,6 +23,20 @@ SEEDS.sites = async (db) => {
   for (const s of items) await db.put('sites', { id: uid(), createdAt: now, lastClickAt: null, lastManualAt: null, ...s });
 };
 
+SEEDS.flashcards = async (db) => {
+  const now = Date.now();
+  const deckId = uid();
+  await db.put('decks', { id: deckId, name: 'Must know', createdAt: now });
+  const cards = [
+    ['What does SM-2 stand for?', 'SuperMemo 2, the spaced repetition algorithm behind these reviews.'],
+    ['Chrome history timestamps count from…', 'Microseconds since 1601-01-01 UTC.'],
+    ['HTTP status for "Too Many Requests"?', '429'],
+  ];
+  for (const [front, back] of cards) {
+    await db.put('cards', { id: uid(), deckId, front, back, reps: 0, interval: 0, ease: 2.5, due: now, lapses: 0, lastReviewedAt: null, createdAt: now });
+  }
+};
+
 export async function runSeeds(db) {
   const done = await db.getSetting('seeded', {});
   let changed = false;
