@@ -1,0 +1,9 @@
+{
+  "name": "dailyhomepage",
+  "private": true,
+  "type": "module",
+  "description": "No dependencies. type=module lets Node's built-in test runner import assets/js as ES modules.",
+  "scripts": {
+    "verify": "bash scripts/verify.sh"
+  }
+}
