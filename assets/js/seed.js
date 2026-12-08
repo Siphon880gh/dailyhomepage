@@ -13,6 +13,16 @@ const SEEDS = {
   },
 };
 
+SEEDS.sites = async (db) => {
+  const now = Date.now();
+  const items = [
+    { title: 'Hacker News', url: 'https://news.ycombinator.com/', intervalDays: 1 },
+    { title: 'WengTeachesCode on YouTube', url: 'https://www.youtube.com/@WengTeachesCode/', intervalDays: 7 },
+    { title: 'LinkedIn', url: 'https://www.linkedin.com/', intervalDays: null },
+  ];
+  for (const s of items) await db.put('sites', { id: uid(), createdAt: now, lastClickAt: null, lastManualAt: null, ...s });
+};
+
 export async function runSeeds(db) {
   const done = await db.getSetting('seeded', {});
   let changed = false;
