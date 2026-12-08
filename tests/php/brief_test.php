@@ -43,3 +43,29 @@ test('stocks quote row computes today vs yesterday', function () {
     $bad = stocks_quote_row('ZZZZ', array('c' => 0, 'pc' => 0));
     eq($bad['ok'], false);
 });
+
+require_once dirname(__DIR__, 2) . '/server/news.php';
+
+test('news RSS parse strips source suffix and limits items', function () {
+    $xml = '<?xml version="1.0"?><rss version="2.0"><channel><title>t</title>'
+        . '<item><title>Big headline - Example Times</title><link>https://n.example/1</link><pubDate>Mon, 07 Dec 2026 10:00:00 GMT</pubDate><source url="https://ex.com">Example Times</source></item>'
+        . '<item><title><![CDATA[Second & more]]></title><link>https://n.example/2</link></item>'
+        . '<item><title>Third</title><link>https://n.example/3</link></item>'
+        . '</channel></rss>';
+    $items = news_parse_rss($xml, 2);
+    eq(count($items), 2);
+    eq($items[0]['title'], 'Big headline');
+    eq($items[0]['source'], 'Example Times');
+    eq($items[0]['published'], strtotime('2026-12-07 10:00:00 UTC') * 1000);
+    eq($items[1]['title'], 'Second & more');
+    eq($items[1]['published'], null);
+});
+
+test('news parse rejects junk and builds feed urls', function () {
+    $threw = false;
+    try { news_parse_rss('<html>nope'); } catch (Exception $e) { $threw = true; }
+    ok($threw);
+    $cfg = dh_config_defaults();
+    eq(news_feed_url('', $cfg), 'https://news.google.com/rss?hl=en-US&gl=US&ceid=US%3Aen');
+    ok(strpos(news_feed_url('ai chips', $cfg), '/rss/search?q=ai%20chips&') !== false);
+});
