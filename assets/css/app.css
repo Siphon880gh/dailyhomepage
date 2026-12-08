@@ -733,6 +733,41 @@ body:not(.is-key-hints) .grade-row .shortcut-hint { display: none; }
 .weather-range .lo { color: var(--ink-2); }
 .precip { font-size: var(--text-xs); color: var(--ink-2); }
 .precip.is-wet { color: var(--pine-ink); font-weight: 700; }
+.weather-cities { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.weather-hourly {
+  display: inline-flex; align-items: center; gap: 4px; margin-top: auto;
+  font-size: var(--text-xs); font-weight: 650; color: var(--ink-2); text-decoration: none;
+}
+.weather-hourly .icon { width: 13px; height: 13px; }
+.weather-hourly:hover { color: var(--pine-ink); text-decoration: underline; }
+
+/* Rain view: rain chance and amounts lead; temperatures step back. */
+.weather-rain-today {
+  display: flex; align-items: center; gap: 12px; margin: -4px 0 14px; padding: 10px 12px; border-radius: 14px;
+  background: var(--surface-2); color: var(--ink-2);
+}
+.weather-rain-today.is-wet { background: var(--pine-soft); color: var(--pine-ink); }
+.weather-rain-today-pct {
+  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+  font-family: var(--font-display); font-size: 1.75rem; font-weight: 750; font-stretch: 88%; line-height: 1; color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.weather-rain-today.is-wet .weather-rain-today-pct { color: var(--pine-ink); }
+.weather-rain-today-pct .icon { width: 22px; height: 22px; }
+.weather-rain-today-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; font-size: var(--text-sm); }
+.weather-rain-today-text strong { color: var(--ink); }
+.weather-rain { display: flex; flex-direction: column; gap: 2px; }
+.weather-rain-pct {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-family: var(--font-display); font-size: 1.375rem; font-weight: 750; font-stretch: 88%; line-height: 1.05;
+  color: var(--ink); font-variant-numeric: tabular-nums;
+}
+.weather-rain-pct .icon { width: 16px; height: 16px; }
+.weather-rain.is-wet .weather-rain-pct { color: var(--pine-ink); }
+.weather-rain-detail { font-size: var(--text-xs); font-weight: 650; color: var(--ink-2); }
+.weather-days.is-rain-view .weather-icon.small .icon { width: 18px; height: 18px; opacity: 0.7; }
+.weather-days.is-rain-view .weather-range { font-size: var(--text-xs); color: var(--ink-2); }
+.weather-days.is-rain-view .weather-range strong { font-weight: 650; }
 @container (max-width: 300px) {
   .weather-now { grid-template-columns: auto 1fr; }
   .weather-desc { grid-column: 1 / -1; }

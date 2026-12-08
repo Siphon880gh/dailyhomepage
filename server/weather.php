@@ -25,12 +25,13 @@ function weather_fetch($city, $unit)
     $q = http_build_query(array(
         'latitude' => $loc['latitude'],
         'longitude' => $loc['longitude'],
-        'current' => 'temperature_2m,apparent_temperature,weather_code,wind_speed_10m',
-        'daily' => 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
+        'current' => 'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation',
+        'daily' => 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,precipitation_hours',
         'timezone' => 'auto',
         'forecast_days' => 3,
         'temperature_unit' => $unit === 'c' ? 'celsius' : 'fahrenheit',
         'wind_speed_unit' => $unit === 'c' ? 'kmh' : 'mph',
+        'precipitation_unit' => $unit === 'c' ? 'mm' : 'inch',
     ));
     $f = dh_http_get_json('https://api.open-meteo.com/v1/forecast?' . $q);
     $days = array();
@@ -42,18 +43,31 @@ function weather_fetch($city, $unit)
             'code' => $f['daily']['weather_code'][$i],
             'text' => weather_code_text($f['daily']['weather_code'][$i]),
             'precip' => $f['daily']['precipitation_probability_max'][$i],
+            'rain' => isset($f['daily']['precipitation_sum'][$i]) ? $f['daily']['precipitation_sum'][$i] : null,
+            'rainHours' => isset($f['daily']['precipitation_hours'][$i]) ? $f['daily']['precipitation_hours'][$i] : null,
         );
     }
     return array(
         'ok' => true,
-        'location' => array('name' => $loc['name'], 'region' => isset($loc['admin1']) ? $loc['admin1'] : '', 'country' => isset($loc['country']) ? $loc['country'] : ''),
-        'units' => array('temp' => $unit === 'c' ? '°C' : '°F', 'wind' => $unit === 'c' ? 'km/h' : 'mph'),
+        'location' => array(
+            'name' => $loc['name'],
+            'region' => isset($loc['admin1']) ? $loc['admin1'] : '',
+            'country' => isset($loc['country']) ? $loc['country'] : '',
+            'countryCode' => isset($loc['country_code']) ? $loc['country_code'] : '',
+            // GeoNames id: lets the page deep-link to external forecast sites.
+            'id' => isset($loc['id']) ? $loc['id'] : null,
+            'lat' => $loc['latitude'],
+            'lon' => $loc['longitude'],
+            'timezone' => isset($f['timezone']) ? $f['timezone'] : '',
+        ),
+        'units' => array('temp' => $unit === 'c' ? '°C' : '°F', 'wind' => $unit === 'c' ? 'km/h' : 'mph', 'rain' => $unit === 'c' ? 'mm' : 'in'),
         'current' => array(
             'temp' => $f['current']['temperature_2m'],
             'feels' => $f['current']['apparent_temperature'],
             'code' => $f['current']['weather_code'],
             'text' => weather_code_text($f['current']['weather_code']),
             'wind' => $f['current']['wind_speed_10m'],
+            'rain' => isset($f['current']['precipitation']) ? $f['current']['precipitation'] : null,
         ),
         'days' => $days,
     );
