@@ -28,3 +28,63 @@ export function datesByHabit(logs) {
   }
   return map;
 }
+
+// ---- Interval habits: "every N days". Days are grouped into frames of N days counted from an anchor day;
+// one check anywhere in a frame covers the whole frame.
+
+export const INTERVAL_OPTIONS = [1, 2, 3, 4, 5, 6, 7];
+
+export function habitInterval(habit) {
+  const n = Number(habit && habit.intervalDays);
+  return Number.isInteger(n) && n >= 1 && n <= 7 ? n : 1;
+}
+
+export function intervalLabel(n) {
+  return n === 1 ? 'Every day' : n === 7 ? 'Every week' : `Every ${n} days`;
+}
+
+// Whole days between two 'YYYY-MM-DD' keys (b - a), DST-safe.
+export function dayDiff(aKey, bKey) {
+  const ms = (k) => { const [y, m, d] = k.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+  return Math.round((ms(bKey) - ms(aKey)) / 86400000);
+}
+
+// Which frame a day falls in (can be negative before the anchor).
+export function frameIndex(key, anchorKey, n) {
+  return Math.floor(dayDiff(anchorKey, key) / n);
+}
+
+// Frames as runs over a list of consecutive days: [{ index, start, length }] where start indexes into `days`.
+export function frameRuns(days, anchorKey, n) {
+  const runs = [];
+  days.forEach((k, i) => {
+    const idx = frameIndex(k, anchorKey, n);
+    const last = runs[runs.length - 1];
+    if (last && last.index === idx) last.length += 1;
+    else runs.push({ index: idx, start: i, length: 1 });
+  });
+  return runs;
+}
+
+// Done dates grouped by frame index.
+export function doneFrames(doneDates, anchorKey, n) {
+  const map = new Map();
+  for (const k of doneDates) {
+    const idx = frameIndex(k, anchorKey, n);
+    if (!map.has(idx)) map.set(idx, []);
+    map.get(idx).push(k);
+  }
+  return map;
+}
+
+// Consecutive frames done, counting back from the current frame; like daily streaks,
+// an unfinished current frame doesn't break the run until it ends.
+export function frameStreak(doneDates, todayKey, anchorKey, n) {
+  if (n === 1) return streak(doneDates, todayKey);
+  const frames = doneFrames(doneDates instanceof Set ? doneDates : new Set(doneDates), anchorKey, n);
+  let idx = frameIndex(todayKey, anchorKey, n);
+  if (!frames.has(idx)) idx -= 1;
+  let count = 0;
+  while (frames.has(idx)) { count += 1; idx -= 1; }
+  return count;
+}

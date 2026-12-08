@@ -953,6 +953,29 @@ a.headline:hover .headline-title { color: var(--pine-ink); text-decoration: unde
 .dot.today { border: 2px solid var(--marigold); }
 .dot.today.on { border-color: var(--marigold); }
 .dot.pop { animation: pop 420ms var(--ease-snap); }
+/* Interval habits: a rounded frame around each N-day stretch; one check covers the stretch. */
+.dots > .dot { grid-row: 1; position: relative; z-index: 1; }
+.dot-frame {
+  grid-row: 1; margin: -2.5px -1.5px; border: 1.5px solid var(--line-strong); border-radius: 999px;
+  pointer-events: none;
+}
+.dot-frame.is-done { border-color: color-mix(in oklch, var(--pine) 55%, var(--line)); background: color-mix(in oklch, var(--pine-soft) 60%, transparent); }
+/* Stretch continues past the visible week: leave that side open. */
+.dot-frame.open-start { border-left-style: dashed; border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: 0; }
+.dot-frame.open-end { border-right-style: dashed; border-top-right-radius: 0; border-bottom-right-radius: 0; margin-right: 0; }
+.dot.is-covered, .dot.is-covered:hover {
+  background: color-mix(in oklch, var(--ink-3) 45%, transparent); border-color: transparent;
+  cursor: not-allowed; transform: none;
+}
+.dot.is-covered.today { border: 2px dashed var(--marigold); }
+.habit-every {
+  margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--surface-2);
+  font-size: var(--text-xs); font-weight: 650; color: var(--ink-3); white-space: nowrap; text-decoration: none; display: inline-block;
+}
+.habit.done .habit-every { text-decoration: none; }
+.habit-check:disabled { cursor: not-allowed; opacity: 0.75; }
+.habit-interval { width: auto; flex: 0 0 auto; }
+.habit-edit { flex-wrap: wrap; }
 .habit-add:not(.settings-panel) { margin-top: 12px; }
 /* Narrow card: the week strip drops under the habit name instead of squeezing it. */
 @container (max-width: 519px) {
