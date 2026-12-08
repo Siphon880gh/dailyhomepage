@@ -28,8 +28,8 @@ export default {
         h('p', {}, r.error === 'missing_key' ? 'Add a free Finnhub API key to see quotes.' : 'Your Finnhub API key was rejected.'),
         h('ol', { class: 'small' },
           h('li', {}, 'Get a free key at ', h('a', { href: 'https://finnhub.io/register', target: '_blank', rel: 'noopener' }, 'finnhub.io/register')),
-          h('li', {}, 'Copy ', h('code', {}, 'config.example.php'), ' to ', h('code', {}, 'config.php')),
-          h('li', {}, 'Set ', h('code', {}, "'finnhub_key'"), ', then reload')),
+          h('li', {}, 'Copy ', h('code', {}, '.example.env'), ' to ', h('code', {}, '.env')),
+          h('li', {}, 'Set ', h('code', {}, 'FINNHUB_KEY'), ', then reload')),
         h('p', { class: 'small muted' }, 'Watchlist: ' + symbols.join(', '))), settings);
       return;
     }

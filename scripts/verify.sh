@@ -60,6 +60,25 @@ done
 [ -e api/stocks.php ] && http_check "api/stocks.php?symbols=AAPL" json GET "" ok
 [ -e api/weather.php ] && http_check "api/weather.php?city=New%20York&unit=c" json GET "" ok
 
+echo "== secrets"
+sec_ok=1
+if git ls-files --error-unmatch .env >/dev/null 2>&1; then echo ".env is tracked by git"; sec_ok=0; fi
+git check-ignore -q .env || { echo ".env is not gitignored"; sec_ok=0; }
+if git ls-files | grep -Eq '(^|/)config(\.example)?\.php$'; then echo "config.php / config.example.php still tracked"; sec_ok=0; fi
+env_code=$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL.env")
+case "$env_code" in 403|404) ;; *) echo "served $BASE_URL.env -> $env_code (expected 403/404)"; sec_ok=0 ;; esac
+if [ -f .env ]; then
+  key=$(/Applications/MAMP/bin/php/php7.4.33/bin/php -r 'require "server/env.php"; $e=dh_env_load_file(".env"); echo isset($e["FINNHUB_KEY"])?$e["FINNHUB_KEY"]:"";' 2>/dev/null || true)
+  if [ -n "$key" ]; then
+    for u in "index.php" "api/stocks.php?symbols=AAPL"; do
+      if curl -s "$BASE_URL$u" | grep -qF -- "$key"; then echo "FINNHUB_KEY leaked in $u"; sec_ok=0; fi
+    done
+    # (find -exec: macOS BSD grep has no --exclude)
+    if find . -path ./.git -prune -o -name .env -prune -o -type f -exec grep -qF -- "$key" {} + 2>/dev/null; then echo "FINNHUB_KEY found in a repo file other than .env"; sec_ok=0; fi
+  fi
+fi
+[ $sec_ok = 1 ] && pass "secrets (.env untracked + gitignored, /.env $env_code, key not served)" || failed secrets
+
 echo "== docs"
 if [ -e README.md ]; then
   docs_ok=1
