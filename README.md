@@ -37,18 +37,27 @@ Requirements: PHP 7.4+ with `curl`, `sqlite3`, and `SimpleXML`. MAMP's PHP 7.4 h
 
 1. Put the folder under your web root. With MAMP it is served at
    `http://localhost:8888/weng/app/dailyhomepage/`.
-2. Optional: copy the config and add your keys:
+2. Optional: copy the example env file and add your keys:
    ```bash
-   cp config.example.php config.php   # config.php is gitignored
+   cp .example.env .env   # .env is gitignored and blocked by .htaccess
    ```
+3. Edit `.env`:
+   ```
+   FINNHUB_KEY=your_finnhub_key
+   CHROME_HISTORY_PATH=          # empty = ~/Library/Application Support/Google/Chrome/Default/History
+   NEWS_HL=en-US
+   NEWS_GL=US
+   NEWS_CEID=US:en
+   ```
+   A small dependency-free PHP loader (`server/env.php`) reads `.env`. The root `.htaccess` returns 403 for dotfiles such as `.env` and `.git` on Apache servers that allow `.htaccess` (MAMP does). Empty values fall back to these defaults.
 
 ### API keys
 
 | Module | Provider | Key |
 |--------|----------|-----|
 | Weather | Open-Meteo | none |
-| News | Google News RSS | none (set `news_hl` / `news_gl` / `news_ceid` in `config.php` for another edition) |
-| Stocks | Finnhub `/quote` | free key from [finnhub.io/register](https://finnhub.io/register), saved as `'finnhub_key'` in `config.php` |
+| News | Google News RSS | none (set `NEWS_HL` / `NEWS_GL` / `NEWS_CEID` in `.env` for another edition) |
+| Stocks | Finnhub `/quote` | free key from [finnhub.io/register](https://finnhub.io/register), saved as `FINNHUB_KEY` in `.env` |
 
 Without a Finnhub key, the Stocks module shows an "add a key" message with these steps instead of an error. Keys stay on the server and are never sent to the browser.
 
@@ -59,7 +68,7 @@ Without a Finnhub key, the Stocks module shows an "add a key" message with these
 - It copies `~/Library/Application Support/Google/Chrome/Default/History` to a temp file (Chrome keeps the original locked), reads `urls.last_visit_time`, and deletes the copy.
 - Chrome stores time in microseconds since 1601-01-01 UTC, which the endpoint converts to Unix milliseconds.
 - A visit matches a tracked site when the host matches (ignoring `www.`) and the page path starts with the tracked path. A tracked `https://news.ycombinator.com/` matches any page on that site.
-- To use a different Chrome profile, set `'chrome_history_path'` in `config.php` (for example `.../Chrome/Profile 1/History`).
+- To use a different Chrome profile, set `CHROME_HISTORY_PATH` in `.env` (for example `.../Chrome/Profile 1/History`).
 
 **macOS permission:** macOS privacy protection blocks the web server from reading another app's data by default. If the Site reminders card says *"Chrome history unavailable (macOS blocked access; give MAMP Full Disk Access)"*:
 
@@ -93,7 +102,8 @@ assets/js/shell.js     Module cards with loading / error states
 assets/js/db.js        IndexedDB data layer
 assets/js/lib/         Pure logic (SM-2, visit rhythm, streaks, notes, layout…), unit-tested in Node
 assets/js/modules/     One file per dashboard module
-config.example.php     Copy to config.php for API keys / paths
+.example.env           Copy to .env for API keys / paths
+.htaccess              Denies web access to dotfiles (.env, .git) and server/, tests/, scripts/
 docs/product/          Product plan, epics, milestones
 docs/prompts/          Graph + loop prompts used to build the MVP
 .agents/state.json     Milestone status

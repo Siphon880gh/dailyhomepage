@@ -59,7 +59,7 @@
 |---|----------|------------|
 | 1 | Persistence | **Resolved:** local-first in the browser with IndexedDB |
 | 2 | Google search | **Resolved:** search box that opens Google results (no embed) |
-| 3 | Market & news APIs | **Resolved:** free tiers — Open-Meteo (weather, no key), Finnhub free key (stocks), Google News RSS (news, no key). Keys in gitignored `config.php`; `config.example.php` committed. Missing key → module shows an “add key” empty state |
+| 3 | Market & news APIs | **Resolved:** free tiers — Open-Meteo (weather, no key), Finnhub free key (stocks), Google News RSS (news, no key). Keys in gitignored `.env`; `.example.env` committed. Missing key → module shows an “add key” empty state |
 | 4 | Website visit tracking | **Resolved:** PHP reads a temp copy of Chrome's local History SQLite (`~/Library/Application Support/Google/Chrome/Default/History`, Chrome time = µs since 1601-01-01) for last visit per tracked URL, merged with link-click recording and a manual **Visited** button. If History can't be read, fall back silently to click/Visited and show a small notice |
 | 5 | Hosting topology | **Resolved:** single `index.php`, no routing framework, no Composer vendors; plain PHP endpoints in `api/`; plain JS/CSS, no build step |
 | 6 | E4 red rule | **Resolved:** only when the link has an interval; red when the last visit is older than that interval. No interval → never red. Never visited → measured from when the site was added |

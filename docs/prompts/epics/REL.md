@@ -2,7 +2,7 @@
 
 ## REL.M1
 
-**Goal:** `README.md` opening with Weng's author block (REPO_NAME = `dailyhomepage`), short description, then Features, Setup (MAMP URL, `config.php` + API keys, Chrome history notes), Usage, Verification, with screenshots captured by `tests/smoke/screenshot.mjs` into `docs/screenshots/`.
+**Goal:** `README.md` opening with Weng's author block (REPO_NAME = `dailyhomepage`), short description, then Features, Setup (MAMP URL, `.env` + API keys, Chrome history notes), Usage, Verification, with screenshots captured by `tests/smoke/screenshot.mjs` into `docs/screenshots/`.
 
 **Verify:** README and screenshots exist and are non-empty; `verify.sh` passes.
 

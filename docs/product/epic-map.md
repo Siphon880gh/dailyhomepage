@@ -186,7 +186,7 @@ Parallel notes:
 |---|----------|--------|
 | 1 | Persistence | Local-first in the browser, IndexedDB (`dailyhomepage` DB) |
 | 2 | Google search | Search box that opens Google results in a new tab (no embed) |
-| 3 | APIs | Free tiers: Open-Meteo (weather, no key), Finnhub `/quote` (stocks, free key), Google News RSS (news, no key). Keys live in gitignored `config.php`; `config.example.php` is committed |
+| 3 | APIs | Free tiers: Open-Meteo (weather, no key), Finnhub `/quote` (stocks, free key), Google News RSS (news, no key). Keys live in gitignored `.env`; `.example.env` is committed |
 | 4 | Visit tracking | `api/history.php` reads a temp copy of Chrome's local `History` SQLite; merged with link-click and manual Visited fallbacks; degrades with a notice when unreadable |
 | 5 | Hosting | Single `index.php`, plain PHP endpoints under `api/`, plain ES-module JS + CSS, no build step, no Composer, no npm deps |
 | 6 | Red rule | Only when an interval is defined; red when the last visit is older than the interval |
@@ -202,7 +202,7 @@ Every milestone is verified by `scripts/verify.sh` (exit 0). Each row names the 
 | ID | Milestone | Depends on | Acceptance criteria | Automated verification |
 |----|-----------|-----------|---------------------|------------------------|
 | E0.M1 | Decisions resolved, plan + prompts committed | — | Decisions 1–6 recorded; epic map, graph and loop prompts exist; state = `epics_confirmed` | `node -e` parses `.agents/state.json`; files exist |
-| E2.M1 | App skeleton + verification harness | E0.M1 | `index.php` renders an HTML shell (UTF-8); `config.example.php` committed, `config.php` gitignored; `scripts/verify.sh` runs lint, unit tests, HTTP checks, headless smoke | `verify.sh`: `php -l` (7.4) on all PHP; `node --test tests/js`; `php tests/php/run.php`; curl `index.php` = 200; smoke loads page with 0 console errors |
+| E2.M1 | App skeleton + verification harness | E0.M1 | `index.php` renders an HTML shell (UTF-8); .example.env` committed, `.env` gitignored; `scripts/verify.sh` runs lint, unit tests, HTTP checks, headless smoke | `verify.sh`: `php -l` (7.4) on all PHP; `node --test tests/js`; `php tests/php/run.php`; curl `index.php` = 200; smoke loads page with 0 console errors |
 | E2.M2 | IndexedDB data layer, settings, Weng session | E2.M1 | `db.js` opens DB with all stores; generic CRUD; `settings` key/value; header greets “Weng” (always logged in, no logout) | unit: `lib/util.js` id/date helpers; smoke: `window.dh.ready === true`, `#user-name` text is `Weng`, a settings write survives reload |
 | E1.M1 | Module registry, default layout, per-module states | E2.M2 | All 10 modules registered and visible on first load; each card has loading → ready/empty/error states with Retry | unit: `lib/layout.js` default + normalize; smoke: 10 `[data-module]` cards, none in error state for local modules |
 | E1.M2 | Customizable layout | E1.M1 | Customize mode: move up/down, hide/show, wide/normal, reset; persisted in settings | unit: move/toggle/reset ops; smoke: hide a module via UI API, reload, still hidden; reset restores |
