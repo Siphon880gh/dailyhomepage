@@ -14,7 +14,7 @@
     "app_name": "Daily Homepage",
     "persistence": "Local-first IndexedDB in the browser",
     "google_search": "Search box that opens Google results in a new tab",
-    "apis": "Free tiers: Open-Meteo (weather), Finnhub free key (stocks), Google News RSS (news); keys in gitignored config.php",
+    "apis": "Free tiers: Open-Meteo (weather), Finnhub free key (stocks), Google News RSS (news); keys in gitignored .env",
     "visit_tracking": "PHP reads a temp copy of Chrome's local History SQLite; merged with link-click and manual Visited fallbacks",
     "hosting": "Single index.php, plain PHP endpoints, plain JS/CSS, no build, no Composer, no npm deps; PHP 7.4 compatible (MAMP)",
     "red_rule": "Only when an interval is defined; red when last visit (or createdAt if never) is older than the interval",
@@ -396,7 +396,9 @@
   ],
   "final_verification": "scripts/verify.sh: VERIFY OK (lint, 47 js unit, 13 php unit, 9 http, docs, 21 smoke checks, 0 console errors)",
   "human_followups": [
-    "Live Chrome history is blocked by macOS privacy (fopen: Operation not permitted). Weng: System Settings > Privacy & Security > Full Disk Access > add /Applications/MAMP/Library/bin/httpd (or MAMP.app), then restart MAMP. Until then the app degrades to click + Visited tracking and shows a notice. Code path verified with a fixture DB.",
-    "Optional: add a free Finnhub key to config.php to see stock quotes (module shows add-key state until then)."
+    "Live Chrome history is blocked by macOS privacy (fopen: Operation not permitted). Weng: System Settings > Privacy & Security > Full Disk Access > add /Applications/MAMP/Library/bin/httpd (or MAMP.app), then restart MAMP. Until then the app degrades to click + Visited tracking and shows a notice. Code path verified with a fixture DB."
+  ],
+  "followups_completed": [
+    "2026-12-07: config moved from config.php to .env / .example.env; Finnhub key set in local .env (not committed)."
   ]
 }
