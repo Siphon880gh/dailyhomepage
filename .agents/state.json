@@ -1,0 +1,331 @@
+{
+  "status": "epics_confirmed",
+  "current_epic_id": "E2",
+  "current_milestone": "E2.M1",
+  "last_updated_iso": "2026-12-08T03:42:12.899Z",
+  "app_url": "http://localhost:8888/weng/app/dailyhomepage/",
+  "prompts": {
+    "graph": "docs/prompts/graph.md",
+    "loop": "docs/prompts/loop.md",
+    "epics": "docs/prompts/epics/"
+  },
+  "max_attempts": 4,
+  "decisions": {
+    "app_name": "Daily Homepage",
+    "persistence": "Local-first IndexedDB in the browser",
+    "google_search": "Search box that opens Google results in a new tab",
+    "apis": "Free tiers: Open-Meteo (weather), Finnhub free key (stocks), Google News RSS (news); keys in gitignored config.php",
+    "visit_tracking": "PHP reads a temp copy of Chrome's local History SQLite; merged with link-click and manual Visited fallbacks",
+    "hosting": "Single index.php, plain PHP endpoints, plain JS/CSS, no build, no Composer, no npm deps; PHP 7.4 compatible (MAMP)",
+    "red_rule": "Only when an interval is defined; red when last visit (or createdAt if never) is older than the interval",
+    "mvp_mindset": "Build what is scoped; no extras"
+  },
+  "identified_epics": [
+    {
+      "id": "E0",
+      "name": "Planning & Decisions",
+      "priority": "Mandatory"
+    },
+    {
+      "id": "E1",
+      "name": "Dashboard Shell & Module Platform",
+      "priority": "MVP"
+    },
+    {
+      "id": "E2",
+      "name": "Identity, Settings & Persistence",
+      "priority": "MVP"
+    },
+    {
+      "id": "E3",
+      "name": "Search & Navigation Hub",
+      "priority": "MVP"
+    },
+    {
+      "id": "E4",
+      "name": "Website Visit Rhythm & Reminders",
+      "priority": "MVP"
+    },
+    {
+      "id": "E5",
+      "name": "Notes & Knowledge Organization",
+      "priority": "MVP"
+    },
+    {
+      "id": "E6",
+      "name": "Must-Know Flashcards (Spaced Repetition)",
+      "priority": "MVP"
+    },
+    {
+      "id": "E7",
+      "name": "Daily Brief: Weather, Markets & News",
+      "priority": "MVP"
+    },
+    {
+      "id": "E8",
+      "name": "Learning Progress Tracking",
+      "priority": "MVP"
+    },
+    {
+      "id": "E9",
+      "name": "Habit Tracking & Streaks",
+      "priority": "MVP"
+    },
+    {
+      "id": "E10",
+      "name": "Multi-User Auth & Account Lifecycle",
+      "priority": "Later"
+    },
+    {
+      "id": "E11",
+      "name": "Sync, Backup & Export",
+      "priority": "Later"
+    },
+    {
+      "id": "E12",
+      "name": "Polish, Accessibility & Performance",
+      "priority": "Later"
+    }
+  ],
+  "milestones": {
+    "E0.M1": {
+      "status": "done",
+      "depends_on": [],
+      "attempts": 0,
+      "commits": [],
+      "blocker": null,
+      "last_error": null
+    },
+    "E2.M1": {
+      "status": "todo",
+      "depends_on": [
+        "E0.M1"
+      ],
+      "attempts": 0,
+      "commits": [],
+      "blocker": null,
+      "last_error": null
+    },
+    "E2.M2": {
+      "status": "todo",
+      "depends_on": [
+        "E2.M1"
+      ],
+      "attempts": 0,
+      "commits": [],
+      "blocker": null,
+      "last_error": null
+    },
+    "E1.M1": {
+      "status": "todo",
+      "depends_on": [
+        "E2.M2"
+      ],
+      "attempts": 0,
+      "commits": [],
+      "blocker": null,
+      "last_error": null
+    },
+    "E1.M2": {
+      "status": "todo",
+      "depends_on": [
+        "E1.M1"
+      ],
+      "attempts": 0,
+      "commits": [],
+      "blocker": null,
+      "last_error": null
+    },
+    "E3.M1": {
+      "status": "todo",
+      "depends_on": [
+        "E1.M1"
+      ],
+      "attempts": 0,
+      "commits": [],
+      "blocker": null,
+      "last_error": null
+    },
+    "E3.M2": {
+      "status": "todo",
+      "depends_on": [
+        "E1.M1"
+      ],
+      "attempts": 0,
+      "commits": [],
+      "blocker": null,
+      "last_error": null
+    },
+    "E4.M1": {
+      "status": "todo",
+      "depends_on": [
+        "E1.M1"
+      ],
+      "attempts": 0,
+      "commits": [],
+      "blocker": null,
+      "last_error": null
+    },
+    "E4.M2": {
+      "status": "todo",
+      "depends_on": [
+        "E4.M1"
+      ],
+      "attempts": 0,
+      "commits": [],
+      "blocker": null,
+      "last_error": null
+    },
+    "E4.M3": {
+      "status": "todo",
+      "depends_on": [
+        "E4.M2"
+      ],
+      "attempts": 0,
+      "commits": [],
+      "blocker": null,
+      "last_error": null
+    },
+    "E5.M1": {
+      "status": "todo",
+      "depends_on": [
+        "E1.M1"
+      ],
+      "attempts": 0,
+      "commits": [],
+      "blocker": null,
+      "last_error": null
+    },
+    "E5.M2": {
+      "status": "todo",
+      "depends_on": [
+        "E5.M1"
+      ],
+      "attempts": 0,
+      "commits": [],
+      "blocker": null,
+      "last_error": null
+    },
+    "E6.M1": {
+      "status": "todo",
+      "depends_on": [
+        "E1.M1"
+      ],
+      "attempts": 0,
+      "commits": [],
+      "blocker": null,
+      "last_error": null
+    },
+    "E6.M2": {
+      "status": "todo",
+      "depends_on": [
+        "E6.M1"
+      ],
+      "attempts": 0,
+      "commits": [],
+      "blocker": null,
+      "last_error": null
+    },
+    "E7.M1": {
+      "status": "todo",
+      "depends_on": [
+        "E1.M1"
+      ],
+      "attempts": 0,
+      "commits": [],
+      "blocker": null,
+      "last_error": null
+    },
+    "E7.M2": {
+      "status": "todo",
+      "depends_on": [
+        "E7.M1"
+      ],
+      "attempts": 0,
+      "commits": [],
+      "blocker": null,
+      "last_error": null
+    },
+    "E7.M3": {
+      "status": "todo",
+      "depends_on": [
+        "E7.M1"
+      ],
+      "attempts": 0,
+      "commits": [],
+      "blocker": null,
+      "last_error": null
+    },
+    "E8.M1": {
+      "status": "todo",
+      "depends_on": [
+        "E1.M1"
+      ],
+      "attempts": 0,
+      "commits": [],
+      "blocker": null,
+      "last_error": null
+    },
+    "E9.M1": {
+      "status": "todo",
+      "depends_on": [
+        "E1.M1"
+      ],
+      "attempts": 0,
+      "commits": [],
+      "blocker": null,
+      "last_error": null
+    },
+    "REL.M1": {
+      "status": "todo",
+      "depends_on": [
+        "E1.M2",
+        "E3.M1",
+        "E3.M2",
+        "E4.M3",
+        "E5.M2",
+        "E6.M2",
+        "E7.M2",
+        "E7.M3",
+        "E8.M1",
+        "E9.M1"
+      ],
+      "attempts": 0,
+      "commits": [],
+      "blocker": null,
+      "last_error": null
+    },
+    "REL.M2": {
+      "status": "todo",
+      "depends_on": [
+        "REL.M1"
+      ],
+      "attempts": 0,
+      "commits": [],
+      "blocker": null,
+      "last_error": null
+    }
+  },
+  "completed": [
+    "E0.discovery",
+    "E0.flows",
+    "E0.persistence_plan",
+    "E0.epic_map_draft",
+    "E0.docs_written",
+    "E0.decisions_resolved",
+    "E0.milestones",
+    "E0.prompts"
+  ],
+  "docs": {
+    "index": "docs/product/README.md",
+    "files": [
+      "docs/product/README.md",
+      "docs/product/E0-planning-and-decisions.md",
+      "docs/product/icp-and-user-needs.md",
+      "docs/product/user-flows.md",
+      "docs/product/persistence-and-ui-states.md",
+      "docs/product/epic-map.md",
+      "docs/product/verification-checklist.md"
+    ]
+  }
+}
