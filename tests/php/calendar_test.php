@@ -1,0 +1,85 @@
+<?php
+require_once dirname(__DIR__, 2) . '/server/calendar.php';
+
+function cal_fixture()
+{
+    return file_get_contents(__DIR__ . '/fixtures/calendar.ics');
+}
+
+function cal_titles($day)
+{
+    return array_map(function ($e) { return $e['title']; }, $day['events']);
+}
+
+test('ics unfolding and line parsing', function () {
+    $events = ics_events(cal_fixture());
+    eq(count($events), 10);
+    $standup = null;
+    foreach ($events as $props) {
+        $e = ics_normalize_event($props);
+        if ($e && $e['uid'] === 'tzid@google') { $standup = $e; }
+    }
+    eq($standup['summary'], 'Standup with a very long title that is folded across two lines');
+    eq($standup['location'], 'Zoom');
+});
+
+test('calendar 3-day window: all-day first, local times, TZID and UTC converted', function () {
+    $days = calendar_days(cal_fixture(), '2026-12-08');
+    eq(count($days), 3);
+    eq(array_map(function ($d) { return $d['date'] . ' ' . $d['label']; }, $days),
+        array('2026-12-08 Today', '2026-12-09 Tomorrow', '2026-12-10 Day after tomorrow'));
+
+    // Today (Tue): all-day first, then 7:00 daily, then 9:00 standup. Weekly TU/TH gym is Tuesday 14:00.
+    eq(cal_titles($days[0]), array('All-day today', 'Morning pages (3 days)', 'Standup with a very long title that is folded across two lines', 'Gym'));
+    eq($days[0]['events'][0]['allDay'], true);
+    eq($days[0]['events'][2]['start'], '2026-12-08T09:00:00-08:00');
+    eq($days[0]['events'][2]['end'], '2026-12-08T10:00:00-08:00');
+    eq($days[0]['events'][2]['location'], 'Zoom');
+
+    // Tomorrow (Wed): multi-day all-day, last daily (COUNT=3 from Dec 7), UTC 18:00Z = 10:00 PST.
+    eq(cal_titles($days[1]), array('Conference (2 days)', 'Morning pages (3 days)', 'UTC meeting'));
+    eq($days[1]['events'][2]['start'], '2026-12-09T10:00:00-08:00');
+
+    // Day after (Thu): multi-day continues, monthly review (Dec 10), New York 9:00 EST = 6:00 PST; weekly Thu excluded by EXDATE.
+    eq(cal_titles($days[2]), array('Conference (2 days)', 'East coast call', 'Monthly review'));
+    eq($days[2]['events'][1]['start'], '2026-12-10T06:00:00-08:00');
+});
+
+test('cancelled events are skipped', function () {
+    $days = calendar_days(cal_fixture(), '2026-12-08');
+    ok(!in_array('Cancelled thing', cal_titles($days[0]), true));
+});
+
+test('weekly BYDAY with EXDATE', function () {
+    // Week of Dec 14: Tuesday 15 and Thursday 17 have Gym (EXDATE only removes Dec 10).
+    $days = calendar_days(cal_fixture(), '2026-12-15');
+    eq(cal_titles($days[0]), array('Gym'));
+    eq(cal_titles($days[1]), array());
+    eq(cal_titles($days[2]), array('Gym'));
+});
+
+test('UNTIL and INTERVAL', function () {
+    $ics = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:u1\nDTSTART;TZID=America/Los_Angeles:20261201T080000\n"
+        . "RRULE:FREQ=DAILY;INTERVAL=2;UNTIL=20261207T080000\nSUMMARY:Every other day\nEND:VEVENT\nEND:VCALENDAR\n";
+    // Occurrences Dec 1, 3, 5, 7 -> window Dec 6-8 has Dec 7 only.
+    $days = calendar_days($ics, '2026-12-06');
+    eq(cal_titles($days[0]), array());
+    eq(cal_titles($days[1]), array('Every other day'));
+    eq(cal_titles($days[2]), array());
+});
+
+test('yearly recurrence and multi-day timed event', function () {
+    $ics = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:b\nDTSTART;VALUE=DATE:19901209\nRRULE:FREQ=YEARLY\nSUMMARY:Birthday\nEND:VEVENT\n"
+        . "BEGIN:VEVENT\nUID:o\nDTSTART;TZID=America/Los_Angeles:20261208T220000\nDTEND;TZID=America/Los_Angeles:20261209T010000\nSUMMARY:Overnight\nEND:VEVENT\nEND:VCALENDAR\n";
+    $days = calendar_days($ics, '2026-12-08');
+    eq(cal_titles($days[0]), array('Overnight'));
+    eq(cal_titles($days[1]), array('Birthday', 'Overnight'));
+});
+
+test('override (RECURRENCE-ID) replaces one occurrence', function () {
+    $ics = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:r\nDTSTART;TZID=America/Los_Angeles:20261207T100000\nDTEND;TZID=America/Los_Angeles:20261207T110000\nRRULE:FREQ=DAILY\nSUMMARY:Daily sync\nEND:VEVENT\n"
+        . "BEGIN:VEVENT\nUID:r\nRECURRENCE-ID;TZID=America/Los_Angeles:20261209T100000\nDTSTART;TZID=America/Los_Angeles:20261209T150000\nDTEND;TZID=America/Los_Angeles:20261209T160000\nSUMMARY:Daily sync (moved)\nEND:VEVENT\nEND:VCALENDAR\n";
+    $days = calendar_days($ics, '2026-12-08');
+    eq(cal_titles($days[1]), array('Daily sync (moved)'));
+    eq($days[1]['events'][0]['start'], '2026-12-09T15:00:00-08:00');
+});
