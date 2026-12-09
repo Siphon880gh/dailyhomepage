@@ -231,18 +231,48 @@ check('stocks: failed manual refresh keeps cached quotes + stale notice', async 
   return true;
 });
 
-// Calendar: not-configured state (or 3 day sections when configured)
-check('calendar card renders not-configured hint or 3 day sections', async (p) => {
-  await p.waitFor(`['ready','error'].includes(document.querySelector('[data-module="calendar"]').dataset.state)`, 20000);
-  const api = await p.evaluate(`fetch('api/calendar.php').then((r) => r.json())`);
-  const card = await p.evaluate(`(() => { const c = document.querySelector('[data-module="calendar"]'); return { state: c.dataset.state, cal: (c.querySelector('.card-inner') || {}).dataset?.calendar, days: c.querySelectorAll('.cal-day').length, refresh: !!c.querySelector('.calendar-refresh'), hint: c.innerText.includes('GOOGLE_CALENDAR_ICS_URL') }; })()`);
-  if (card.state !== 'ready') throw new Error('calendar card state ' + card.state);
-  if (!card.refresh) throw new Error('no refresh button');
-  if (api.error === 'not_configured') {
-    if (card.cal !== 'not-configured' || !card.hint) throw new Error('expected setup hint: ' + JSON.stringify(card));
-  } else if (card.days !== 3) {
-    throw new Error('expected 3 day sections: ' + JSON.stringify(card));
+// Calendar: setup input when not configured; save stores the URL in IndexedDB and POSTs it
+check('calendar: not-configured input, invalid URL rejected, save stores URL and requests calendar', async (p) => {
+  const inner = `document.querySelector('[data-module="calendar"] .card-inner')`;
+  const days = [{ date: '2026-12-08', label: 'Today', weekday: 'Tue', events: [{ title: 'Mock event', location: 'Zoom', allDay: false, start: '2026-12-08T09:00:00-08:00', end: '2026-12-08T10:00:00-08:00' }] },
+    { date: '2026-12-09', label: 'Tomorrow', weekday: 'Wed', events: [] }, { date: '2026-12-10', label: 'Day after tomorrow', weekday: 'Thu', events: [] }];
+  // Record calendar requests; answer requests that carry a URL with mock days (no real Google call).
+  await p.evaluate(`(() => {
+    window.__calReqs = [];
+    const f = window.fetch;
+    window.fetch = (u, o) => {
+      if (!String(u).includes('api/calendar.php')) return f(u, o);
+      const body = o && o.body ? JSON.parse(o.body) : null;
+      window.__calReqs.push({ method: (o && o.method) || 'GET', url: String(u), body });
+      if (body && body.url) return Promise.resolve(new Response(JSON.stringify({ ok: true, configured: true, source: 'app', timezone: 'America/Los_Angeles', days: ${JSON.stringify(days)} }), { status: 200 }));
+      return f(u, o);
+    };
+    return true;
+  })()`);
+  await p.evaluate(`(async () => { await window.dh.db.setSetting('calendar.icsUrl', ''); await window.dh.shell.refresh('calendar'); return true; })()`);
+  await p.waitFor(`${inner} && ${inner}.dataset.calendar`);
+  const envConfigured = (await p.evaluate(`fetch('api/calendar.php').then((r) => r.json())`)).error !== 'not_configured';
+  if (!envConfigured) {
+    const setup = await p.evaluate(`({ cal: ${inner}.dataset.calendar, input: !!document.querySelector('[data-module="calendar"] .cal-setup-form input[name="calendar-url"]'), save: !!document.querySelector('[data-module="calendar"] .cal-setup-form .calendar-save'), steps: document.querySelector('[data-module="calendar"]').innerText.includes('Secret address in iCal format') })`);
+    if (setup.cal !== 'not-configured' || !setup.input || !setup.save || !setup.steps) throw new Error('setup form missing: ' + JSON.stringify(setup));
+    // Invalid URL is rejected client-side and not stored.
+    await p.evaluate(`(() => { const f = document.querySelector('[data-module="calendar"] .cal-setup-form'); f.querySelector('input').value = 'https://evil.example.com/x'; f.requestSubmit(); return true; })()`);
+    await p.waitFor(`!document.querySelector('[data-module="calendar"] .cal-form-msg').hidden`);
+    if (await p.evaluate(`window.dh.db.getSetting('calendar.icsUrl', '')`)) throw new Error('invalid URL was stored');
+    // Valid URL: stored and sent in POST body.
+    await p.evaluate(`(() => { const f = document.querySelector('[data-module="calendar"] .cal-setup-form'); f.querySelector('input').value = 'https://calendar.google.com/calendar/ical/smoke/private-x/basic.ics'; f.requestSubmit(); return true; })()`);
+  } else {
+    await p.evaluate(`(async () => { await window.dh.db.setSetting('calendar.icsUrl', 'https://calendar.google.com/calendar/ical/smoke/private-x/basic.ics'); await window.dh.shell.refresh('calendar'); return true; })()`);
   }
+  await p.waitFor(`${inner} && ${inner}.dataset.calendar === 'ready' && document.querySelectorAll('[data-module="calendar"] .cal-day').length === 3`);
+  const stored = await p.evaluate(`window.dh.db.getSetting('calendar.icsUrl', '')`);
+  if (stored !== 'https://calendar.google.com/calendar/ical/smoke/private-x/basic.ics') throw new Error('URL not stored: ' + stored);
+  const reqs = await p.evaluate(`window.__calReqs.filter((r) => r.body && r.body.url)`);
+  if (!reqs.length || reqs.some((r) => r.method !== 'POST' || r.url.includes('calendar.google.com'))) throw new Error('URL not sent via POST body: ' + JSON.stringify(reqs));
+  // Gear panel can clear the saved URL.
+  const cleared = await p.evaluate(`!!document.querySelector('[data-module="calendar"] .calendar-clear')`);
+  if (!cleared) throw new Error('no Clear button in settings panel');
+  await p.evaluate(`(async () => { await window.dh.db.setSetting('calendar.icsUrl', ''); await window.dh.shell.refresh('calendar'); return true; })()`);
   return true;
 });
 
