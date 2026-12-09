@@ -14,7 +14,7 @@ test('status checkers seed: example file parses with a content hash', function (
     eq($r['ok'], true);
     eq($r['hash'], sha1(file_get_contents($path)));
     eq($r['seed']['categories'], array('Family', 'Errands'));
-    eq(count($r['seed']['items']), 6);
+    eq(count($r['seed']['items']), 7);
 });
 
 test('status checkers seed: invalid JSON is an error, not a crash', function () {

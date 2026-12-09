@@ -39,7 +39,9 @@ try {
     const visit = async (title, ago) => { const x = sites.find((s) => s.title === title); if (x) await db.put('sites', { ...x, lastManualAt: now - ago }); };
     await visit('Insurance portal', 20 * D);
     await visit('Pharmacy refills', 5 * D);
-    await visit('Package lockers', 3 * 3600000);
+    await visit('Package lockers', 2 * 86400000); // start-date item (Dec 23): visited before its start date
+    // One clearly overdue item for the red row.
+    await visit('Gym membership', 12 * D); // weekly: overdue
     await db.put('notes', { id: 'demo1', title: 'Daily Homepage ideas', body: 'Group links by project #ideas', tags: ['ideas'], folder: 'Projects', pinned: true, createdAt: now - D, updatedAt: now - D });
     await db.put('notes', { id: 'demo2', title: 'Read about SM-2 tuning', body: 'Compare ease factors #learning', tags: ['learning'], folder: 'Study', pinned: false, createdAt: now - 3600000, updatedAt: now - 3600000 });
     await db.put('learning', { id: 'demo-l1', topic: 'PHP 7.4', minutes: 45, date: key(today), note: 'SQLite3 + PDO', createdAt: now });

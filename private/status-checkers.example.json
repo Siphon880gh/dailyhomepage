@@ -6,6 +6,7 @@
     { "title": "LinkedIn", "url": "https://www.linkedin.com/", "interval": { "n": 1, "unit": "months" } },
     { "title": "Insurance portal", "url": "https://example.com/insurance", "category": "Family", "note": "Member ID is on the card", "interval": { "n": 2, "unit": "weeks" } },
     { "title": "Pharmacy refills", "url": "https://example.com/pharmacy", "category": "Family", "interval": { "n": 30, "unit": "days" } },
-    { "title": "Package lockers", "url": "https://example.com/lockers", "category": "Errands", "interval": { "n": 12, "unit": "hours" } }
+    { "title": "Package lockers", "url": "https://example.com/lockers", "category": "Errands", "interval": { "n": 3, "unit": "months" }, "startDate": "2026-12-23" },
+    { "title": "Gym membership", "url": "https://example.com/gym", "category": "Errands", "interval": { "n": 1, "unit": "weeks" } }
   ]
 }
