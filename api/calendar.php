@@ -1,16 +1,20 @@
 <?php
 // GET  ?refresh=1
-// POST { "url": "<iCal address saved in the app>", "refresh": true, "start": "Y-m-d", "end": "Y-m-d" }   (URL in the body, not the query string)
+// POST { "calendars": [{ "id": "...", "url": "<iCal address>" }, ...], "refresh": true, "start": "Y-m-d", "end": "Y-m-d" }
+//   or the older single form { "url": "<iCal address saved in the app>", ... }   (URLs in the body, not the query string)
 // start/end are optional and inclusive; default is the 3-day window from today. The range is capped at 42 days.
-// -> { ok, configured, source: "app"|"env", timezone, days:[...], fetchedAt, stale? }
+// At most 10 calendars per request.
+// -> { ok, configured, source: "app"|"env", timezone, days:[...events with calendarId], calendars:[{id, ok, error?, stale?}], fetchedAt, stale? }
 //  | { ok:false, configured:false, error:"not_configured" }
-//  | { ok:false, error:"invalid_url" | <fetch/parse error> }
-// The app-supplied URL wins over GOOGLE_CALENDAR_ICS_URL in .env.
+//  | { ok:false, error:"invalid_url" | "too_many" | "invalid_range" }
+// The app-supplied calendars win over GOOGLE_CALENDAR_ICS_URL in .env (used only when no calendars are sent).
 require_once dirname(__DIR__) . '/server/bootstrap.php';
 require_once dirname(__DIR__) . '/server/http.php';
 require_once dirname(__DIR__) . '/server/calendar.php';
+require_once dirname(__DIR__) . '/server/calendar_multi.php';
 
 $sent = '';
+$body = null;
 $bypass = isset($_GET['refresh']) && $_GET['refresh'] === '1';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $body = json_decode(file_get_contents('php://input'), true);
@@ -37,27 +41,47 @@ if ($rangeStart !== null || $rangeEnd !== null) {
     $rangeEnd = $re->format('Y-m-d');
 }
 
-$pick = calendar_pick_url($sent, dh_config()['google_calendar_ics_url']);
-if (isset($pick['error'])) {
-    dh_json(array('ok' => false, 'configured' => true, 'error' => 'invalid_url'));
-}
-if ($pick['url'] === '') {
-    dh_json(array('ok' => false, 'configured' => false, 'error' => 'not_configured'));
-}
-$url = $pick['url'];
-$source = $pick['source'];
 $today = (new DateTimeImmutable('now', cal_app_tz()))->format('Y-m-d');
-try {
-    // Key = hash of the URL + date, so a cached response never shows yesterday's window or another calendar.
-    // Key = hash of the URL + today + requested range, so a cached response never shows another window.
-    $rangeKey = $rangeStart !== null ? '|' . $rangeStart . '..' . $rangeEnd : '';
-    dh_json(dh_cached('calendar|' . sha1($url) . '|' . $today . $rangeKey, 300, function () use ($url, $today, $source, $rangeStart, $rangeEnd) {
-        $ics = dh_http_get($url, 10);
-        if (stripos($ics, 'BEGIN:VCALENDAR') === false) {
-            throw new Exception('the calendar address did not return an iCal file');
-        }
-        return array('ok' => true, 'configured' => true, 'source' => $source, 'timezone' => DH_APP_TIMEZONE, 'days' => calendar_days($ics, $today, $rangeStart, $rangeEnd));
-    }, $bypass));
-} catch (Exception $e) {
-    dh_json(array('ok' => false, 'configured' => true, 'error' => $e->getMessage()));
+$list = calendar_request_list($body);
+if (is_array($list) && isset($list['error'])) {
+    dh_json(array('ok' => false, 'configured' => true, 'error' => 'too_many'));
 }
+
+if ($list === null) {
+    // Single-calendar path (old clients) or .env fallback.
+    $pick = calendar_pick_url($sent, dh_config()['google_calendar_ics_url']);
+    if (isset($pick['error'])) {
+        dh_json(array('ok' => false, 'configured' => true, 'error' => 'invalid_url'));
+    }
+    if ($pick['url'] === '') {
+        dh_json(array('ok' => false, 'configured' => false, 'error' => 'not_configured'));
+    }
+    $list = array(array('id' => $pick['source'] === 'env' ? 'env' : 'default', 'url' => $pick['url']));
+    $source = $pick['source'];
+} else {
+    $source = 'app';
+    if (count($list) === 0) {
+        // The app has calendars saved but none enabled: nothing to show, still configured.
+        dh_json(array('ok' => true, 'configured' => true, 'source' => 'app', 'timezone' => DH_APP_TIMEZONE, 'days' => array(), 'calendars' => array(), 'noneEnabled' => true));
+    }
+}
+
+$results = calendar_load_many($list, $today, $rangeStart, $rangeEnd, $bypass);
+$anyOk = false;
+foreach ($results as $r) {
+    if (!empty($r['ok'])) {
+        $anyOk = true;
+    }
+}
+if (!$anyOk) {
+    $first = isset($results[0]['error']) ? $results[0]['error'] : 'calendar unavailable';
+    dh_json(array('ok' => false, 'configured' => true, 'error' => $first, 'calendars' => calendar_status_list($results)));
+}
+dh_json(array(
+    'ok' => true,
+    'configured' => true,
+    'source' => $source,
+    'timezone' => DH_APP_TIMEZONE,
+    'days' => calendar_merge_days($results),
+    'calendars' => calendar_status_list($results),
+));
