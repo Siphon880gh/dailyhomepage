@@ -1,10 +1,40 @@
 import { h, emptyState, button, iconButton, field, icon, openPopoverMenu, openPopover } from '../dom.js';
 import { uid } from '../lib/util.js';
 import {
-  timeSince, intervalShort, intervalMs, lastVisitOf, dueIn, isOverdue, sortSites, duration,
+  timeSince, intervalShort, lastVisitOf, dueIn, dueAt, isOverdue, sortSites, duration,
   classifyTarget, checkerKind, checkerTarget, checkerDisplayName, logsOf, appendLog, removeLog,
-  logSourceLabel,
+  logSourceLabel, normalizeInterval, migrateInterval, INTERVAL_UNITS,
 } from '../lib/visits.js';
+import {
+  DEFAULT_CATEGORY_ID, normalizeCategories, categoryIdOf, groupByCategory, addCategory,
+  renameCategory, deleteCategory, applySeed,
+} from '../lib/checkerCategories.js';
+
+const CATS_KEY = 'sites.categories';
+const SEED_HASH_KEY = 'sites.seedHash';
+const NEW_CATEGORY = '__new__';
+
+// Imports private/status-checkers.json (via the seed endpoint) when its content hash changes.
+// Runs once per page load; a missing file or a failed request leaves local data alone.
+let seedSync = null;
+function syncSeed(ctx) {
+  if (!seedSync) {
+    seedSync = (async () => {
+      let res;
+      try { res = await ctx.api('api/status-checkers-seed.php'); } catch (e) { return; }
+      if (!res || !res.ok || !res.hash || !res.seed) return;
+      if ((await ctx.db.getSetting(SEED_HASH_KEY, null)) === res.hash) return;
+      const existing = await ctx.db.getAll('sites');
+      const next = applySeed(res.seed, existing, Date.now());
+      const keep = new Set(next.sites.map((x) => x.id));
+      for (const old of existing) if (!keep.has(old.id)) await ctx.db.delete('sites', old.id);
+      for (const site of next.sites) await ctx.db.put('sites', site);
+      await ctx.db.setSetting(CATS_KEY, next.categories);
+      await ctx.db.setSetting(SEED_HASH_KEY, res.hash);
+    })();
+  }
+  return seedSync;
+}
 
 const KIND_HINTS = { url: 'Web link', deeplink: 'Opens an app', text: 'Text reminder' };
 
@@ -16,7 +46,8 @@ function recordFromForm(values) {
   const kind = values.kindOverride && values.kindOverride !== 'auto' ? values.kindOverride : classified.kind;
   const base = {
     title: values.title.trim(),
-    intervalDays: values.intervalDays,
+    interval: values.interval,
+    categoryId: values.categoryId || DEFAULT_CATEGORY_ID,
     kind,
     note: values.note?.trim() || '',
   };
@@ -28,13 +59,24 @@ function recordFromForm(values) {
   return { data: { ...base, url: href, text: undefined } };
 }
 
-function siteForm(initial, onSave, onCancel) {
+function siteForm(initial, categories, onSave, onCancel) {
   const targetVal = h('input', {
     type: 'text', name: 'target', placeholder: 'https://…, obsidian://…, or reminder text',
     value: checkerTarget(initial), required: true,
   });
   const title = h('input', { type: 'text', name: 'title', placeholder: 'Name', value: initial.title || '' });
-  const interval = h('input', { type: 'number', name: 'intervalDays', min: '0', step: 'any', placeholder: 'No reminder', value: initial.intervalDays ?? '' });
+  const iv = normalizeInterval(initial);
+  const interval = h('input', { type: 'number', name: 'intervalN', class: 'grow', min: '0', step: 'any', placeholder: 'No reminder', value: iv ? iv.n : '', 'aria-label': 'Remind me every (number)' });
+  const unit = h('select', { name: 'intervalUnit', 'aria-label': 'Interval unit' },
+    ...INTERVAL_UNITS.map((u) => h('option', { value: u, selected: (iv ? iv.unit : 'days') === u }, u)));
+  const currentCat = categoryIdOf(initial, categories);
+  const newCatName = h('input', { type: 'text', name: 'newCategory', class: 'grow', placeholder: 'New category name', maxlength: '60', hidden: true, 'aria-label': 'New category name' });
+  const category = h('select', { name: 'category', class: 'grow', 'aria-label': 'Category', onchange: () => {
+    newCatName.hidden = category.value !== NEW_CATEGORY;
+    if (!newCatName.hidden) newCatName.focus();
+  } },
+  ...categories.map((c) => h('option', { value: c.id, selected: c.id === currentCat }, c.name)),
+  h('option', { value: NEW_CATEGORY }, '+ New category…'));
   const kindOverride = h('select', { 'aria-label': 'Entry type' },
     h('option', { value: 'auto', selected: !initial.kind }, 'Auto'),
     h('option', { value: 'url', selected: initial.kind === 'url' }, 'Web link'),
@@ -54,24 +96,31 @@ function siteForm(initial, onSave, onCancel) {
 
   return h('form', { class: 'form', onsubmit: (e) => {
     e.preventDefault();
-    const iv = parseFloat(interval.value);
+    const n = parseFloat(interval.value);
+    if (category.value === NEW_CATEGORY && !newCatName.value.trim()) {
+      err.textContent = 'Name the new category.'; err.hidden = false; newCatName.focus(); return;
+    }
     const parsed = recordFromForm({
       targetRaw: targetVal.value,
       title: title.value,
       kindOverride: kindOverride.value,
-      intervalDays: Number.isFinite(iv) && iv > 0 ? iv : null,
+      interval: Number.isFinite(n) && n > 0 ? { n, unit: unit.value } : null,
+      categoryId: category.value === NEW_CATEGORY ? null : category.value,
       note: note.value,
     });
     if (parsed.error) { err.textContent = parsed.error; err.hidden = false; targetVal.focus(); return; }
     let data = parsed.data;
     if (!data.title && data.kind === 'text') data = { ...data, title: data.text };
-    onSave(data);
+    onSave(data, category.value === NEW_CATEGORY ? newCatName.value : null);
   } },
   field('Name', title),
   field('Link, app link, or text', targetVal),
   kindHint,
   field('Type', kindOverride),
-  field('Remind me every (days)', interval),
+  h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Remind me every'),
+    h('div', { class: 'row interval-row' }, interval, unit)),
+  h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Category'),
+    h('div', { class: 'row category-row' }, category, newCatName)),
   field('Note', note),
   err,
   h('div', { class: 'row form-actions' },
@@ -103,7 +152,15 @@ export default {
   id: 'sites',
   title: 'Status Checkers',
   async render(el, ctx) {
+    await syncSeed(ctx);
     let sites = await ctx.db.getAll('sites');
+    // Older checkers stored a day count in intervalDays; fold it into { n, unit: 'days' }.
+    for (const [i, s] of sites.entries()) {
+      if (!('intervalDays' in s)) continue;
+      sites[i] = migrateInterval(s);
+      await ctx.db.put('sites', sites[i]);
+    }
+    let categories = normalizeCategories(await ctx.db.getSetting(CATS_KEY, []));
     const urlSites = sites.filter((s) => checkerKind(s) === 'url' && checkerTarget(s));
     const history = ctx.getChromeHistory
       ? await ctx.getChromeHistory(urlSites)
@@ -117,9 +174,22 @@ export default {
     let noteFor = null;
     let closeMenu = null;
     let textFlash = null;
+    let managing = false;
+    let renamingCat = null;
+    let confirmCat = null;
+
+    // Saves the record, creating a new category first when the form asked for one.
+    const withCategory = async (data, newCatName) => {
+      if (!newCatName) return data;
+      const r = addCategory(categories, newCatName);
+      categories = r.categories;
+      await ctx.db.setSetting(CATS_KEY, categories);
+      return { ...data, categoryId: r.id || DEFAULT_CATEGORY_ID };
+    };
 
     const saveSite = async (site, patch) => {
       const next = { ...site, ...patch };
+      delete next.intervalDays;
       if (next.note === '') delete next.note;
       await ctx.db.put('sites', next);
       ctx.refresh();
@@ -178,7 +248,7 @@ export default {
     function row(s) {
       if (editing === s.id) {
         return h('tr', { class: 'checker-editing' },
-          h('td', { colspan: '5' }, siteForm(s, (v) => saveSite(s, v), () => { editing = null; draw(); })));
+          h('td', { colspan: '5' }, siteForm(s, categories, async (v, newCat) => saveSite(s, await withCategory(v, newCat)), () => { editing = null; draw(); })));
       }
 
       const lv = last[s.id];
@@ -224,7 +294,7 @@ export default {
           h('td', { class: 'checker-col-last', title: lastCellTitle(s, lv, chromeMs, logs) },
             lv == null ? '—' : timeSince(lv, now)),
           h('td', { class: 'checker-col-every' }, intervalShort(s)),
-          h('td', { class: 'checker-col-next', title: left === null ? '' : new Date((lv ?? s.createdAt) + intervalMs(s)).toLocaleString() },
+          h('td', { class: 'checker-col-next', title: left === null ? '' : new Date(dueAt(s, lv)).toLocaleString() },
             nextInner),
           h('td', { class: 'checker-col-menu' }, menuBtn)),
       ];
@@ -272,9 +342,12 @@ export default {
 
     function draw() {
       el.replaceChildren();
+      manageBtn.setAttribute('aria-expanded', String(managing));
+      manageBtn.classList.toggle('is-on', managing);
+      if (managing) el.append(managePanel());
       if (editing === 'new') {
-        el.append(siteForm({}, async (v) => {
-          await ctx.db.put('sites', { id: uid(), createdAt: Date.now(), ...v });
+        el.append(siteForm({}, categories, async (v, newCat) => {
+          await ctx.db.put('sites', { id: uid(), createdAt: Date.now(), ...(await withCategory(v, newCat)) });
           ctx.refresh();
         }, () => { editing = null; draw(); }));
       }
@@ -291,16 +364,22 @@ export default {
           ? h('p', { class: 'checkers-summary is-late', role: 'status' }, icon('alert'),
             h('span', {}, h('strong', {}, late.length + ' overdue'), ': ' + late.map(checkerDisplayName).join(', ')))
           : h('p', { class: 'checkers-summary is-ok', role: 'status' }, icon('check'), h('span', {}, 'We\'re good: nothing overdue')));
-        const table = h('table', { class: 'checkers' },
-          h('thead', {},
-            h('tr', {},
-              h('th', { scope: 'col' }, 'Name'),
-              h('th', { scope: 'col', class: 'checker-col-last' }, 'Last'),
-              h('th', { scope: 'col', class: 'checker-col-every' }, 'Every'),
-              h('th', { scope: 'col', class: 'checker-col-next' }, 'Next'),
-              h('th', { scope: 'col', class: 'checker-col-menu' }, ''))),
-          h('tbody', {}, ...sortSites(sites, last, now).flatMap(row)));
-        el.append(h('div', { class: 'checkers-wrap' }, table));
+        for (const group of groupByCategory(sites, categories)) {
+          const headingId = 'checkers-cat-' + group.category.id;
+          const table = h('table', { class: 'checkers', 'aria-labelledby': headingId },
+            h('thead', {},
+              h('tr', {},
+                h('th', { scope: 'col' }, 'Name'),
+                h('th', { scope: 'col', class: 'checker-col-last' }, 'Last'),
+                h('th', { scope: 'col', class: 'checker-col-every' }, 'Every'),
+                h('th', { scope: 'col', class: 'checker-col-next' }, 'Next'),
+                h('th', { scope: 'col', class: 'checker-col-menu' }, ''))),
+            h('tbody', {}, ...sortSites(group.sites, last, now).flatMap(row)));
+          el.append(h('section', { class: 'checkers-group', dataset: { category: group.category.id } },
+            h('h3', { class: 'checkers-heading', id: headingId }, group.category.name,
+              h('span', { class: 'checkers-count' }, String(group.sites.length))),
+            h('div', { class: 'checkers-wrap' }, table)));
+        }
       }
       if (sites.length && !history.available) {
         el.append(h('details', { class: 'notice history-notice disclosure' },
@@ -309,7 +388,54 @@ export default {
       }
     }
 
-    ctx.setTools(iconButton('plus', 'Add checker', () => { editing = 'new'; draw(); }));
+    const saveCategories = async (next, moved = []) => {
+      categories = normalizeCategories(next);
+      await ctx.db.setSetting(CATS_KEY, categories);
+      for (const m of moved) await ctx.db.put('sites', m);
+      ctx.refresh();
+    };
+
+    // Category manager: rename or delete (inline confirm; checkers move to Default).
+    function managePanel() {
+      const counts = {};
+      for (const s of sites) { const id = categoryIdOf(s, categories); counts[id] = (counts[id] || 0) + 1; }
+      const rows = categories.map((c) => {
+        const n = counts[c.id] || 0;
+        const countLabel = h('span', { class: 'meta' }, n + (n === 1 ? ' checker' : ' checkers'));
+        if (c.id === DEFAULT_CATEGORY_ID) {
+          return h('li', { class: 'cat-row', dataset: { id: c.id } }, h('span', { class: 'cat-name' }, c.name), countLabel, h('span', { class: 'meta cat-fixed' }, 'Always kept'));
+        }
+        if (renamingCat === c.id) {
+          const input = h('input', { type: 'text', value: c.name, maxlength: '60', 'aria-label': 'Category name', class: 'cat-rename-input grow' });
+          setTimeout(() => input.focus(), 0);
+          return h('li', { class: 'cat-row', dataset: { id: c.id } },
+            h('form', { class: 'row cat-rename', onsubmit: (e) => { e.preventDefault(); renamingCat = null; saveCategories(renameCategory(categories, c.id, input.value)); } },
+              input,
+              h('button', { type: 'submit', class: 'btn small primary' }, 'Save'),
+              button('Cancel', () => { renamingCat = null; draw(); }, 'btn small link')));
+        }
+        if (confirmCat === c.id) {
+          return h('li', { class: 'cat-row cat-confirm', dataset: { id: c.id } },
+            h('span', { class: 'cat-question' }, `Delete “${c.name}”?` + (n ? ` Its ${n} checker${n === 1 ? '' : 's'} move to Default.` : '')),
+            h('div', { class: 'row' },
+              button('Delete', () => { confirmCat = null; const r = deleteCategory(categories, sites, c.id); saveCategories(r.categories, r.moved); }, 'btn small danger cat-delete-confirm'),
+              button('Cancel', () => { confirmCat = null; draw(); }, 'btn small link cat-delete-cancel')));
+        }
+        return h('li', { class: 'cat-row', dataset: { id: c.id } },
+          h('span', { class: 'cat-name' }, c.name), countLabel,
+          h('span', { class: 'cat-actions' },
+            iconButton('pencil', 'Rename ' + c.name, () => { renamingCat = c.id; confirmCat = null; draw(); }, 'small cat-rename-btn'),
+            iconButton('trash', 'Delete ' + c.name, () => { confirmCat = c.id; renamingCat = null; draw(); }, 'small cat-delete-btn')));
+      });
+      return h('div', { class: 'cat-manage' },
+        h('p', { class: 'cat-manage-title' }, 'Categories'),
+        h('ul', { class: 'cat-list' }, ...rows),
+        h('p', { class: 'meta' }, 'Add a category from the checker form. Empty categories stay hidden from the list.'),
+        h('div', { class: 'row form-actions' }, button('Done', () => { managing = false; draw(); }, 'btn small')));
+    }
+
+    const manageBtn = iconButton('folder', 'Manage categories', () => { managing = !managing; renamingCat = null; confirmCat = null; draw(); }, 'checkers-categories-btn');
+    ctx.setTools(manageBtn, iconButton('plus', 'Add checker', () => { editing = 'new'; draw(); }));
     draw();
   },
 };

@@ -3,12 +3,22 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 
 export const CHROME = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 export const BASE_URL = process.env.BASE_URL || 'http://localhost:8888/weng/app/dailyhomepage/';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function launch({ width = 1440, height = 900 } = {}) {
+// The Status Checkers seed endpoint serves the gitignored private/status-checkers.json. Tests and
+// screenshots must never see it, so by default the browser gets the committed example instead.
+const EXAMPLE_SEED = new URL('../../private/status-checkers.example.json', import.meta.url);
+function exampleSeedBody() {
+  const raw = readFileSync(EXAMPLE_SEED, 'utf8');
+  const data = JSON.parse(raw);
+  return JSON.stringify({ ok: true, hash: 'example-' + createHash('sha1').update(raw).digest('hex'), seed: { categories: data.categories || [], items: data.items } });
+}
+
+export async function launch({ width = 1440, height = 900, privateSeed = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'dh-chrome-'));
   const proc = spawn(CHROME, [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`,
@@ -59,6 +69,17 @@ export async function launch({ width = 1440, height = 900 } = {}) {
   await send('Runtime.enable');
   await send('Log.enable');
   await send('Page.enable');
+  if (!privateSeed) {
+    const body = Buffer.from(exampleSeedBody()).toString('base64');
+    listeners.push((m) => {
+      if (m.method !== 'Fetch.requestPaused') return;
+      send('Fetch.fulfillRequest', {
+        requestId: m.params.requestId, responseCode: 200, body,
+        responseHeaders: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Cache-Control', value: 'no-store' }],
+      }).catch(() => {});
+    });
+    await send('Fetch.enable', { patterns: [{ urlPattern: '*api/status-checkers-seed.php*', requestStage: 'Request' }] });
+  }
 
   async function evaluate(expression) {
     const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });

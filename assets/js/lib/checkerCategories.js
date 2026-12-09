@@ -1,0 +1,125 @@
+// Status Checkers categories and the private seed file (RDH-6).
+// Categories live in the 'sites.categories' setting as [{ id, name }]; Default is always first
+// and can't be renamed or deleted. Each checker carries a categoryId (missing/unknown = Default).
+import { uid } from './util.js';
+import { normalizeInterval, classifyTarget } from './visits.js';
+
+export const DEFAULT_CATEGORY_ID = 'default';
+export const DEFAULT_CATEGORY = Object.freeze({ id: DEFAULT_CATEGORY_ID, name: 'Default' });
+
+const cleanName = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
+
+// Default first, then the rest in order; drops blanks and duplicate ids.
+export function normalizeCategories(list) {
+  const out = [{ ...DEFAULT_CATEGORY }];
+  const seen = new Set([DEFAULT_CATEGORY_ID]);
+  for (const c of Array.isArray(list) ? list : []) {
+    const name = cleanName(c && c.name);
+    if (!c || !c.id || seen.has(c.id) || !name) continue;
+    seen.add(c.id);
+    out.push({ id: String(c.id), name });
+  }
+  return out;
+}
+
+export function categoryIdOf(site, categories) {
+  const id = site && site.categoryId;
+  return id && categories.some((c) => c.id === id) ? id : DEFAULT_CATEGORY_ID;
+}
+
+// [{ category, sites }] in category order; categories without checkers are left out.
+export function groupByCategory(sites, categories) {
+  const cats = normalizeCategories(categories);
+  const buckets = new Map(cats.map((c) => [c.id, []]));
+  for (const s of sites) buckets.get(categoryIdOf(s, cats)).push(s);
+  return cats.filter((c) => buckets.get(c.id).length).map((c) => ({ category: c, sites: buckets.get(c.id) }));
+}
+
+const findByName = (cats, name) => cats.find((c) => c.name.toLowerCase() === name.toLowerCase());
+
+// Adds a category (or returns the existing one with that name). -> { categories, id }
+export function addCategory(categories, name, makeId = () => 'cat-' + uid()) {
+  const cats = normalizeCategories(categories);
+  const clean = cleanName(name);
+  if (!clean) return { categories: cats, id: null };
+  const existing = findByName(cats, clean);
+  if (existing) return { categories: cats, id: existing.id };
+  const id = makeId();
+  return { categories: [...cats, { id, name: clean }], id };
+}
+
+export function renameCategory(categories, id, name) {
+  const cats = normalizeCategories(categories);
+  const clean = cleanName(name);
+  if (id === DEFAULT_CATEGORY_ID || !clean) return cats;
+  const clash = findByName(cats, clean);
+  if (clash && clash.id !== id) return cats;
+  return cats.map((c) => (c.id === id ? { ...c, name: clean } : c));
+}
+
+// Removes a category; its checkers move to Default. -> { categories, moved: [changed site records] }
+export function deleteCategory(categories, sites, id) {
+  const cats = normalizeCategories(categories);
+  if (id === DEFAULT_CATEGORY_ID) return { categories: cats, moved: [] };
+  const moved = sites.filter((s) => s.categoryId === id).map((s) => ({ ...s, categoryId: DEFAULT_CATEGORY_ID }));
+  return { categories: cats.filter((c) => c.id !== id), moved };
+}
+
+const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'x';
+export const urlKey = (u) => String(u ?? '').trim().replace(/\/+$/, '').toLowerCase();
+
+// Builds the checker list and categories from the private seed file.
+// seed: { categories?: [name], items: [{ title, url | text, note?, category?, interval?: { n, unit } | null }] }
+// Visit history (logs, legacy click/manual stamps), id and createdAt carry over from existing
+// checkers whose URL matches. -> { categories, sites }
+export function applySeed(seed, existing = [], now = Date.now(), makeId = uid) {
+  const items = seed && Array.isArray(seed.items) ? seed.items : [];
+  let cats = [{ ...DEFAULT_CATEGORY }];
+  const idForName = (raw) => {
+    const name = cleanName(raw);
+    if (!name || name.toLowerCase() === DEFAULT_CATEGORY.name.toLowerCase()) return DEFAULT_CATEGORY_ID;
+    const hit = findByName(cats, name);
+    if (hit) return hit.id;
+    let id = 'cat-' + slug(name);
+    while (cats.some((c) => c.id === id)) id += '-';
+    cats.push({ id, name });
+    return id;
+  };
+  for (const name of Array.isArray(seed && seed.categories) ? seed.categories : []) idForName(name);
+
+  const byUrl = new Map();
+  for (const s of existing) {
+    const k = urlKey(s.url || s.text);
+    if (k && !byUrl.has(k)) byUrl.set(k, s);
+  }
+  const used = new Set();
+  const sites = [];
+  for (const it of items) {
+    if (!it || typeof it !== 'object') continue;
+    const c = classifyTarget(it.url || it.text);
+    if (!c.ok) continue;
+    const rec = {
+      title: cleanName(it.title) || '',
+      kind: c.kind,
+      categoryId: idForName(it.category),
+      interval: normalizeInterval(it),
+    };
+    if (c.kind === 'text') rec.text = c.text; else rec.url = c.href;
+    if (it.note && String(it.note).trim()) rec.note = String(it.note).trim();
+    const k = urlKey(rec.url || rec.text);
+    const match = byUrl.get(k);
+    if (match && !used.has(match.id)) {
+      used.add(match.id);
+      rec.id = match.id;
+      rec.createdAt = Number.isFinite(match.createdAt) ? match.createdAt : now;
+      if (Array.isArray(match.logs)) rec.logs = match.logs;
+      if (typeof match.lastClickAt === 'number') rec.lastClickAt = match.lastClickAt;
+      if (typeof match.lastManualAt === 'number') rec.lastManualAt = match.lastManualAt;
+    } else {
+      rec.id = makeId();
+      rec.createdAt = now;
+    }
+    sites.push(rec);
+  }
+  return { categories: cats, sites };
+}

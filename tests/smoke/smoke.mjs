@@ -93,6 +93,70 @@ check('Status Checkers table, kinds, notes, deeplinks', async (p) => {
   return true;
 });
 
+// RDH-6: Status Checkers categories, interval units, private seed (served from the example in tests)
+check('Status Checkers: seed imports into category groups; legacy intervalDays migrates', async (p) => {
+  await p.waitFor(`document.querySelector('[data-module="sites"]').dataset.state === 'ready'`);
+  const r = await p.evaluate(`(async () => ({
+    groups: [...document.querySelectorAll('[data-module="sites"] .checkers-group')].map((g) => g.querySelector('.checkers-heading').firstChild.textContent + ':' + g.querySelectorAll('tbody tr[data-id]').length),
+    hash: await window.dh.db.getSetting('sites.seedHash', null),
+  }))()`);
+  if (r.groups.join('|') !== 'Default:3|Family:2|Errands:1') throw new Error('groups: ' + r.groups.join('|'));
+  if (!String(r.hash).startsWith('example-')) throw new Error('seed hash not from the example: ' + r.hash);
+  await p.evaluate(`(async () => { await window.dh.db.put('sites', { id: 'smoke-legacy', title: 'Smoke legacy', url: 'https://example.com/legacy', intervalDays: 2, createdAt: Date.now() }); await window.dh.shell.refresh('sites'); return true; })()`);
+  await p.waitFor(`!!document.querySelector('tr[data-id="smoke-legacy"]')`);
+  const rec = await p.evaluate(`window.dh.db.get('sites', 'smoke-legacy')`);
+  if ('intervalDays' in rec || JSON.stringify(rec.interval) !== '{"n":2,"unit":"days"}') throw new Error('not migrated: ' + JSON.stringify(rec));
+  const every = await p.evaluate(`document.querySelector('tr[data-id="smoke-legacy"] .checker-col-every').textContent`);
+  if (every !== '2d') throw new Error('every: ' + every);
+  await p.evaluate(`(async () => { await window.dh.db.delete('sites', 'smoke-legacy'); await window.dh.shell.refresh('sites'); return true; })()`);
+  return true;
+});
+
+check('Status Checkers: add with hours + new category, rename it, delete it (inline confirm moves items to Default)', async (p) => {
+  const sel = '[data-module="sites"]';
+  await p.waitFor(`document.querySelector('${sel}').dataset.state === 'ready'`);
+  await p.evaluate(`document.querySelector('${sel} .card-tools button[aria-label="Add checker"]').click(), true`);
+  await p.waitFor(`!!document.querySelector('${sel} form select[name="intervalUnit"]')`);
+  await p.evaluate(`(() => {
+    const f = document.querySelector('${sel} form');
+    f.querySelector('[name=title]').value = 'Smoke hourly';
+    f.querySelector('[name=target]').value = 'https://example.com/hourly';
+    f.querySelector('[name=intervalN]').value = '6';
+    f.querySelector('[name=intervalUnit]').value = 'hours';
+    const c = f.querySelector('[name=category]'); c.value = '__new__'; c.dispatchEvent(new Event('change'));
+    f.querySelector('[name=newCategory]').value = 'Smoke cat';
+    f.requestSubmit();
+    return true;
+  })()`);
+  await p.waitFor(`[...document.querySelectorAll('${sel} .checkers-heading')].some((h) => h.firstChild.textContent === 'Smoke cat')`);
+  const row = await p.evaluate(`(() => { const g = [...document.querySelectorAll('${sel} .checkers-group')].find((x) => x.querySelector('.checkers-heading').firstChild.textContent === 'Smoke cat'); const tr = g.querySelector('tbody tr[data-id]'); return { name: tr.querySelector('.checker-link').textContent, every: tr.querySelector('.checker-col-every').textContent, next: tr.querySelector('.checker-col-next').textContent }; })()`);
+  if (row.name !== 'Smoke hourly' || row.every !== '6h' || !/^in [56]h$/.test(row.next)) throw new Error('row: ' + JSON.stringify(row));
+  const catId = await p.evaluate(`window.dh.db.getSetting('sites.categories', []).then((c) => c.find((x) => x.name === 'Smoke cat').id)`);
+  // Manage: Default has no rename/delete; rename the new one.
+  await p.evaluate(`document.querySelector('${sel} .checkers-categories-btn').click(), true`);
+  await p.waitFor(`!!document.querySelector('${sel} .cat-manage .cat-row[data-id="${catId}"]')`);
+  if (await p.evaluate(`!!document.querySelector('${sel} .cat-row[data-id="default"] .cat-delete-btn')`)) throw new Error('Default is deletable');
+  await p.evaluate(`document.querySelector('${sel} .cat-row[data-id="${catId}"] .cat-rename-btn').click(), true`);
+  await p.waitFor(`!!document.querySelector('${sel} .cat-rename-input')`);
+  await p.evaluate(`(() => { const i = document.querySelector('${sel} .cat-rename-input'); i.value = 'Smoke renamed'; i.form.requestSubmit(); return true; })()`);
+  await p.waitFor(`[...document.querySelectorAll('${sel} .checkers-heading')].some((h) => h.firstChild.textContent === 'Smoke renamed')`);
+  // Delete: Cancel keeps it, confirm moves the checker to Default.
+  await p.evaluate(`document.querySelector('${sel} .checkers-categories-btn').click(), true`);
+  await p.waitFor(`!!document.querySelector('${sel} .cat-row[data-id="${catId}"] .cat-delete-btn')`);
+  await p.evaluate(`document.querySelector('${sel} .cat-row[data-id="${catId}"] .cat-delete-btn').click(), true`);
+  await p.waitFor(`!!document.querySelector('${sel} .cat-confirm[data-id="${catId}"]')`);
+  await p.evaluate(`document.querySelector('${sel} .cat-delete-cancel').click(), true`);
+  await p.waitFor(`!document.querySelector('${sel} .cat-confirm')`);
+  await p.evaluate(`document.querySelector('${sel} .cat-row[data-id="${catId}"] .cat-delete-btn').click(), true`);
+  await p.waitFor(`!!document.querySelector('${sel} .cat-delete-confirm')`);
+  await p.evaluate(`document.querySelector('${sel} .cat-delete-confirm').click(), true`);
+  await p.waitFor(`![...document.querySelectorAll('${sel} .checkers-heading')].some((h) => h.firstChild.textContent === 'Smoke renamed')`);
+  const moved = await p.evaluate(`(async () => { const all = await window.dh.db.getAll('sites'); const s = all.find((x) => x.title === 'Smoke hourly'); const inDefault = !!document.querySelector('${sel} .checkers-group[data-category="default"] .checker-link[href="https://example.com/hourly"]'); await window.dh.db.delete('sites', s.id); return { cat: s.categoryId, inDefault }; })()`);
+  if (moved.cat !== 'default' || !moved.inDefault) throw new Error('not moved to Default: ' + JSON.stringify(moved));
+  await p.evaluate(`(async () => { if (document.querySelector('${sel} .cat-manage')) document.querySelector('${sel} .checkers-categories-btn').click(); await window.dh.shell.refresh('sites'); return true; })()`);
+  return true;
+});
+
 // E4.M3: Chrome history
 check('history endpoint answers and sites module reflects availability', async (p) => {
   const r = await p.evaluate(`fetch('api/history.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ targets: [{ id: 'x', url: 'https://github.com/' }] }) }).then((r) => r.json())`);
