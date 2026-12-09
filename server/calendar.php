@@ -312,7 +312,7 @@ function cal_occurrences($e, $untilTs)
 // Local-midnight boundaries for the 3-day window starting on $today (Y-m-d in app tz).
 function cal_window_days($today = null)
 {
-    return cal_range_days($today, null, 3);
+    return cal_range_days($today, null, 3, $today);
 }
 
 // Longest range a request may ask for (a 6-week month grid).
@@ -331,10 +331,10 @@ function cal_parse_date($s)
 // Local-midnight boundaries for each day from $start through $end (inclusive, Y-m-d).
 // Null $start = today; null $end = $start + $defaultCount - 1 days. Capped at CAL_MAX_RANGE_DAYS.
 // Labels "Today", "Tomorrow", "Day after tomorrow" are relative to today.
-function cal_range_days($start = null, $end = null, $defaultCount = 3)
+function cal_range_days($start = null, $end = null, $defaultCount = 3, $labelToday = null)
 {
     $tz = cal_app_tz();
-    $today = new DateTimeImmutable('today', $tz);
+    $today = new DateTimeImmutable(($labelToday ? $labelToday : 'today') . ($labelToday ? ' 00:00:00' : ''), $tz);
     $s = $start ? new DateTimeImmutable($start . ' 00:00:00', $tz) : $today;
     $e = $end ? new DateTimeImmutable($end . ' 00:00:00', $tz) : $s->modify('+' . ($defaultCount - 1) . ' days');
     if ($e < $s) {
