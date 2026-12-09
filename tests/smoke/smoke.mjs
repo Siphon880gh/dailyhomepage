@@ -605,7 +605,8 @@ const partDays = [
     { title: 'Early call', location: '', allDay: false, start: '2026-12-08T06:00:00-08:00', end: '2026-12-08T06:30:00-08:00' },
     { title: 'Standup', location: '', allDay: false, start: '2026-12-08T09:00:00-08:00', end: '2026-12-08T09:30:00-08:00' },
     { title: 'Late lunch', location: '', allDay: false, start: '2026-12-08T11:30:00-08:00', end: '2026-12-08T12:30:00-08:00' },
-    { title: 'Review', location: '', allDay: false, start: '2026-12-08T14:00:00-08:00', end: '2026-12-08T15:00:00-08:00' }] },
+    { title: 'Review', location: '', allDay: false, start: '2026-12-08T14:00:00-08:00', end: '2026-12-08T15:00:00-08:00' },
+    { title: 'Wrap-up', location: '', allDay: false, start: '2026-12-08T17:00:00-08:00', end: '2026-12-08T17:30:00-08:00' }] },
   { date: '2026-12-09', label: 'Tomorrow', weekday: 'Wed', events: [
     { title: 'Gym', location: '', allDay: false, start: '2026-12-09T18:00:00-08:00', end: '2026-12-09T19:00:00-08:00' },
     { title: 'Movie', location: '', allDay: false, start: '2026-12-09T20:00:00-08:00', end: '2026-12-09T22:00:00-08:00' }] },
@@ -613,7 +614,7 @@ const partDays = [
     { title: 'Dinner', location: '', allDay: false, start: '2026-12-10T19:00:00-08:00', end: '2026-12-10T20:00:00-08:00' },
     { title: 'Brunch', location: '', allDay: false, start: '2026-12-10T10:00:00-08:00', end: '2026-12-10T11:00:00-08:00' }] }];
 // Expected timed counts across the 3 days: Overnight 1 (Early call 6 AM), Morning 3 (Standup, Late lunch spans noon, Brunch),
-// Afternoon 2 (Late lunch, Review), Evening 3 (Gym, Movie, Dinner).
+// Afternoon 3 (Late lunch, Review, Wrap-up at 5 PM), Evening 3 (Gym 6 PM, Movie, Dinner).
 const partState = `(() => {
   const root = document.querySelector('[data-module="calendar"] .cal-parts');
   const txt = (sel) => document.querySelector('[data-module="calendar"] ' + sel)?.textContent.trim() || null;
@@ -638,7 +639,7 @@ check('calendar parts of day: all 4 parts listed as jump targets with counts; fa
   await p.waitFor(`!!document.querySelector('[data-module="calendar"] .cal-parts')`, 20000);
   // Default: the part containing the current time.
   const hr = Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: 'America/Los_Angeles' }).format(new Date())) % 24;
-  const expected = hr < 7 ? 'overnight' : hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening';
+  const expected = hr < 7 ? 'overnight' : hr < 12 ? 'morning' : hr < 18 ? 'afternoon' : 'evening';
   let st = await p.evaluate(partState);
   if (st.part !== expected) throw new Error(`default part ${st.part}, expected ${expected} (hour ${hr})`);
   const jump = (part) => `document.querySelector('[data-module="calendar"] .cal-part-nav[data-part="${part}"]').click(), true`;
@@ -651,7 +652,7 @@ check('calendar parts of day: all 4 parts listed as jump targets with counts; fa
   }
   // Overnight: nothing above; below Morning (adjacent, normal), Afternoon and Evening (far, smaller).
   if (st.part !== 'overnight' || st.above.length !== 0) throw new Error('overnight: ' + JSON.stringify(st));
-  if (texts(st.below) !== 'Morning (3) | Afternoon (2) | Evening (3)') throw new Error('overnight below: ' + texts(st.below));
+  if (texts(st.below) !== 'Morning (3) | Afternoon (3) | Evening (3)') throw new Error('overnight below: ' + texts(st.below));
   if (st.below.map((b) => b.far).join(',') !== 'false,true,true') throw new Error('overnight far flags: ' + JSON.stringify(st.below));
   if (!(st.below[1].font < st.below[0].font && st.below[1].h < st.below[0].h)) throw new Error('far parts not smaller: ' + JSON.stringify(st.below));
   if (st.hours.join(',') !== '12 AM,1 AM,2 AM,3 AM,4 AM,5 AM,6 AM') throw new Error('overnight hours ' + JSON.stringify(st.hours));
@@ -661,15 +662,15 @@ check('calendar parts of day: all 4 parts listed as jump targets with counts; fa
   await p.evaluate(jump('evening'));
   await p.waitFor(`document.querySelector('[data-module="calendar"] .cal-parts')?.dataset.part === 'evening'`);
   st = await p.evaluate(partState);
-  if (texts(st.above) !== 'Overnight (1) | Morning (3) | Afternoon (2)' || st.below.length !== 0) throw new Error('evening jumps: ' + JSON.stringify({ a: st.above, b: st.below }));
+  if (texts(st.above) !== 'Overnight (1) | Morning (3) | Afternoon (3)' || st.below.length !== 0) throw new Error('evening jumps: ' + JSON.stringify({ a: st.above, b: st.below }));
   if (st.above.map((b) => b.far).join(',') !== 'true,true,false') throw new Error('evening far flags: ' + JSON.stringify(st.above));
   if (!(st.above[0].font < st.above[2].font && st.above[0].h < st.above[2].h)) throw new Error('far parts not smaller: ' + JSON.stringify(st.above));
-  if (st.hours.join(',') !== '5 PM,6 PM,7 PM,8 PM,9 PM,10 PM,11 PM') throw new Error('evening hours ' + JSON.stringify(st.hours));
+  if (st.hours.join(',') !== '6 PM,7 PM,8 PM,9 PM,10 PM,11 PM') throw new Error('evening hours ' + JSON.stringify(st.hours));
   // Adjacent jump to Morning.
   await p.evaluate(jump('morning'));
   await p.waitFor(`document.querySelector('[data-module="calendar"] .cal-parts')?.dataset.part === 'morning'`);
   st = await p.evaluate(partState);
-  if (texts(st.above) !== 'Overnight (1)' || texts(st.below) !== 'Afternoon (2) | Evening (3)') throw new Error('morning jumps: ' + JSON.stringify({ a: st.above, b: st.below }));
+  if (texts(st.above) !== 'Overnight (1)' || texts(st.below) !== 'Afternoon (3) | Evening (3)') throw new Error('morning jumps: ' + JSON.stringify({ a: st.above, b: st.below }));
   if (st.above[0].far || st.below[0].far || !st.below[1].far) throw new Error('morning far flags: ' + JSON.stringify({ a: st.above, b: st.below }));
   if (st.hours.join(',') !== '7 AM,8 AM,9 AM,10 AM,11 AM') throw new Error('morning hours ' + JSON.stringify(st.hours));
   const morningBlocks = st.blocks.slice().sort().join(',');
@@ -679,7 +680,7 @@ check('calendar parts of day: all 4 parts listed as jump targets with counts; fa
   st = await p.evaluate(partState);
   if (texts(st.above) !== 'Overnight (1) | Morning (3)' || texts(st.below) !== 'Evening (3)') throw new Error('afternoon jumps: ' + JSON.stringify({ a: st.above, b: st.below }));
   if (!st.above[0].far || st.above[1].far || st.below[0].far) throw new Error('afternoon far flags: ' + JSON.stringify({ a: st.above, b: st.below }));
-  if (st.hours.join(',') !== '12 PM,1 PM,2 PM,3 PM,4 PM') throw new Error('afternoon hours ' + JSON.stringify(st.hours));
+  if (st.hours.join(',') !== '12 PM,1 PM,2 PM,3 PM,4 PM,5 PM') throw new Error('afternoon hours ' + JSON.stringify(st.hours));
   await p.evaluate(jump('evening'));
   await p.waitFor(`document.querySelector('[data-module="calendar"] .cal-parts')?.dataset.part === 'evening'`);
   return true;
@@ -695,7 +696,7 @@ check('calendar parts of day: Show all expands to the full 24-hour day; Show les
   if (st.toggle !== 'Show less' || st.above.length !== 0 || st.below.length !== 0) throw new Error('show all controls: ' + JSON.stringify(st));
   if (st.hours.length !== 24 || st.hours[0] !== '12 AM' || st.hours[23] !== '11 PM') throw new Error('show all hours ' + st.hours.length);
   if (st.bodyH <= partH) throw new Error(`show all not taller: ${st.bodyH} vs ${partH}`);
-  if (st.blocks.length !== 8) throw new Error('show all blocks ' + st.blocks.length);
+  if (st.blocks.length !== 9) throw new Error('show all blocks ' + st.blocks.length);
   await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-parts-toggle').click(), true`);
   await p.waitFor(`document.querySelector('[data-module="calendar"] .cal-parts')?.dataset.part === 'evening'`);
   // Pick Morning and reload: the saved part is restored (same day).

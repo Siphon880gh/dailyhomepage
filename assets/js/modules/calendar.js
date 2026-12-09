@@ -214,13 +214,13 @@ function calendarGrid(days, tz, { headings = true, colorOf = () => null, range =
 
 
 // ---- Expanded 3-day grid: parts of the day --------------------------------
-// Overnight 12–7 AM, Morning 7 AM–12 PM, Afternoon 12–5 PM, Evening 5 PM–12 AM. The expanded 3-day grid
+// Overnight 12–7 AM, Morning 7 AM–12 PM, Afternoon 12–6 PM, Evening 6 PM–12 AM. The expanded 3-day grid
 // shows one part at a time (or all four stacked via "Show all").
 const DAY_PARTS = [
   { id: 'overnight', label: 'Overnight', from: 0, to: 7 },
   { id: 'morning', label: 'Morning', from: 7, to: 12 },
-  { id: 'afternoon', label: 'Afternoon', from: 12, to: 17 },
-  { id: 'evening', label: 'Evening', from: 17, to: 24 },
+  { id: 'afternoon', label: 'Afternoon', from: 12, to: 18 },
+  { id: 'evening', label: 'Evening', from: 18, to: 24 },
 ];
 const PART_SETTING = 'calendar.dayPart'; // { part: 'overnight' | 'morning' | 'afternoon' | 'evening' | 'all', date: 'YYYY-MM-DD' }
 let dayPartChoice = null; // loaded from settings on first expanded 3-day render
