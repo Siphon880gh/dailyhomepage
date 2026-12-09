@@ -28,11 +28,14 @@ function news_parse_rss($xml, $limit = 10)
             $title = substr($title, 0, -strlen(' - ' . $source));
         }
         $ts = strtotime((string) $item->pubDate);
+        $sourceUrl = isset($item->source['url']) ? (string) $item->source['url'] : '';
         $items[] = array(
             'title' => $title,
             'link' => (string) $item->link,
             'source' => $source,
             'published' => $ts ? $ts * 1000 : null,
+            'image' => news_rss_item_image($item),
+            'sourceIcon' => news_source_icon($sourceUrl),
         );
         if (count($items) >= $limit) {
             break;
