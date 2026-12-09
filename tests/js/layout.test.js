@@ -6,7 +6,7 @@ const mods = [{ id: 'a', defaultWide: true }, { id: 'b' }, { id: 'c' }];
 
 test('default layout: all modules visible, in order', () => {
   assert.deepEqual(defaultLayout(mods), [
-    { id: 'a', hidden: false, wide: true }, { id: 'b', hidden: false, wide: false }, { id: 'c', hidden: false, wide: false }]);
+    { id: 'a', hidden: false, wide: true, expanded: false }, { id: 'b', hidden: false, wide: false, expanded: false }, { id: 'c', hidden: false, wide: false, expanded: false }]);
 });
 test('normalize: null saved -> default', () => {
   assert.deepEqual(normalizeLayout(null, mods), defaultLayout(mods));
@@ -48,4 +48,13 @@ test('reorderVisible applies a drag order and keeps hidden slots', () => {
   assert.deepEqual(reorderVisible(l, ['c']).map((x) => x.id), ['c', 'b', 'a', 'd']);
   assert.deepEqual(reorderVisible(l, ['zz', 'b', 'd']).map((x) => x.id), ['d', 'b', 'a', 'c']);
   assert.equal(reorderVisible(l, ['d', 'a', 'c'])[1].hidden, true);
+});
+
+test('expanded flag: default false, preserved by normalize, toggled', async () => {
+  const { toggleExpanded } = await import('../../assets/js/lib/layout.js');
+  assert.equal(defaultLayout(mods).every((x) => x.expanded === false), true);
+  const n = normalizeLayout([{ id: 'b', expanded: true }, { id: 'a' }], mods);
+  assert.deepEqual(n.map((x) => [x.id, x.expanded]), [['b', true], ['a', false], ['c', false]]);
+  assert.equal(toggleExpanded(n, 'a')[1].expanded, true);
+  assert.equal(n[1].expanded, false);
 });

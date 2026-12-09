@@ -1,7 +1,8 @@
-// Dashboard layout: ordered list of { id, hidden, wide }. Pure functions.
+// Dashboard layout: ordered list of { id, hidden, wide, expanded }. Pure functions.
+// expanded = the card spans the full grid row.
 
 export function defaultLayout(modules) {
-  return modules.map((m) => ({ id: m.id, hidden: false, wide: !!m.defaultWide }));
+  return modules.map((m) => ({ id: m.id, hidden: false, wide: !!m.defaultWide, expanded: false }));
 }
 
 // Keep saved order/flags for known modules, drop unknown ids, append new modules (visible).
@@ -12,11 +13,11 @@ export function normalizeLayout(saved, modules) {
   for (const item of Array.isArray(saved) ? saved : []) {
     if (item && known.has(item.id) && !seen.has(item.id)) {
       seen.add(item.id);
-      out.push({ id: item.id, hidden: !!item.hidden, wide: !!item.wide });
+      out.push({ id: item.id, hidden: !!item.hidden, wide: !!item.wide, expanded: !!item.expanded });
     }
   }
   for (const m of modules) {
-    if (!seen.has(m.id)) out.push({ id: m.id, hidden: false, wide: !!m.defaultWide });
+    if (!seen.has(m.id)) out.push({ id: m.id, hidden: false, wide: !!m.defaultWide, expanded: false });
   }
   return out;
 }
@@ -40,6 +41,10 @@ export function toggleHidden(layout, id) {
 
 export function toggleWide(layout, id) {
   return layout.map((x) => (x.id === id ? { ...x, wide: !x.wide } : { ...x }));
+}
+
+export function toggleExpanded(layout, id) {
+  return layout.map((x) => (x.id === id ? { ...x, expanded: !x.expanded } : { ...x }));
 }
 
 export const visibleItems = (layout) => layout.filter((x) => !x.hidden);

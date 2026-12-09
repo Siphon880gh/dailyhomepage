@@ -1,11 +1,12 @@
 // Dashboard shell: renders module cards from the layout and owns per-module
 // loading / error states. Modules render their own empty states.
-import { h, button, icon } from './dom.js';
+import { h, button, iconButton, icon } from './dom.js';
+
 import { visibleItems } from './lib/layout.js';
 
 const ICONS = {
   search: 'search', sites: 'history', links: 'link', notes: 'note', flashcards: 'layers',
-  weather: 'sun', stocks: 'trending', news: 'news', learning: 'book', habits: 'target',
+  weather: 'sun', stocks: 'trending', news: 'news', learning: 'book', habits: 'target', calendar: 'clock',
 };
 
 function skeleton() {
@@ -38,6 +39,7 @@ export function createShell({ grid, modules, makeCtx }) {
       body.replaceChildren(skeleton());
     }
     const ctx = makeCtx(mod, {
+      expanded: card.dataset.expanded === 'true',
       refresh: () => mount(card, mod, { quiet: true }),
       reload: () => mount(card, mod),
       setTools: (...els) => tools.replaceChildren(...els),
@@ -60,15 +62,40 @@ export function createShell({ grid, modules, makeCtx }) {
     }
   }
 
-  function render(layout, { customizing = false, onCustomize = null, featured = 0 } = {}) {
+  const expandInfo = new Map();
+
+  function syncExpandButton(card, id, expanded) {
+    const btn = card.querySelector(':scope > .card-head > .expand-toggle');
+    if (!btn) return;
+    const title = expandInfo.get(id) || id;
+    const label = expanded ? `Collapse ${title}` : `Expand ${title} to full row`;
+    btn.replaceChildren(icon(expanded ? 'collapse' : 'expand'));
+    btn.setAttribute('aria-label', label);
+    btn.setAttribute('title', label);
+    btn.setAttribute('aria-pressed', String(expanded));
+  }
+
+  // Expand/collapse one card in place (no full re-render): toggle class, update the
+  // button, and re-render just that module so it can switch to its expanded layout.
+  function setExpanded(id, expanded) {
+    const card = cards.get(id);
+    if (!card) return;
+    card.classList.toggle('expanded', expanded);
+    card.dataset.expanded = String(expanded);
+    syncExpandButton(card, id, expanded);
+    mount(card, byId.get(id), { quiet: true });
+  }
+
+  function render(layout, { customizing = false, onCustomize = null, featured = 0, onToggleExpand = null } = {}) {
     grid.replaceChildren();
     cards.clear();
     const items = visibleItems(layout);
     items.forEach((item, i) => {
       const mod = byId.get(item.id);
       if (!mod) return;
+      expandInfo.set(mod.id, mod.title);
       const headId = 'card-title-' + mod.id;
-      const card = h('section', { class: 'card' + (item.wide ? ' wide' : ''), dataset: { module: mod.id }, style: `--i:${i}`, 'aria-labelledby': headId },
+      const card = h('section', { class: 'card' + (item.wide ? ' wide' : '') + (item.expanded ? ' expanded' : ''), dataset: { module: mod.id, expanded: String(!!item.expanded) }, style: `--i:${i}`, 'aria-labelledby': headId },
         h('header', { class: 'card-head' },
           h('span', { class: 'card-icon' }, icon(mod.icon || ICONS[mod.id] || 'info')),
           // Optional mod.onTitleClick({ refresh }): the title becomes a button (e.g. Flashcards → back to all decks).
@@ -79,6 +106,10 @@ export function createShell({ grid, modules, makeCtx }) {
             }, mod.title)
             : mod.title),
           h('div', { class: 'card-tools' }),
+          // Expand to full row / collapse (every card, including future modules).
+          onToggleExpand && mod.id !== 'search' ? iconButton(item.expanded ? 'collapse' : 'expand',
+            item.expanded ? `Collapse ${mod.title}` : `Expand ${mod.title} to full row`,
+            () => onToggleExpand(item.id), 'expand-toggle', { 'aria-pressed': String(!!item.expanded), 'data-action': 'expand' }) : null,
           customizing && onCustomize ? onCustomize(item, i, items.length) : null),
         h('div', { class: 'card-body' }));
       grid.append(card);
@@ -88,5 +119,5 @@ export function createShell({ grid, modules, makeCtx }) {
     applyFeatured(grid, featured);
   }
 
-  return { render, refresh: (id) => cards.has(id) && mount(cards.get(id), byId.get(id), { quiet: true }), cards };
+  return { render, setExpanded, refresh: (id) => cards.has(id) && mount(cards.get(id), byId.get(id), { quiet: true }), cards };
 }

@@ -1,7 +1,7 @@
 // Daily Homepage bootstrap.
 import { db, openDB } from './db.js';
 import { greeting } from './lib/util.js';
-import { normalizeLayout, defaultLayout, reorderVisible, toggleHidden, toggleWide, hiddenItems } from './lib/layout.js';
+import { normalizeLayout, defaultLayout, reorderVisible, toggleHidden, toggleWide, toggleExpanded, hiddenItems } from './lib/layout.js';
 import { enableDragSort, flipCards } from './dragsort.js';
 import { h, button, iconButton, icon, segmented } from './dom.js';
 import { MODULES } from './modules/registry.js';
@@ -195,12 +195,19 @@ async function main() {
     if (!firstDraw) grid.classList.remove('is-entering');
     firstDraw = false;
     drawBar();
-    shell.render(layout, { customizing, onCustomize: controls, featured });
+    shell.render(layout, { customizing, onCustomize: controls, featured, onToggleExpand: toggleCardExpand });
     if (!hiddenItems(layout).length || layout.some((x) => !x.hidden)) return;
     // Guardrail: everything hidden.
     grid.append(h('div', { class: 'state-empty all-hidden' },
       h('div', { class: 'state-empty-body' }, h('p', {}, 'Every module is hidden.'),
         h('div', { class: 'row' }, button('Reset layout', () => update(defaultLayout(allModules)), 'btn primary', 'reset')))));
+  }
+
+  async function toggleCardExpand(id) {
+    layout = toggleExpanded(layout, id);
+    await db.setSetting('layout', layout);
+    const item = layout.find((x) => x.id === id);
+    flipCards(grid, () => { shell.setExpanded(id, !!(item && item.expanded)); settle(); });
   }
 
   toggleBtn.addEventListener('click', () => { customizing = !customizing; draw(); });

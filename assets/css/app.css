@@ -1132,3 +1132,7 @@ a.headline:hover .headline-title { color: var(--pine-ink); text-decoration: unde
 .cal-form-msg { margin: 0; color: var(--red); }
 .calendar-error p { margin: 0 0 8px; }
 .calendar-url-form input { width: 100%; }
+
+/* Expand to full row (every card; state saved in the layout). */
+.card.expanded { grid-column: 1 / -1; }
+.expand-toggle[aria-pressed='true'] { color: var(--pine-ink, var(--accent)); }
