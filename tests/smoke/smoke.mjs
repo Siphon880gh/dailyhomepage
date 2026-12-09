@@ -508,6 +508,48 @@ check('calendar month: view choice persists across reload', async (p) => {
   return true;
 });
 
+// News thumbnails: hero for the top story with an image, square thumbnails / favicon tiles for the rest
+check('news thumbnails: hero + square thumbnails render; broken image falls back to the favicon tile', async (p) => {
+  const px = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+  const icon = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+  const now = Date.now();
+  const items = [
+    { title: 'No image first', link: 'https://news.google.com/rss/articles/a', source: 'Alpha', published: now, image: null, sourceIcon: icon },
+    { title: 'Hero story', link: 'https://news.google.com/rss/articles/b', source: 'Bravo', published: now, image: px, sourceIcon: icon },
+    { title: 'Broken image story', link: 'https://news.google.com/rss/articles/c', source: 'Charlie', published: now, image: 'data:image/png;base64,bm90LWFuLWltYWdl', sourceIcon: icon },
+    { title: 'Good thumb story', link: 'https://news.google.com/rss/articles/d', source: 'Delta', published: now, image: px, sourceIcon: icon }];
+  await p.evaluate(`(() => {
+    const f = window.fetch;
+    window.fetch = (u, o) => String(u).includes('api/news.php')
+      ? Promise.resolve(new Response(JSON.stringify({ ok: true, topic: '', items: ${JSON.stringify(items)} }), { status: 200 }))
+      : f(u, o);
+    localStorage.removeItem('dh.news.pins');
+    window.dh.shell.refresh('news');
+    return true;
+  })()`);
+  await p.waitFor(`!!document.querySelector('[data-module="news"] .news-hero')`);
+  await p.waitFor(`document.querySelectorAll('[data-module="news"] .headlines .news-thumb.is-icon').length >= 2`, 10000);
+  const r = await p.evaluate(`(() => {
+    const n = document.querySelector('[data-module="news"]');
+    const hero = n.querySelector('.news-hero');
+    const rows = [...n.querySelectorAll('.headlines > li')];
+    return {
+      heroTitle: hero.querySelector('.headline-title').textContent,
+      heroHref: hero.getAttribute('href'),
+      heroRatio: getComputedStyle(hero.querySelector('.news-thumb')).aspectRatio,
+      rows: rows.map((li) => li.querySelector('.headline-title').textContent),
+      thumbs: rows.map((li) => { const t = li.querySelector('.news-thumb-square'); return t ? (t.classList.contains('is-icon') ? 'icon' : 'image') : 'none'; }),
+      lazy: [...n.querySelectorAll('.news-thumb img')].every((i) => i.getAttribute('loading') === 'lazy' && i.getAttribute('referrerpolicy') === 'no-referrer'),
+      brokenIsIcon: rows[1].querySelector('.news-thumb').classList.contains('is-icon'),
+    };
+  })()`);
+  if (r.heroTitle !== 'Hero story' || !r.heroHref.endsWith('/b')) throw new Error('hero: ' + JSON.stringify(r));
+  if (JSON.stringify(r.rows) !== JSON.stringify(['No image first', 'Broken image story', 'Good thumb story'])) throw new Error('rows: ' + JSON.stringify(r.rows));
+  if (JSON.stringify(r.thumbs) !== JSON.stringify(['icon', 'icon', 'image'])) throw new Error('thumbs: ' + JSON.stringify(r.thumbs));
+  if (!r.lazy || !r.brokenIsIcon) throw new Error(JSON.stringify(r));
+  return true;
+});
+
 // @checks-end
 
 const p = await launch();
