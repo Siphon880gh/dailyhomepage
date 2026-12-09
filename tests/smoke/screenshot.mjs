@@ -201,6 +201,34 @@ try {
   writeFileSync(new URL('news-pin-popover.png', out), Buffer.from(pinpng.data, 'base64'));
   console.log('wrote docs/screenshots/news-pin-popover.png');
   await p.evaluate(`localStorage.removeItem('dh.news.pins'), true`);
+  // Calendar gear panel with 2 calendars.
+  const shotCals = [
+    { id: 'work', name: 'Work', url: 'https://calendar.google.com/calendar/ical/work/private-aaaaaaaaaaaaaaaaaaaa/basic.ics', color: '#3b6fd8', enabled: true },
+    { id: 'home', name: 'Home', url: 'https://calendar.google.com/calendar/ical/home/private-bbbbbbbbbbbbbbbbbbbb/basic.ics', color: '#c8503f', enabled: true }];
+  await p.evaluate(`(async () => {
+    for (const s of document.querySelectorAll('style')) if (s.textContent.includes('#grid > .card')) s.remove();
+    const st = document.createElement('style');
+    st.textContent = '#grid { display: block !important; } #grid > .card { display: none !important; } #grid > .card[data-module="calendar"] { display: block !important; max-width: 520px; }';
+    document.head.append(st);
+    await window.dh.db.delete('settings', 'calendar.icsUrl');
+    await window.dh.db.setSetting('calendar.calendars', ${JSON.stringify(shotCals)});
+    window.dh.shell.refresh('calendar');
+    window.scrollTo(0, 0);
+    return true;
+  })()`);
+  await p.evaluate(`(() => { const c = document.querySelector('[data-module="calendar"]'); if (c.classList.contains('expanded')) c.querySelector('.expand-toggle')?.click(); return true; })()`);
+  await p.waitFor(`document.querySelector('[data-module="calendar"] .card-inner')?.dataset.calendar === 'ready'`, 30000);
+  await p.evaluate(`(() => { const g = document.querySelector('[data-module="calendar"] .calendar-gear'); if (g.getAttribute('aria-expanded') !== 'true') g.click(); return true; })()`);
+  await p.waitFor(`document.querySelectorAll('[data-module="calendar"] .cal-manage-row').length === 2`);
+  await new Promise((r) => setTimeout(r, 500));
+  const cclip = await p.evaluate(`(() => {
+    const b = document.querySelector('[data-module="calendar"]').getBoundingClientRect();
+    const pad = 12;
+    return { x: b.left + scrollX - pad, y: b.top + scrollY - pad, width: b.width + pad * 2, height: b.height + pad * 2, scale: 1 };
+  })()`);
+  const cpng = await p.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false, clip: cclip });
+  writeFileSync(new URL('calendar-manage.png', out), Buffer.from(cpng.data, 'base64'));
+  console.log('wrote docs/screenshots/calendar-manage.png');
 } finally {
   await p.close();
 }

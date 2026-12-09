@@ -21,7 +21,7 @@ By Weng (Weng Fei Fung)
 | **Weather** | Current conditions plus a 3-day forecast from [Open-Meteo](https://open-meteo.com/) (no key needed). City and °F/°C are configurable. |
 | **Stocks** | Watchlist showing today's price vs yesterday's close and the change, from [Finnhub](https://finnhub.io/) (free key). |
 | **News** | Top 10 headlines from Google News RSS, or headlines for a topic you set (no key needed). Each story has a uniform square thumbnail on the left: the article's image (found by the server from the article's `og:image`, cached per article for 24h) or, when none is found, the publisher's favicon in a neutral tile. Hovering a real image shows a larger 16:9 preview next to it (not on touch devices). |
-| **Calendar** | Today, tomorrow, and the day after from your Google Calendar (private iCal address). Each day lists all-day events first, then timed events with local start–end times, title, and location. Recurring events (daily, weekly, monthly, yearly) are expanded. |
+| **Calendar** | Today, tomorrow, and the day after from one or more of your Google Calendars (private iCal addresses), each with its own color. Each day lists all-day events first, then timed events with local start–end times, title, and location. Recurring events (daily, weekly, monthly, yearly) are expanded. |
 | **Learning** | Log sessions (topic, minutes, date, note). Shows this week's total and per-topic bars. |
 | **Habits** | Daily check-ins, current streak, and last-7-days dots you can click to fill in past days. |
 | **Customizable layout** | **Customize** lets you move modules up or down, make them wide or normal, hide or show them, and reset the layout. The layout is saved in the browser. |
@@ -72,11 +72,13 @@ The Calendar module reads Google Calendar's private **"Secret address in iCal fo
 1. Open [Google Calendar](https://calendar.google.com/) → **Settings** (gear icon).
 2. Under **Settings for my calendars**, pick the calendar.
 3. Open **Integrate calendar** and copy **Secret address in iCal format**.
-4. On the Calendar card, paste it into **Google Calendar iCal address** and press **Save**.
+4. On the Calendar card, open the gear (Calendars) button, type a name, paste it into **Google Calendar iCal address** and press **Add calendar**.
 
-To change or remove it later, use the gear (Calendar address) button on the card, then **Save** or **Clear**. The address is stored in this browser's IndexedDB and sent to `api/calendar.php` in a POST body, not in the URL.
+**Multiple calendars.** You can add up to 10 calendars. Each row in the gear panel has a color dot and a palette to pick its color, an editable name, an on/off switch to include or exclude it, and a delete button. Delete asks for **Confirm** or **Cancel** inline. The list shows each address shortened (host plus a masked secret), never the full secret. Events from all enabled calendars are merged in every view (list, 3-day grid, 2 weeks, month, and the day panel) and colored by their calendar. If one calendar fails to load, a small notice names it and the others still show. The calendar list is stored in this browser's IndexedDB and sent to `api/calendar.php` in a POST body, not in the URL. The server fetches the calendars in parallel, caches each one separately, and reports errors per calendar. A single address saved by an earlier version is migrated into the list as "My calendar".
 
-Optional fallback: `GOOGLE_CALENDAR_ICS_URL` in `.env`. An address saved in the app takes priority over it.
+![Calendar gear panel with two calendars](docs/screenshots/calendar-manage.png)
+
+Optional fallback: `GOOGLE_CALENDAR_ICS_URL` in `.env`. It is used only when no calendars are saved in the app.
 
 The server only fetches `https://calendar.google.com/...` addresses, or `https://` addresses ending in `.ics` on a public host. Anything else is rejected, so the endpoint can't be used as an open proxy. Keep this address private: anyone who has it can see that calendar. Events are shown in Pacific time (`America/Los_Angeles`). The server caches the feed for 5 minutes per address and date; the ↻ button on the card fetches it again. If the address can't be fetched or parsed, the card shows the error with Retry and Change address.
 
