@@ -509,13 +509,13 @@ check('calendar month: view choice persists across reload', async (p) => {
 });
 
 // News thumbnails: hero for the top story with an image, square thumbnails / favicon tiles for the rest
-check('news thumbnails: hero + square thumbnails render; broken image falls back to the favicon tile', async (p) => {
+check('news thumbnails: uniform square thumbnails, broken image falls back to the favicon tile, hover shows a preview', async (p) => {
   const px = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
   const icon = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
   const now = Date.now();
   const items = [
     { title: 'No image first', link: 'https://news.google.com/rss/articles/a', source: 'Alpha', published: now, image: null, sourceIcon: icon },
-    { title: 'Hero story', link: 'https://news.google.com/rss/articles/b', source: 'Bravo', published: now, image: px, sourceIcon: icon },
+    { title: 'Image story', link: 'https://news.google.com/rss/articles/b', source: 'Bravo', published: now, image: px, sourceIcon: icon },
     { title: 'Broken image story', link: 'https://news.google.com/rss/articles/c', source: 'Charlie', published: now, image: 'data:image/png;base64,bm90LWFuLWltYWdl', sourceIcon: icon },
     { title: 'Good thumb story', link: 'https://news.google.com/rss/articles/d', source: 'Delta', published: now, image: px, sourceIcon: icon }];
   await p.evaluate(`(() => {
@@ -527,26 +527,40 @@ check('news thumbnails: hero + square thumbnails render; broken image falls back
     window.dh.shell.refresh('news');
     return true;
   })()`);
-  await p.waitFor(`!!document.querySelector('[data-module="news"] .news-hero')`);
+  await p.waitFor(`document.querySelectorAll('[data-module="news"] .headlines .news-thumb-square').length === 4`);
   await p.waitFor(`document.querySelectorAll('[data-module="news"] .headlines .news-thumb.is-icon').length >= 2`, 10000);
   const r = await p.evaluate(`(() => {
     const n = document.querySelector('[data-module="news"]');
-    const hero = n.querySelector('.news-hero');
     const rows = [...n.querySelectorAll('.headlines > li')];
+    const sizes = [...n.querySelectorAll('.news-thumb')].map((t) => { const b = t.getBoundingClientRect(); return Math.round(b.width) + 'x' + Math.round(b.height); });
     return {
-      heroTitle: hero.querySelector('.headline-title').textContent,
-      heroHref: hero.getAttribute('href'),
-      heroRatio: getComputedStyle(hero.querySelector('.news-thumb')).aspectRatio,
+      hero: !!n.querySelector('.news-hero'),
       rows: rows.map((li) => li.querySelector('.headline-title').textContent),
       thumbs: rows.map((li) => { const t = li.querySelector('.news-thumb-square'); return t ? (t.classList.contains('is-icon') ? 'icon' : 'image') : 'none'; }),
+      sizes: [...new Set(sizes)],
       lazy: [...n.querySelectorAll('.news-thumb img')].every((i) => i.getAttribute('loading') === 'lazy' && i.getAttribute('referrerpolicy') === 'no-referrer'),
-      brokenIsIcon: rows[1].querySelector('.news-thumb').classList.contains('is-icon'),
     };
   })()`);
-  if (r.heroTitle !== 'Hero story' || !r.heroHref.endsWith('/b')) throw new Error('hero: ' + JSON.stringify(r));
-  if (JSON.stringify(r.rows) !== JSON.stringify(['No image first', 'Broken image story', 'Good thumb story'])) throw new Error('rows: ' + JSON.stringify(r.rows));
-  if (JSON.stringify(r.thumbs) !== JSON.stringify(['icon', 'icon', 'image'])) throw new Error('thumbs: ' + JSON.stringify(r.thumbs));
-  if (!r.lazy || !r.brokenIsIcon) throw new Error(JSON.stringify(r));
+  if (r.hero) throw new Error('hero still rendered');
+  if (JSON.stringify(r.rows) !== JSON.stringify(['No image first', 'Image story', 'Broken image story', 'Good thumb story'])) throw new Error('rows: ' + JSON.stringify(r.rows));
+  if (JSON.stringify(r.thumbs) !== JSON.stringify(['icon', 'image', 'icon', 'image'])) throw new Error('thumbs: ' + JSON.stringify(r.thumbs));
+  if (JSON.stringify(r.sizes) !== JSON.stringify(['64x64'])) throw new Error('thumbnail sizes: ' + JSON.stringify(r.sizes));
+  if (!r.lazy) throw new Error('thumbnails not lazy/no-referrer');
+
+  const center = (sel) => `(() => { const t = document.querySelector('${sel}'); t.scrollIntoView({ block: 'center' }); const b = t.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`;
+  const move = (pt) => p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt.x, y: pt.y });
+  // Hover a real image thumbnail: preview appears after the delay.
+  await move(await p.evaluate(center('[data-module="news"] .headlines > li:nth-child(2) .news-thumb')));
+  await p.waitFor(`!!document.querySelector('.news-preview')`, 3000);
+  const pv = await p.evaluate(`(() => { const b = document.querySelector('.news-preview').getBoundingClientRect(); return { w: Math.round(b.width), inside: b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight }; })()`);
+  if (pv.w !== 320 || !pv.inside) throw new Error('preview: ' + JSON.stringify(pv));
+  await move({ x: 5, y: 5 });
+  await p.waitFor(`!document.querySelector('.news-preview')`, 3000);
+  // Hover a favicon tile: no preview.
+  await move(await p.evaluate(center('[data-module="news"] .headlines > li:nth-child(1) .news-thumb')));
+  await new Promise((res) => setTimeout(res, 500));
+  if (await p.evaluate(`!!document.querySelector('.news-preview')`)) throw new Error('preview shown for favicon tile');
+  await move({ x: 5, y: 5 });
   return true;
 });
 

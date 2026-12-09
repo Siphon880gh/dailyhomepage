@@ -1210,7 +1210,7 @@ a.headline:hover .headline-title { color: var(--pine-ink); text-decoration: unde
 }
 .cal-month.is-two-weeks .cal-month-day { min-height: 180px; }
 
-/* News thumbnails: hero for the top story with an image, square thumbnails beside the rest. */
+/* News thumbnails: uniform square thumbnails beside each story, with a hover preview popover. */
 .news-thumb { display: flex; align-items: center; justify-content: center; overflow: hidden; flex: none; background: var(--surface-2); border: 1px solid var(--line); }
 .news-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .news-thumb.is-icon img { width: 28px; height: 28px; object-fit: contain; border-radius: 6px; }
@@ -1218,9 +1218,6 @@ a.headline:hover .headline-title { color: var(--pine-ink); text-decoration: unde
 .news-thumb-square { width: 64px; height: 64px; border-radius: 12px; }
 .headlines.has-thumbs > li { align-items: center; }
 .headlines.has-thumbs > li > .headline { flex: 1; min-width: 0; }
-.news-hero { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; color: var(--ink); text-decoration: none; }
-.news-hero .news-thumb-hero { width: 100%; aspect-ratio: 16 / 9; border-radius: 14px; }
-.news-hero .news-thumb-hero.is-icon img { width: 48px; height: 48px; }
-.news-hero .headline-title { font-size: 1.05rem; }
-.news-hero:hover .headline-title { color: var(--pine-ink); text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
-.news-hero .meta { margin: 0; }
+
+.news-preview { position: fixed; z-index: 1000; width: 320px; max-width: calc(100vw - 16px); aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: 0 12px 32px rgba(0, 0, 0, .18); pointer-events: none; }
+.news-preview img { display: block; width: 100%; height: 100%; object-fit: cover; }

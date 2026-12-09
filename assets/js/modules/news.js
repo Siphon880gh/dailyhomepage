@@ -55,7 +55,51 @@ function thumbTile(it, cls) {
   } else {
     showIcon();
   }
+  attachPreview(tile, it);
   return tile;
+}
+
+
+// ---- Hover preview ----------------------------------------------------------
+// Hovering a real image thumbnail (not a favicon tile) shows a larger 16:9 preview beside it
+// after a short delay. Skipped on touch devices, where tapping opens the article.
+const PREVIEW_DELAY = 150;
+const canHover = () => window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+let previewEl = null;
+let previewTimer = null;
+
+function hidePreview() {
+  clearTimeout(previewTimer);
+  previewTimer = null;
+  if (previewEl) previewEl.remove();
+  previewEl = null;
+}
+
+function showPreview(tile, src) {
+  hidePreview();
+  previewEl = h('div', { class: 'news-preview', 'aria-hidden': 'true' },
+    h('img', { src, alt: '', referrerpolicy: 'no-referrer' }));
+  document.body.append(previewEl);
+  const r = tile.getBoundingClientRect();
+  const margin = 8;
+  const w = previewEl.offsetWidth;
+  const hgt = previewEl.offsetHeight;
+  let left = r.right + margin;
+  if (left + w + margin > window.innerWidth) left = r.left - margin - w;
+  left = Math.min(Math.max(margin, left), window.innerWidth - w - margin);
+  let top = r.top + r.height / 2 - hgt / 2;
+  top = Math.min(Math.max(margin, top), window.innerHeight - hgt - margin);
+  previewEl.style.left = left + 'px';
+  previewEl.style.top = top + 'px';
+}
+
+function attachPreview(tile, it) {
+  tile.addEventListener('mouseenter', () => {
+    if (!canHover() || !tile.classList.contains('has-image')) return;
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(() => { if (tile.isConnected) showPreview(tile, it.image); }, PREVIEW_DELAY);
+  });
+  tile.addEventListener('mouseleave', hidePreview);
 }
 
 export default {
@@ -179,16 +223,8 @@ export default {
 
       const children = [];
       if (page === 'p1' && pins.length > 0) children.push(renderPinsSection());
-      // The first story with an image on page 1 is the hero; the rest are rows with square thumbnails.
-      const hero = page === 'p1' ? pageItems.find((it) => it.image) : null;
-      if (hero) {
-        children.push(h('a', { class: 'news-hero', href: hero.link, target: '_blank', rel: 'noopener' },
-          thumbTile(hero, 'news-thumb-hero'),
-          h('span', { class: 'headline-title' }, hero.title),
-          h('span', { class: 'meta' }, [hero.source, hero.published ? timeSince(hero.published, now) : ''].filter(Boolean).join(' · '))));
-      }
-      const rest = hero ? pageItems.filter((it) => it !== hero) : pageItems;
-      children.push(h('ul', { class: 'list headlines has-thumbs' }, ...rest.map(it => makeNewsItem(it))));
+      // Every story uses the same square thumbnail beside the title.
+      children.push(h('ul', { class: 'list headlines has-thumbs' }, ...pageItems.map(it => makeNewsItem(it))));
       if (r.stale && page === 'p1') children.push(h('p', { class: 'meta updated' }, 'Offline. Showing saved headlines.'));
       bodyEl.replaceChildren(...children);
     }
