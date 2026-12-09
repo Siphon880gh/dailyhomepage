@@ -138,6 +138,7 @@ function calendarGrid(days, tz) {
 
 export default {
   id: 'calendar',
+  hasExpandedView: true, // distinct full-row layout; shows the expand toggle outside Customize
   title: 'Calendar',
   async render(el, ctx) {
     const force = forceRefresh;

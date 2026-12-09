@@ -47,6 +47,7 @@ function expandedLayout(r) {
 
 export default {
   id: 'weather',
+  hasExpandedView: true, // distinct full-row layout; shows the expand toggle outside Customize
   title: 'Weather',
   async render(el, ctx) {
     const cities = resolveCities(await ctx.db.getSetting('weather.cities', null), await ctx.db.getSetting('weather.city', null));

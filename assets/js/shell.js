@@ -106,8 +106,9 @@ export function createShell({ grid, modules, makeCtx }) {
             }, mod.title)
             : mod.title),
           h('div', { class: 'card-tools' }),
-          // Expand to full row / collapse (every card, including future modules).
-          onToggleExpand && mod.id !== 'search' ? iconButton(item.expanded ? 'collapse' : 'expand',
+          // Expand to full row / collapse: in Customize for every card (except Search); outside it
+          // only for modules with a distinct expanded view (mod.hasExpandedView, e.g. Weather, Calendar).
+          onToggleExpand && mod.id !== 'search' && (customizing || mod.hasExpandedView) ? iconButton(item.expanded ? 'collapse' : 'expand',
             item.expanded ? `Collapse ${mod.title}` : `Expand ${mod.title} to full row`,
             () => onToggleExpand(item.id), 'expand-toggle', { 'aria-pressed': String(!!item.expanded), 'data-action': 'expand' }) : null,
           customizing && onCustomize ? onCustomize(item, i, items.length) : null),
