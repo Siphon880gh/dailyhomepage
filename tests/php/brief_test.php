@@ -80,3 +80,26 @@ test('dh_cached bypass skips fresh cache but still falls back to it on failure',
     eq($c['stale'], true);
     @unlink(dh_cache_dir() . '/' . sha1($key) . '.json');
 });
+
+test('weather upcoming hours start at the current local hour and cross midnight', function () {
+    $times = array();
+    $temps = array();
+    for ($d = 8; $d <= 9; $d++) {
+        for ($h = 0; $h < 24; $h++) {
+            $times[] = sprintf('2026-12-%02dT%02d:00', $d, $h);
+            $temps[] = $h;
+        }
+    }
+    $f = array(
+        'current' => array('time' => '2026-12-08T22:45'),
+        'hourly' => array('time' => $times, 'temperature_2m' => $temps, 'weather_code' => array_fill(0, 48, 1), 'precipitation_probability' => array_fill(0, 48, 10)),
+    );
+    $h = weather_upcoming_hours($f, 5);
+    eq(count($h), 5);
+    eq($h[0]['time'], '2026-12-08T22:00');
+    eq($h[2]['time'], '2026-12-09T00:00');
+    eq($h[2]['hour'], 0);
+    eq($h[0]['precip'], 10);
+    eq($h[0]['text'], 'Mostly clear');
+    eq(weather_upcoming_hours(array(), 5), array());
+});

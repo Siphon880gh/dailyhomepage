@@ -15,6 +15,34 @@ function weather_code_text($code)
     return isset($map[$code]) ? $map[$code] : 'Unknown';
 }
 
+// Hourly entries from the current local hour onward (Open-Meteo times are local "YYYY-MM-DDTHH:MM").
+// Feeds the expanded view's "Next 24 hours" strip; a few extra hours cover the 10-minute cache.
+function weather_upcoming_hours($f, $count = 27)
+{
+    $out = array();
+    if (empty($f['hourly']['time'])) {
+        return $out;
+    }
+    $now = isset($f['current']['time']) ? substr($f['current']['time'], 0, 13) : '';
+    foreach ($f['hourly']['time'] as $i => $t) {
+        if ($now !== '' && substr($t, 0, 13) < $now) {
+            continue;
+        }
+        $out[] = array(
+            'time' => $t,
+            'hour' => (int) substr($t, 11, 2),
+            'temp' => $f['hourly']['temperature_2m'][$i],
+            'code' => $f['hourly']['weather_code'][$i],
+            'text' => weather_code_text($f['hourly']['weather_code'][$i]),
+            'precip' => isset($f['hourly']['precipitation_probability'][$i]) ? $f['hourly']['precipitation_probability'][$i] : null,
+        );
+        if (count($out) >= $count) {
+            break;
+        }
+    }
+    return $out;
+}
+
 function weather_fetch($city, $unit)
 {
     $geo = dh_http_get_json('https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&name=' . rawurlencode($city));
@@ -29,7 +57,7 @@ function weather_fetch($city, $unit)
         'daily' => 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,precipitation_hours,sunrise,sunset',
         'hourly' => 'temperature_2m,weather_code,precipitation_probability',
         'timezone' => 'auto',
-        'forecast_days' => 3,
+        'forecast_days' => 7, // compact card shows 3 days, the expanded view all 7
         'temperature_unit' => $unit === 'c' ? 'celsius' : 'fahrenheit',
         'wind_speed_unit' => $unit === 'c' ? 'kmh' : 'mph',
         'precipitation_unit' => $unit === 'c' ? 'mm' : 'inch',
@@ -48,23 +76,7 @@ function weather_fetch($city, $unit)
             'rainHours' => isset($f['daily']['precipitation_hours'][$i]) ? $f['daily']['precipitation_hours'][$i] : null,
         );
     }
-    // Hourly strip for the expanded layout: today's hours in the location's local time.
-    $hourly = array();
-    if (!empty($f['hourly']['time']) && !empty($days)) {
-        $todayDate = $days[0]['date'];
-        foreach ($f['hourly']['time'] as $i => $t) {
-            if (strpos($t, $todayDate) !== 0) {
-                continue;
-            }
-            $hourly[] = array(
-                'time' => $t,
-                'hour' => (int) substr($t, 11, 2),
-                'temp' => $f['hourly']['temperature_2m'][$i],
-                'code' => $f['hourly']['weather_code'][$i],
-                'precip' => isset($f['hourly']['precipitation_probability'][$i]) ? $f['hourly']['precipitation_probability'][$i] : null,
-            );
-        }
-    }
+    $hourly = weather_upcoming_hours($f);
     foreach ($days as $i => $d) {
         $days[$i]['sunrise'] = isset($f['daily']['sunrise'][$i]) ? substr($f['daily']['sunrise'][$i], 11, 5) : null;
         $days[$i]['sunset'] = isset($f['daily']['sunset'][$i]) ? substr($f['daily']['sunset'][$i], 11, 5) : null;
