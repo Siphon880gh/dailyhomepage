@@ -21,6 +21,7 @@ By Weng (Weng Fei Fung)
 | **Weather** | Current conditions plus a 3-day forecast from [Open-Meteo](https://open-meteo.com/) (no key needed). City and °F/°C are configurable. |
 | **Stocks** | Watchlist showing today's price vs yesterday's close and the change, from [Finnhub](https://finnhub.io/) (free key). |
 | **News** | Top 10 headlines from Google News RSS, or headlines for a topic you set (no key needed). |
+| **Calendar** | Today, tomorrow, and the day after from your Google Calendar (private iCal address). Each day lists all-day events first, then timed events with local start–end times, title, and location. Recurring events (daily, weekly, monthly, yearly) are expanded. |
 | **Learning** | Log sessions (topic, minutes, date, note). Shows this week's total and per-topic bars. |
 | **Habits** | Daily check-ins, current streak, and last-7-days dots you can click to fill in past days. |
 | **Customizable layout** | **Customize** lets you move modules up or down, make them wide or normal, hide or show them, and reset the layout. The layout is saved in the browser. |
@@ -48,6 +49,7 @@ Requirements: PHP 7.4+ with `curl`, `sqlite3`, and `SimpleXML`. MAMP's PHP 7.4 h
    NEWS_HL=en-US
    NEWS_GL=US
    NEWS_CEID=US:en
+   GOOGLE_CALENDAR_ICS_URL=      # optional, see Calendar below
    ```
    A small dependency-free PHP loader (`server/env.php`) reads `.env`. The root `.htaccess` returns 403 for dotfiles such as `.env` and `.git` on Apache servers that allow `.htaccess` (MAMP does). Empty values fall back to these defaults.
 
@@ -60,6 +62,17 @@ Requirements: PHP 7.4+ with `curl`, `sqlite3`, and `SimpleXML`. MAMP's PHP 7.4 h
 | Stocks | Finnhub `/quote` | free key from [finnhub.io/register](https://finnhub.io/register), saved as `FINNHUB_KEY` in `.env` |
 
 Without a Finnhub key, the Stocks module shows an "add a key" message with these steps instead of an error. Keys stay on the server and are never sent to the browser.
+
+### Calendar
+
+The Calendar module reads Google Calendar's private **"Secret address in iCal format"**:
+
+1. Open [Google Calendar](https://calendar.google.com/) → **Settings** (gear icon).
+2. Under **Settings for my calendars**, pick the calendar.
+3. Open **Integrate calendar** and copy **Secret address in iCal format**.
+4. Put it in `.env` as `GOOGLE_CALENDAR_ICS_URL=...` and reload the page.
+
+Keep this address private: anyone who has it can see that calendar. It stays on the server and is never sent to the browser. Events are shown in Pacific time (`America/Los_Angeles`). The server caches the feed for 5 minutes; the ↻ button on the card fetches it again. Without the address, the card shows a short setup hint.
 
 ### Chrome history (visit tracking)
 
@@ -95,8 +108,8 @@ Data lives in this browser's IndexedDB (`dailyhomepage` database). Clearing site
 
 ```
 index.php              App shell (the only page)
-api/                   JSON endpoints: history.php, weather.php, stocks.php, news.php
-server/                PHP helpers (config, HTTP + cache, Chrome history, providers)
+api/                   JSON endpoints: history.php, weather.php, stocks.php, news.php, calendar.php
+server/                PHP helpers (.env config, HTTP + cache, Chrome history, calendar ICS, providers)
 assets/js/app.js       Bootstrap, layout + customize
 assets/js/shell.js     Module cards with loading / error states
 assets/js/db.js        IndexedDB data layer
