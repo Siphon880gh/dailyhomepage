@@ -105,6 +105,14 @@ try {
   const png = await p.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip });
   writeFileSync(new URL('expanded-weather-calendar.png', out), Buffer.from(png.data, 'base64'));
   console.log('wrote docs/screenshots/expanded-weather-calendar.png');
+  // Expanded Weather alone: next-24-hours strip and 7-day forecast.
+  const weatherClip = await p.evaluate(`(() => {
+    const b = document.querySelector('[data-module="weather"]').getBoundingClientRect(); const pad = 12;
+    return { x: b.left + scrollX - pad, y: b.top + scrollY - pad, width: b.width + pad * 2, height: b.height + pad * 2, scale: 1 };
+  })()`);
+  const weatherPng = await p.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: weatherClip });
+  writeFileSync(new URL('expanded-weather.png', out), Buffer.from(weatherPng.data, 'base64'));
+  console.log('wrote docs/screenshots/expanded-weather.png');
 
   // Calendar month view with the day panel open, cropped to the Calendar card.
   const monthEvents = [
