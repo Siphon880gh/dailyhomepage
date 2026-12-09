@@ -17,6 +17,7 @@ function dh_config_defaults()
         'news_hl' => 'en-US',
         'news_gl' => 'US',
         'news_ceid' => 'US:en',
+        'google_calendar_ics_url' => '',
     );
 }
 
@@ -42,6 +43,7 @@ function dh_env_to_config($env)
         'NEWS_HL' => 'news_hl',
         'NEWS_GL' => 'news_gl',
         'NEWS_CEID' => 'news_ceid',
+        'GOOGLE_CALENDAR_ICS_URL' => 'google_calendar_ics_url',
     );
     $out = array();
     foreach ($map as $envKey => $cfgKey) {
