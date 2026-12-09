@@ -403,7 +403,7 @@ check('calendar month: view toggle only when expanded; Month renders a 42-day gr
   await expandCalendar(p, true);
   await p.waitFor(`!!document.querySelector('[data-module="calendar"] .calendar-view-toggle')`);
   const opts = await p.evaluate(`[...document.querySelectorAll('[data-module="calendar"] .calendar-view-toggle .segmented-option')].map((b) => b.textContent)`);
-  if (JSON.stringify(opts) !== JSON.stringify(['3 days', 'Month'])) throw new Error('toggle options ' + JSON.stringify(opts));
+  if (JSON.stringify(opts) !== JSON.stringify(['3 days', '2 weeks', 'Month'])) throw new Error('toggle options ' + JSON.stringify(opts));
   await p.evaluate(clickView('month'));
   await p.waitFor(`document.querySelector('[data-module="calendar"] .card-inner')?.dataset.view === 'month'`);
   const r = await p.evaluate(`({ cells: document.querySelectorAll('[data-module="calendar"] .cal-month-day').length, first: document.querySelector('[data-module="calendar"] .cal-month-day')?.dataset.date, today: document.querySelectorAll('[data-module="calendar"] .cal-month-day.is-today').length, outside: document.querySelectorAll('[data-module="calendar"] .cal-month-day.is-outside').length, more: document.querySelector('[data-module="calendar"] .cal-month-day[data-date="2026-12-08"] .cal-month-more')?.textContent, evs: [...document.querySelectorAll('[data-module="calendar"] .cal-month-day[data-date="2026-12-08"] .cal-month-event')].map((e) => e.textContent.trim()) })`);
@@ -447,7 +447,53 @@ check('calendar month: prev/next change the month; clicking a day opens the hour
   return true;
 });
 
+check('calendar 2 weeks: renders 14 cells from Sunday, prev/next move 14 days, clicking a day opens the panel', async (p) => {
+  await p.evaluate(clickView('weeks'));
+  await p.waitFor(`document.querySelector('[data-module="calendar"] .card-inner')?.dataset.view === 'weeks'`);
+  const cells = `[...document.querySelectorAll('[data-module="calendar"] .cal-month-day')].map((c) => c.dataset.date)`;
+  const first = await p.evaluate(cells);
+  if (first.length !== 14) throw new Error('cells: ' + first.length);
+  if (new Date(first[0] + 'T12:00:00Z').getUTCDay() !== 0) throw new Error('does not start on Sunday: ' + first[0]);
+  const span = (a, b) => Math.round((new Date(b + 'T12:00:00Z') - new Date(a + 'T12:00:00Z')) / 86400000);
+  if (span(first[0], first[13]) !== 13) throw new Error('not 14 consecutive days');
+  const title = await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-month-title').textContent`);
+  if (!/\d+\s+\u2013\s+/.test(title)) throw new Error('title: ' + title);
+  const req = await p.evaluate(`window.__calRangeReqs.filter((x) => x.start && x.end)`);
+  if (!req.some((x) => span(x.start, x.end) === 13)) throw new Error('no 14-day range request: ' + JSON.stringify(req));
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-month-next').click(), true`);
+  await p.waitFor(`${cells}[0] !== ${JSON.stringify(first[0])}`);
+  let now = await p.evaluate(cells);
+  if (span(first[0], now[0]) !== 14) throw new Error('next moved ' + span(first[0], now[0]));
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-month-prev').click(), true`);
+  await p.waitFor(`${cells}[0] === ${JSON.stringify(first[0])}`);
+  const target = first.includes('2026-12-08') ? '2026-12-08' : first[2];
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-month-day[data-date="${target}"]').click(), true`);
+  await p.waitFor(`document.querySelector('[data-module="calendar"] .cal-day-panel')?.dataset.date === '${target}'`);
+  const panel = await p.evaluate(`({ cols: document.querySelectorAll('[data-module="calendar"] .cal-day-panel .cal-grid-body').length, hours: document.querySelectorAll('[data-module="calendar"] .cal-day-panel .cal-grid-hour').length, selected: document.querySelector('[data-module="calendar"] .cal-month-day.is-selected')?.dataset.date })`);
+  if (panel.cols !== 1 || panel.hours < 8 || panel.selected !== target) throw new Error(JSON.stringify(panel));
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-day-close').click(), true`);
+  await p.waitFor(`!document.querySelector('[data-module="calendar"] .cal-day-panel')`);
+  return true;
+});
+
+check('calendar 2 weeks: view choice persists across reload', async (p) => {
+  const src = '(() => {' + calMock(monthDays) + '})();';
+  await p.send('Page.addScriptToEvaluateOnNewDocument', { source: src });
+  await p.reload();
+  await p.waitFor(`document.querySelector('[data-module="calendar"]').classList.contains('expanded') && document.querySelector('[data-module="calendar"] .card-inner')?.dataset.calendar === 'ready'`, 20000);
+  const view = await p.evaluate(`document.querySelector('[data-module="calendar"] .card-inner').dataset.view`);
+  if (view !== 'weeks') throw new Error('view after reload: ' + view);
+  const n = await p.evaluate(`document.querySelectorAll('[data-module="calendar"] .cal-month-day').length`);
+  if (n !== 14) throw new Error('cells after reload: ' + n);
+  await p.evaluate(clickView('days'));
+  await p.waitFor(`document.querySelector('[data-module="calendar"] .card-inner')?.dataset.view === 'grid'`);
+  return true;
+});
+
 check('calendar month: view choice persists across reload', async (p) => {
+  await expandCalendar(p, true);
+  await p.evaluate(clickView('month'));
+  await p.waitFor(`document.querySelector('[data-module="calendar"] .card-inner')?.dataset.view === 'month'`);
   // Re-install the mocked calendar before the page scripts run (the mock is lost on reload).
   const src = '(() => {' + calMock(monthDays) + '})();';
   await p.send('Page.addScriptToEvaluateOnNewDocument', { source: src });
