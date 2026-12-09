@@ -402,9 +402,10 @@ export default {
                   draw();
                 },
               },
-              icon('chevronDown', 'checkers-chevron'),
-              h('span', { class: 'checkers-heading-name' }, group.category.name),
-              h('span', { class: 'checkers-count', title: group.sites.length + (group.sites.length === 1 ? ' checker' : ' checkers') }, String(group.sites.length)),
+              h('span', { class: 'checkers-heading-label' },
+                icon('chevronDown', 'checkers-chevron'),
+                h('span', { class: 'checkers-heading-name' }, group.category.name),
+                h('span', { class: 'checkers-count', title: group.sites.length + (group.sites.length === 1 ? ' checker' : ' checkers') }, String(group.sites.length))),
 )),
             wrap));
         }
