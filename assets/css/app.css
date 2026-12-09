@@ -1208,3 +1208,4 @@ a.headline:hover .headline-title { color: var(--pine-ink); text-decoration: unde
 @media (max-width: 900px) {
   .cal-month-layout.has-panel { grid-template-columns: minmax(0, 1fr); }
 }
+.cal-month.is-two-weeks .cal-month-day { min-height: 180px; }

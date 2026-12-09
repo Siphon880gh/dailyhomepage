@@ -2,7 +2,8 @@ import { h, emptyState, button, iconButton, settingsToggle, field, icon, segment
 import { isAllowedCalendarUrl } from '../lib/calendarUrl.js';
 
 const SETTING = 'calendar.icsUrl';
-const VIEW_SETTING = 'calendar.expandedView'; // 'days' (3-day grid) | 'month'
+const VIEW_SETTING = 'calendar.expandedView'; // 'days' (3-day grid) | 'weeks' (2 weeks) | 'month'
+const EXPANDED_VIEWS = ['days', 'weeks', 'month'];
 
 // Set by the ↻ button; consumed by the next render to bypass the server cache.
 let forceRefresh = false;
@@ -142,6 +143,7 @@ function calendarGrid(days, tz, { headings = true } = {}) {
 // Expanded-view state (module scope, so it survives quiet re-renders).
 let expandedView = null; // loaded from settings on first expanded render
 let monthAnchor = null; // 'YYYY-MM-01' of the displayed month
+let weeksStart = null; // 'YYYY-MM-DD' Sunday starting the displayed 2 weeks
 let selectedDay = null; // 'YYYY-MM-DD' shown in the day panel, or null
 const rangeCache = new Map(); // 'start..end' -> response
 
@@ -165,6 +167,21 @@ function monthGridRange(month) {
   const dow = new Date(month + 'T12:00:00Z').getUTCDay();
   const start = ymdAdd(month, -dow);
   return { start, end: ymdAdd(start, 41) };
+}
+function sundayOf(date) {
+  return ymdAdd(date, -new Date(date + 'T12:00:00Z').getUTCDay());
+}
+function twoWeekRange(start) {
+  return { start, end: ymdAdd(start, 13) };
+}
+// "Dec 6 – Dec 19, 2026" (adds the start year when the range crosses a year).
+function rangeTitle(start, end) {
+  const s = new Date(start + 'T12:00:00');
+  const e = new Date(end + 'T12:00:00');
+  const md = { month: 'short', day: 'numeric' };
+  const sameYear = s.getFullYear() === e.getFullYear();
+  const left = s.toLocaleDateString(undefined, sameYear ? md : { ...md, year: 'numeric' });
+  return `${left} – ${e.toLocaleDateString(undefined, { ...md, year: 'numeric' })}`;
 }
 const weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const monthName = (month) => new Date(month + 'T12:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
@@ -191,7 +208,7 @@ function setEscHandler(fn) {
 }
 
 function viewToggle(ctx) {
-  const seg = segmented('Calendar view', [{ value: 'days', label: '3 days' }, { value: 'month', label: 'Month' }], expandedView, async (v) => {
+  const seg = segmented('Calendar view', [{ value: 'days', label: '3 days' }, { value: 'weeks', label: '2 weeks' }, { value: 'month', label: 'Month' }], expandedView, async (v) => {
     expandedView = v;
     await ctx.db.setSetting(VIEW_SETTING, v);
     ctx.refresh();
@@ -200,30 +217,43 @@ function viewToggle(ctx) {
   return seg;
 }
 
-function monthView(ctx, r) {
+// Shared by the Month (6 weeks) and 2 weeks views: week-row grid + optional day panel.
+function monthView(ctx, r, view = 'month') {
   const tz = r.timezone || undefined;
   const today = todayLocal();
   const byDate = new Map(r.days.map((d) => [d.date, d]));
-  const { start } = monthGridRange(monthAnchor);
+  const twoWeeks = view === 'weeks';
+  const { start, end } = twoWeeks ? twoWeekRange(weeksStart) : monthGridRange(monthAnchor);
+  const cellCount = twoWeeks ? 14 : 42;
+  const maxEvents = twoWeeks ? 6 : 3;
   const monthKey = monthAnchor.slice(0, 7);
   const rerender = () => ctx.refresh();
 
   const nav = (label, iconName, fn, cls) => iconButton(iconName, label, fn, cls);
   const toolbar = h('div', { class: 'cal-month-toolbar' },
-    h('h3', { class: 'cal-month-title' }, monthName(monthAnchor)),
-    nav('Previous month', 'chevronLeft', () => { monthAnchor = monthAdd(monthAnchor, -1); rerender(); }, 'cal-month-prev'),
-    nav('Next month', 'chevronRight', () => { monthAnchor = monthAdd(monthAnchor, 1); rerender(); }, 'cal-month-next'),
-    button('Today', () => { monthAnchor = today.slice(0, 8) + '01'; rerender(); }, 'btn small cal-month-today'));
+    h('h3', { class: 'cal-month-title' }, twoWeeks ? rangeTitle(start, end) : monthName(monthAnchor)),
+    nav(twoWeeks ? 'Previous 2 weeks' : 'Previous month', 'chevronLeft', () => {
+      if (twoWeeks) weeksStart = ymdAdd(weeksStart, -14); else monthAnchor = monthAdd(monthAnchor, -1);
+      rerender();
+    }, 'cal-month-prev'),
+    nav(twoWeeks ? 'Next 2 weeks' : 'Next month', 'chevronRight', () => {
+      if (twoWeeks) weeksStart = ymdAdd(weeksStart, 14); else monthAnchor = monthAdd(monthAnchor, 1);
+      rerender();
+    }, 'cal-month-next'),
+    button('Today', () => {
+      if (twoWeeks) weeksStart = sundayOf(today); else monthAnchor = today.slice(0, 8) + '01';
+      rerender();
+    }, 'btn small cal-month-today'));
 
   const cells = [];
-  for (let i = 0; i < 42; i++) {
+  for (let i = 0; i < cellCount; i++) {
     const date = ymdAdd(start, i);
     const day = byDate.get(date) || { date, events: [] };
     const events = day.events;
-    const shown = events.slice(0, 3);
+    const shown = events.slice(0, maxEvents);
     const more = events.length - shown.length;
     const cls = ['cal-month-day'];
-    if (date.slice(0, 7) !== monthKey) cls.push('is-outside');
+    if (!twoWeeks && date.slice(0, 7) !== monthKey) cls.push('is-outside');
     if (date === today) cls.push('is-today');
     if (date === selectedDay) cls.push('is-selected');
     cells.push(h('button', {
@@ -239,7 +269,7 @@ function monthView(ctx, r) {
         more > 0 ? h('span', { class: 'cal-month-more' }, `+${more} more`) : null)));
   }
 
-  const month = h('div', { class: 'cal-month' }, toolbar,
+  const month = h('div', { class: 'cal-month' + (twoWeeks ? ' is-two-weeks' : '') }, toolbar,
     h('div', { class: 'cal-month-weekdays' }, weekdayNames.map((w) => h('span', {}, w))),
     h('div', { class: 'cal-month-grid' }, cells));
 
@@ -248,8 +278,12 @@ function monthView(ctx, r) {
     const day = byDate.get(selectedDay) || { date: selectedDay, label: '', weekday: '', events: [] };
     const move = (n) => {
       selectedDay = ymdAdd(selectedDay, n);
-      // Follow the selection into another month, and load that month's grid if needed.
-      if (selectedDay.slice(0, 7) !== monthAnchor.slice(0, 7)) monthAnchor = selectedDay.slice(0, 8) + '01';
+      // Follow the selection outside the visible grid, and load that grid if needed.
+      if (twoWeeks) {
+        if (selectedDay < start || selectedDay > end) weeksStart = sundayOf(selectedDay);
+      } else if (selectedDay.slice(0, 7) !== monthAnchor.slice(0, 7)) {
+        monthAnchor = selectedDay.slice(0, 8) + '01';
+      }
       rerender();
     };
     const close = () => { selectedDay = null; rerender(); };
@@ -290,11 +324,13 @@ export default {
     ctx.setTools(refreshBtn, gear);
 
     if (ctx.expanded && expandedView === null) {
-      expandedView = (await ctx.db.getSetting(VIEW_SETTING, 'days')) === 'month' ? 'month' : 'days';
+      const saved = await ctx.db.getSetting(VIEW_SETTING, 'days');
+      expandedView = EXPANDED_VIEWS.includes(saved) ? saved : 'days';
     }
-    const monthMode = ctx.expanded && expandedView === 'month';
+    const monthMode = ctx.expanded && (expandedView === 'month' || expandedView === 'weeks');
     if (monthMode && !monthAnchor) monthAnchor = todayLocal().slice(0, 8) + '01';
-    const gridRange = monthMode ? monthGridRange(monthAnchor) : null;
+    if (monthMode && !weeksStart) weeksStart = sundayOf(todayLocal());
+    const gridRange = !monthMode ? null : expandedView === 'weeks' ? twoWeekRange(weeksStart) : monthGridRange(monthAnchor);
 
     let r;
     try {
@@ -304,7 +340,7 @@ export default {
     } catch (e) {
       r = { ok: false, error: e.message };
     }
-    if (!ctx.expanded || expandedView !== 'month') setEscHandler(null);
+    if (!monthMode) setEscHandler(null);
 
     if (!r.ok && r.error === 'not_configured') {
       el.dataset.calendar = 'not-configured';
@@ -326,9 +362,9 @@ export default {
     if (ctx.expanded) {
       ctx.setTools(viewToggle(ctx), refreshBtn, gear);
       if (monthMode) {
-        // Expanded month view: 6-week month grid, optional day panel with that day's hour grid.
-        el.dataset.view = 'month';
-        el.append(monthView(ctx, r));
+        // Expanded Month (6-week grid) or 2 weeks view, optional day panel with that day's hour grid.
+        el.dataset.view = expandedView;
+        el.append(monthView(ctx, r, expandedView));
       } else {
         // Expanded (full-row) grid: one column per day; all-day events in a top band,
         // then an hour-row grid with timed events placed by start time.
