@@ -564,6 +564,67 @@ check('news thumbnails: uniform square thumbnails, broken image falls back to th
   return true;
 });
 
+// News pins: pin popover shows the type, switching asks for confirmation, Cancel/Confirm, persistence
+check('news pins: popover shows type; switch asks to confirm; Cancel keeps type; Confirm changes it and persists', async (p) => {
+  const pins = [{ title: 'Pinned smoke story', link: 'https://news.google.com/rss/articles/pin-smoke', source: 'Smoke', published: Date.now(), pinnedAt: Date.now(), pinnedUntil: Date.now() + 20 * 3600000 }];
+  await p.evaluate(`localStorage.setItem('dh.news.pins', ${JSON.stringify(JSON.stringify(pins))}); window.dh.shell.refresh('news'); true`);
+  await p.waitFor(`!!document.querySelector('[data-module="news"] .is-pin-tile')`, 20000);
+  const stored = () => `JSON.parse(localStorage.getItem('dh.news.pins') || '[]')[0]`;
+  const popText = () => `(document.querySelector('.pin-type-popover')?.innerText || '')`;
+  const openTile = async () => {
+    await p.evaluate(`(() => { const t = document.querySelector('[data-module="news"] .is-pin-tile'); const b = t.getBoundingClientRect(); t.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: b.left + b.width - 60, clientY: b.top + b.height / 2 })); return true; })()`);
+    await p.waitFor(`!!document.querySelector('.pin-type-popover .pin-pop')`);
+  };
+  const tileBadge = () => `document.querySelector('[data-module="news"] .is-pin-tile .pin-kind')?.textContent`;
+
+  if ((await p.evaluate(tileBadge())) !== '24h') throw new Error('initial badge: ' + await p.evaluate(tileBadge()));
+  await openTile();
+  let txt = await p.evaluate(popText());
+  if (!/Pinned for 24h · expires in \d+h/.test(txt) || !txt.includes('Switch to permanent') || !txt.includes('Unpin')) throw new Error('popover: ' + txt);
+
+  // Switch -> confirm step; Cancel keeps 24h.
+  await p.evaluate(`document.querySelector('.pin-pop-switch').click(), true`);
+  await p.waitFor(`!!document.querySelector('.pin-pop-confirm')`);
+  txt = await p.evaluate(popText());
+  if (!txt.includes('Switch this pin to permanent?')) throw new Error('confirm text: ' + txt);
+  await p.evaluate(`document.querySelector('.pin-pop-cancel').click(), true`);
+  await p.waitFor(`!!document.querySelector('.pin-pop-switch')`);
+  let st = await p.evaluate(stored());
+  if (!st.pinnedUntil) throw new Error('Cancel changed the pin');
+
+  // Confirm -> permanent.
+  await p.evaluate(`document.querySelector('.pin-pop-switch').click(), true`);
+  await p.waitFor(`!!document.querySelector('.pin-pop-confirm')`);
+  await p.evaluate(`document.querySelector('.pin-pop-confirm').click(), true`);
+  await p.waitFor(`!document.querySelector('.pin-type-popover')`);
+  await p.waitFor(`${tileBadge()} === 'Permanent'`);
+  st = await p.evaluate(stored());
+  if (st.pinnedUntil) throw new Error('Confirm did not make it permanent');
+
+  // Reload: still permanent; switch back to 24h starts a fresh ~24h timer.
+  await p.reload();
+  await p.waitFor(`!!document.querySelector('[data-module="news"] .is-pin-tile')`, 20000);
+  if ((await p.evaluate(tileBadge())) !== 'Permanent') throw new Error('type not persisted: ' + await p.evaluate(tileBadge()));
+  await openTile();
+  txt = await p.evaluate(popText());
+  if (!txt.includes('Pinned permanently') || !txt.includes('Switch to 24h')) throw new Error('permanent popover: ' + txt);
+  await p.evaluate(`document.querySelector('.pin-pop-switch').click(), true`);
+  await p.waitFor(`!!document.querySelector('.pin-pop-confirm')`);
+  await p.evaluate(`document.querySelector('.pin-pop-confirm').click(), true`);
+  await p.waitFor(`${tileBadge()} === '24h'`);
+  st = await p.evaluate(stored());
+  const left = (st.pinnedUntil - Date.now()) / 3600000;
+  if (!(left > 23.9 && left <= 24.01)) throw new Error('24h timer not fresh: ' + left);
+
+  // Esc closes the popover.
+  await openTile();
+  await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await p.waitFor(`!document.querySelector('.pin-type-popover')`);
+  await p.evaluate(`localStorage.removeItem('dh.news.pins'), true`);
+  return true;
+});
+
 // @checks-end
 
 const p = await launch();
