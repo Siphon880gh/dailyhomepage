@@ -88,6 +88,14 @@ Optional fallback: `GOOGLE_CALENDAR_ICS_URL` in `.env`. It is used only when no 
 
 The server only fetches `https://calendar.google.com/...` addresses, or `https://` addresses ending in `.ics` on a public host. Anything else is rejected, so the endpoint can't be used as an open proxy. Keep this address private: anyone who has it can see that calendar. Events are shown in Pacific time (`America/Los_Angeles`). The server caches the feed for 5 minutes per address and date; the ↻ button on the card fetches it again. If the address can't be fetched or parsed, the card shows the error with Retry and Change address.
 
+**Expanded Calendar views.** Expanded to full row, the Calendar card has the **3 days | 2 weeks | Month** switch and splits the 3-day grid into day parts (Overnight, Morning, Afternoon, Evening). Clicking a day in the 2-week or month grid opens that day's hour-by-hour panel.
+
+![Expanded Weather and Calendar with day parts](docs/screenshots/expanded-weather-calendar.png)
+
+![Calendar 2 weeks view with the day panel](docs/screenshots/calendar-2weeks.png)
+
+![Calendar month view with the day panel](docs/screenshots/calendar-month.png)
+
 ### Expanded Weather
 
 ![Expanded Weather: next 24 hours and 7-day forecast](docs/screenshots/expanded-weather.png)
@@ -111,6 +119,16 @@ The server asks Open-Meteo for 7 days and sends the hourly forecast from the cur
 3. Reload the page.
 
 `private/` is gitignored except for the example file, and `.htaccess` blocks it from the web. `api/status-checkers-seed.php` returns the file's contents and a content hash. When the hash differs from the last one imported (stored in IndexedDB), the app replaces the Status Checkers list and categories with the file, keeping the visit history of checkers whose URL is unchanged. Edits made in the app stay until the file changes again. Without the file, nothing is imported. `scripts/verify.sh` fails if `private/status-checkers.json` is tracked or not ignored, and the smoke tests and screenshots always use the example file instead of the private one.
+
+### News
+
+Each story shows a square thumbnail: the article image, or the publisher's favicon when none is found. Hovering a real image opens a larger 16:9 preview. A story can be pinned for 24 hours or permanently; the pin popover offers to switch a 24-hour pin to permanent.
+
+![News card with thumbnails](docs/screenshots/news-thumbnails.png)
+
+![News thumbnail hover preview](docs/screenshots/news-hover-preview.png)
+
+![News pin popover in its confirm state](docs/screenshots/news-pin-popover.png)
 
 ### Chrome history (visit tracking)
 

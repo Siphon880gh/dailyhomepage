@@ -5,11 +5,20 @@ import { launch, BASE_URL } from './cdp.mjs';
 
 const out = new URL('../../docs/screenshots/', import.meta.url);
 mkdirSync(out, { recursive: true });
+
+// Demo calendar dates are relative to today, so the shots never go stale.
+const D = (n) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return d; };
+const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const wd = (d) => d.toLocaleDateString('en-US', { weekday: 'short' });
 const p = await launch({ width: 1440, height: 900 });
 
 const settled = `[...document.querySelectorAll('[data-module]')].every((c) => c.dataset.state !== 'loading')`;
+// The grid's entrance animation (card-in, staggered per card) can leave lower cards
+// transparent for up to ~1.6s after load; wait until every animation has finished.
+const animationsDone = `document.getAnimations().every((a) => a.playState === 'finished' || a.playState === 'idle') && !document.querySelector('#grid.is-entering')`;
 async function shoot(name, fullPage = true) {
   await p.waitFor(settled, 20000);
+  await p.waitFor(animationsDone, 10000);
   await new Promise((r) => setTimeout(r, 400));
   if (fullPage) {
     const height = await p.evaluate('Math.ceil(document.documentElement.scrollHeight)');
@@ -103,9 +112,9 @@ try {
   }
   // Expanded Weather and Calendar, cropped to the expanded cards.
   const days = [
-    { date: '2026-12-08', label: 'Today', weekday: 'Tue', events: [{ title: 'Team offsite planning', location: '', allDay: true, start: null, end: null }, { title: 'Standup', location: 'Zoom', allDay: false, start: '2026-12-08T09:00:00-08:00', end: '2026-12-08T09:30:00-08:00' }, { title: 'Design review', location: 'Room B', allDay: false, start: '2026-12-08T14:00:00-08:00', end: '2026-12-08T15:00:00-08:00' }] },
-    { date: '2026-12-09', label: 'Tomorrow', weekday: 'Wed', events: [{ title: 'Lunch with Sam', location: 'Cafe', allDay: false, start: '2026-12-09T12:00:00-08:00', end: '2026-12-09T13:00:00-08:00' }, { title: 'Gym', location: '', allDay: false, start: '2026-12-09T18:00:00-08:00', end: '2026-12-09T19:00:00-08:00' }] },
-    { date: '2026-12-10', label: 'Day after tomorrow', weekday: 'Thu', events: [{ title: 'Dentist', location: '', allDay: true, start: null, end: null }, { title: 'Project sync', location: '', allDay: false, start: '2026-12-10T10:00:00-08:00', end: '2026-12-10T11:00:00-08:00' }] }];
+    { date: iso(D(0)), label: 'Today', weekday: wd(D(0)), events: [{ title: 'Team offsite planning', location: '', allDay: true, start: null, end: null }, { title: 'Standup', location: 'Zoom', allDay: false, start: iso(D(0)) + 'T09:00:00-08:00', end: iso(D(0)) + 'T09:30:00-08:00' }, { title: 'Design review', location: 'Room B', allDay: false, start: iso(D(0)) + 'T14:00:00-08:00', end: iso(D(0)) + 'T15:00:00-08:00' }] },
+    { date: iso(D(1)), label: 'Tomorrow', weekday: wd(D(1)), events: [{ title: 'Lunch with Sam', location: 'Cafe', allDay: false, start: iso(D(1)) + 'T12:00:00-08:00', end: iso(D(1)) + 'T13:00:00-08:00' }, { title: 'Gym', location: '', allDay: false, start: iso(D(1)) + 'T18:00:00-08:00', end: iso(D(1)) + 'T19:00:00-08:00' }] },
+    { date: iso(D(2)), label: 'Day after tomorrow', weekday: wd(D(2)), events: [{ title: 'Dentist', location: '', allDay: true, start: null, end: null }, { title: 'Project sync', location: '', allDay: false, start: iso(D(2)) + 'T10:00:00-08:00', end: iso(D(2)) + 'T11:00:00-08:00' }] }];
   await p.evaluate(`(() => {
     const f = window.fetch;
     window.fetch = (u, o) => String(u).includes('api/calendar.php')
@@ -147,11 +156,11 @@ try {
   // Calendar month view with the day panel open, cropped to the Calendar card.
   const monthEvents = [
     ...days,
-    { date: '2026-12-03', label: '', weekday: 'Thu', events: [{ title: 'Sprint planning', location: '', allDay: false, start: '2026-12-03T11:00:00-08:00', end: '2026-12-03T12:00:00-08:00' }] },
-    { date: '2026-12-14', label: '', weekday: 'Mon', events: [{ title: 'Conference', location: '', allDay: true, start: null, end: null }] },
-    { date: '2026-12-15', label: '', weekday: 'Tue', events: [{ title: 'Conference', location: '', allDay: true, start: null, end: null }, { title: 'Team lunch', location: '', allDay: false, start: '2026-12-15T12:00:00-08:00', end: '2026-12-15T13:00:00-08:00' }] },
-    { date: '2026-12-18', label: '', weekday: 'Fri', events: [{ title: 'Demo', location: '', allDay: false, start: '2026-12-18T15:00:00-08:00', end: '2026-12-18T16:00:00-08:00' }, { title: 'Retro', location: '', allDay: false, start: '2026-12-18T16:00:00-08:00', end: '2026-12-18T16:30:00-08:00' }] },
-    { date: '2026-12-24', label: '', weekday: 'Thu', events: [{ title: 'Office closed', location: '', allDay: true, start: null, end: null }] }];
+    { date: iso(D(-5)), label: '', weekday: wd(D(-5)), events: [{ title: 'Sprint planning', location: '', allDay: false, start: iso(D(-5)) + 'T11:00:00-08:00', end: iso(D(-5)) + 'T12:00:00-08:00' }] },
+    { date: iso(D(6)), label: '', weekday: wd(D(6)), events: [{ title: 'Conference', location: '', allDay: true, start: null, end: null }] },
+    { date: iso(D(7)), label: '', weekday: wd(D(7)), events: [{ title: 'Conference', location: '', allDay: true, start: null, end: null }, { title: 'Team lunch', location: '', allDay: false, start: iso(D(7)) + 'T12:00:00-08:00', end: iso(D(7)) + 'T13:00:00-08:00' }] },
+    { date: iso(D(10)), label: '', weekday: wd(D(10)), events: [{ title: 'Demo', location: '', allDay: false, start: iso(D(10)) + 'T15:00:00-08:00', end: iso(D(10)) + 'T16:00:00-08:00' }, { title: 'Retro', location: '', allDay: false, start: iso(D(10)) + 'T16:00:00-08:00', end: iso(D(10)) + 'T16:30:00-08:00' }] },
+    { date: iso(D(16)), label: '', weekday: wd(D(16)), events: [{ title: 'Office closed', location: '', allDay: true, start: null, end: null }] }];
   await p.evaluate(`(() => {
     const f = window.fetch;
     window.fetch = (u, o) => {
@@ -173,7 +182,7 @@ try {
   await p.evaluate(`(() => { const s = document.createElement('style'); s.textContent = '#grid > .card:not([data-module="calendar"]) { display: none !important; }'; document.head.append(s); return true; })()`);
   await p.evaluate(`document.querySelector('[data-module="calendar"] .calendar-view-toggle .segmented-option[data-value="month"]').click(), true`);
   await p.waitFor(`document.querySelector('[data-module="calendar"] .card-inner')?.dataset.view === 'month'`, 20000);
-  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-month-day[data-date="2026-12-08"]').click(), true`);
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-month-day[data-date="${iso(D(0))}"]').click(), true`);
   await p.waitFor(`!!document.querySelector('[data-module="calendar"] .cal-day-panel .cal-grid')`, 20000);
   await new Promise((r) => setTimeout(r, 800));
   const mclip = await p.evaluate(`(() => {
@@ -189,7 +198,7 @@ try {
   await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-day-close')?.click(), true`);
   await p.evaluate(`document.querySelector('[data-module="calendar"] .calendar-view-toggle .segmented-option[data-value="weeks"]').click(), true`);
   await p.waitFor(`document.querySelector('[data-module="calendar"] .card-inner')?.dataset.view === 'weeks'`, 20000);
-  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-month-day[data-date="2026-12-08"]').click(), true`);
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-month-day[data-date="${iso(D(0))}"]').click(), true`);
   await p.waitFor(`!!document.querySelector('[data-module="calendar"] .cal-day-panel .cal-grid')`, 20000);
   await new Promise((r) => setTimeout(r, 800));
   const wclip = await p.evaluate(`(() => {
@@ -280,7 +289,16 @@ try {
   await p.waitFor(`document.querySelector('[data-module="calendar"] .card-inner')?.dataset.calendar === 'ready'`, 30000);
   await p.evaluate(`(() => { const g = document.querySelector('[data-module="calendar"] .calendar-gear'); if (g.getAttribute('aria-expanded') !== 'true') g.click(); return true; })()`);
   await p.waitFor(`document.querySelectorAll('[data-module="calendar"] .cal-manage-row').length === 2`);
-  await new Promise((r) => setTimeout(r, 500));
+  // A late re-render can close the gear panel again; reopen it and make sure it stays open.
+  const panelOpen = `(() => { const m = document.querySelector('[data-module="calendar"] .calendar-manage'); return !!m && !m.hidden; })()`;
+  for (let i = 0; i < 10; i++) {
+    if (!(await p.evaluate(panelOpen))) {
+      await p.evaluate(`(() => { const g = document.querySelector('[data-module="calendar"] .calendar-gear'); if (g.getAttribute('aria-expanded') !== 'true') g.click(); return true; })()`);
+    }
+    await new Promise((r) => setTimeout(r, 500));
+    if (await p.evaluate(panelOpen)) { await new Promise((r) => setTimeout(r, 500)); if (await p.evaluate(panelOpen)) break; }
+  }
+  if (!(await p.evaluate(panelOpen))) throw new Error('calendar gear panel did not stay open');
   const cclip = await p.evaluate(`(() => {
     const b = document.querySelector('[data-module="calendar"]').getBoundingClientRect();
     const pad = 12;
