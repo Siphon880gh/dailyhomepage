@@ -127,7 +127,7 @@ function pinPopoverContent(pin, { onSwitch, onUnpin }) {
     const confirm = h('button', { type: 'button', class: 'btn small primary pin-pop-confirm', onclick: () => { onSwitch(target); closeAll(); } }, 'Confirm');
     root.replaceChildren(
       h('p', { class: 'pin-pop-question' }, `Switch this pin to ${targetLabel}?`),
-      target === '24h' ? h('p', { class: 'pin-type-detail' }, 'Starts a new 24-hour timer from now.') : null,
+      ...(target === '24h' ? [h('p', { class: 'pin-type-detail' }, 'Starts a new 24-hour timer from now.')] : []),
       h('div', { class: 'pin-pop-actions' },
         confirm,
         h('button', { type: 'button', class: 'btn small pin-pop-cancel', onclick: mainView }, 'Cancel')));
