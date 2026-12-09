@@ -3,16 +3,18 @@ import { uid } from '../lib/util.js';
 import {
   timeSince, intervalShort, lastVisitOf, dueIn, dueAt, isOverdue, sortSites, duration,
   classifyTarget, checkerKind, checkerTarget, checkerDisplayName, logsOf, appendLog, removeLog,
-  logSourceLabel, normalizeInterval, migrateInterval, INTERVAL_UNITS,
+  logSourceLabel, normalizeInterval, migrateInterval, INTERVAL_UNITS, normalizeStartDate, startDateMs,
 } from '../lib/visits.js';
 import {
   DEFAULT_CATEGORY_ID, normalizeCategories, categoryIdOf, groupByCategory, addCategory,
-  renameCategory, deleteCategory, applySeed,
+  renameCategory, deleteCategory, applySeed, normalizeCollapsed, isCollapsed, toggleCollapsed,
 } from '../lib/checkerCategories.js';
 
 const CATS_KEY = 'sites.categories';
 const SEED_HASH_KEY = 'sites.seedHash';
 const NEW_CATEGORY = '__new__';
+const COLLAPSED_KEY = 'sites.collapsed';
+export const START_DATE_HINT = 'Scheduled from a start date';
 
 // Imports private/status-checkers.json (via the seed endpoint) when its content hash changes.
 // Runs once per page load; a missing file or a failed request leaves local data alone.
@@ -83,6 +85,7 @@ function siteForm(initial, categories, onSave, onCancel) {
     h('option', { value: 'deeplink', selected: initial.kind === 'deeplink' }, 'App link'),
     h('option', { value: 'text', selected: initial.kind === 'text' }, 'Text'));
   const kindHint = h('p', { class: 'meta kind-hint' }, '');
+  const startDate = h('input', { type: 'date', name: 'startDate', value: normalizeStartDate(initial.startDate) || '' });
   const note = h('textarea', { name: 'note', rows: '2', placeholder: 'Optional note' }, initial.note || '');
   const err = h('p', { class: 'form-error', hidden: true }, '');
 
@@ -108,6 +111,7 @@ function siteForm(initial, categories, onSave, onCancel) {
       categoryId: category.value === NEW_CATEGORY ? null : category.value,
       note: note.value,
     });
+    if (!parsed.error) parsed.data.startDate = normalizeStartDate(startDate.value);
     if (parsed.error) { err.textContent = parsed.error; err.hidden = false; targetVal.focus(); return; }
     let data = parsed.data;
     if (!data.title && data.kind === 'text') data = { ...data, title: data.text };
@@ -119,6 +123,8 @@ function siteForm(initial, categories, onSave, onCancel) {
   field('Type', kindOverride),
   h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Remind me every'),
     h('div', { class: 'row interval-row' }, interval, unit)),
+  h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Start date (optional)'), startDate,
+    h('span', { class: 'meta field-hint' }, 'With an interval, reminders repeat from this date: the start date, then every interval after it.')),
   h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Category'),
     h('div', { class: 'row category-row' }, category, newCatName)),
   field('Note', note),
@@ -177,6 +183,7 @@ export default {
     let managing = false;
     let renamingCat = null;
     let confirmCat = null;
+    let collapsed = normalizeCollapsed(await ctx.db.getSetting(COLLAPSED_KEY, []));
 
     // Saves the record, creating a new category first when the form asked for one.
     const withCategory = async (data, newCatName) => {
@@ -191,6 +198,7 @@ export default {
       const next = { ...site, ...patch };
       delete next.intervalDays;
       if (next.note === '') delete next.note;
+      if (!next.startDate) delete next.startDate;
       await ctx.db.put('sites', next);
       ctx.refresh();
     };
@@ -215,6 +223,11 @@ export default {
               { label: 'Note for ' + name, className: 'note-popover' });
           },
         }, icon('note'))
+        : null;
+
+      // Start-date marker: an icon only; the date itself is never shown on the row.
+      const anchorMarker = startDateMs(s) !== null
+        ? h('span', { class: 'checker-anchor', title: START_DATE_HINT, role: 'img', 'aria-label': START_DATE_HINT }, icon('calendar'))
         : null;
 
       let activator;
@@ -242,7 +255,7 @@ export default {
         }, name);
       }
 
-      return h('div', { class: 'checker-name' }, activator, noteIcon);
+      return h('div', { class: 'checker-name' }, activator, anchorMarker, noteIcon);
     };
 
     function row(s) {
@@ -347,7 +360,9 @@ export default {
       if (managing) el.append(managePanel());
       if (editing === 'new') {
         el.append(siteForm({}, categories, async (v, newCat) => {
-          await ctx.db.put('sites', { id: uid(), createdAt: Date.now(), ...(await withCategory(v, newCat)) });
+          const rec = { id: uid(), createdAt: Date.now(), ...(await withCategory(v, newCat)) };
+          if (!rec.startDate) delete rec.startDate;
+          await ctx.db.put('sites', rec);
           ctx.refresh();
         }, () => { editing = null; draw(); }));
       }
@@ -366,6 +381,7 @@ export default {
           : h('p', { class: 'checkers-summary is-ok', role: 'status' }, icon('check'), h('span', {}, 'We\'re good: nothing overdue')));
         for (const group of groupByCategory(sites, categories)) {
           const headingId = 'checkers-cat-' + group.category.id;
+          const isShut = isCollapsed(collapsed, group.category.id);
           const table = h('table', { class: 'checkers', 'aria-labelledby': headingId },
             h('thead', {},
               h('tr', {},
@@ -375,10 +391,22 @@ export default {
                 h('th', { scope: 'col', class: 'checker-col-next' }, 'Next'),
                 h('th', { scope: 'col', class: 'checker-col-menu' }, ''))),
             h('tbody', {}, ...sortSites(group.sites, last, now).flatMap(row)));
-          el.append(h('section', { class: 'checkers-group', dataset: { category: group.category.id } },
-            h('h3', { class: 'checkers-heading', id: headingId }, group.category.name,
-              h('span', { class: 'checkers-count' }, String(group.sites.length))),
-            h('div', { class: 'checkers-wrap' }, table)));
+          const wrap = h('div', { class: 'checkers-wrap', id: headingId + '-table', hidden: isShut }, table);
+          el.append(h('section', { class: 'checkers-group' + (isShut ? ' is-collapsed' : ''), dataset: { category: group.category.id } },
+            h('h3', { class: 'checkers-heading', id: headingId },
+              h('button', {
+                type: 'button', class: 'checkers-heading-btn', 'aria-expanded': String(!isShut), 'aria-controls': headingId + '-table',
+                onclick: async () => {
+                  collapsed = toggleCollapsed(collapsed, group.category.id);
+                  await ctx.db.setSetting(COLLAPSED_KEY, collapsed);
+                  draw();
+                },
+              },
+              icon('chevronDown', 'checkers-chevron'),
+              h('span', { class: 'checkers-heading-name' }, group.category.name),
+              h('span', { class: 'checkers-count', title: group.sites.length + (group.sites.length === 1 ? ' checker' : ' checkers') }, String(group.sites.length)),
+)),
+            wrap));
         }
       }
       if (sites.length && !history.available) {

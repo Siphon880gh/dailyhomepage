@@ -49,6 +49,8 @@
   --brick:      light-dark(oklch(55% 0.17 32),   oklch(70% 0.15 32));
   --brick-soft: light-dark(oklch(95.6% 0.028 30), oklch(28.5% 0.06 28));
   --brick-ink:  light-dark(oklch(48% 0.16 30),   oklch(82% 0.1 35));
+  --overdue-bg: light-dark(oklch(55% 0.17 32),   oklch(50% 0.16 30));
+  --overdue-ink: light-dark(oklch(99% 0.005 30),  oklch(98% 0.01 30));
 
   --up:      light-dark(oklch(49% 0.13 152),  oklch(78% 0.14 152));
   --up-soft: light-dark(oklch(94% 0.045 152), oklch(29% 0.05 152));
@@ -430,9 +432,11 @@ body:not(.is-customizing) .card[data-module='search'] .card-head { position: abs
 }
 .checkers tbody td { padding: 8px 6px; vertical-align: middle; border-bottom: 1px solid var(--line); }
 .checkers tbody tr:last-child td { border-bottom: none; }
-.checkers tbody tr.overdue { background: var(--brick-soft); }
+.checkers tbody tr.overdue { background: var(--overdue-bg); }
 .checkers tbody tr.overdue td { border-bottom-color: transparent; }
 .checkers tbody tr.overdue + tr td { border-top: none; }
+.checkers tbody tr.overdue td:first-child { border-radius: 8px 0 0 8px; }
+.checkers tbody tr.overdue td:last-child { border-radius: 0 8px 8px 0; }
 .checkers td[colspan] { white-space: normal; }
 .checker-col-last, .checker-col-every, .checker-col-next {
   text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-2);
@@ -459,11 +463,23 @@ body:not(.is-customizing) .card[data-module='search'] .card-head { position: abs
 .checker-next-wrap { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .checker-next-text { color: var(--brick-ink); font-weight: 650; white-space: nowrap; }
 .checker-next-wrap .visited-btn { --btn-h: 26px; padding: 0 8px; }
-/* Overdue = time since Last has passed the interval: name, Last and Next all go red. */
+/* Overdue: the whole row is solid red with light text (light-dark keeps contrast in dark mode). */
+.checkers tbody tr.overdue,
+.checkers tbody tr.overdue td,
 .checkers tbody tr.overdue .checker-link,
 .checkers tbody tr.overdue .checker-text,
-.checkers tbody tr.overdue .checker-col-last { color: var(--brick-ink); }
+.checkers tbody tr.overdue .checker-col-last,
+.checkers tbody tr.overdue .checker-col-every,
+.checkers tbody tr.overdue .checker-next-text,
+.checkers tbody tr.overdue .checker-next,
+.checkers tbody tr.overdue .checker-app-glyph,
+.checkers tbody tr.overdue .checker-note-btn,
+.checkers tbody tr.overdue .checker-anchor,
+.checkers tbody tr.overdue .checker-more { color: var(--overdue-ink); }
 .checkers tbody tr.overdue .checker-col-last { font-weight: 650; }
+.checkers tbody tr.overdue .checker-note-btn:hover,
+.checkers tbody tr.overdue .checker-more:hover { background: color-mix(in oklch, var(--overdue-ink) 18%, transparent); color: var(--overdue-ink); }
+.checkers tbody tr.overdue .visited-btn { background: var(--overdue-ink); color: var(--overdue-bg); border-color: transparent; }
 .checkers-summary {
   display: flex; align-items: flex-start; gap: 7px; margin: 0 0 10px; padding: 8px 11px; border-radius: 12px;
   font-size: var(--text-sm); line-height: 1.35;
@@ -506,6 +522,18 @@ body:not(.is-customizing) .card[data-module='search'] .card-head { position: abs
   font-size: var(--text-xs); font-weight: 650; letter-spacing: 0; padding: 0 6px; border-radius: 999px;
   background: var(--surface-2); color: var(--ink-3);
 }
+/* Collapsible category headings */
+.checkers-heading-btn {
+  display: inline-flex; align-items: center; gap: 6px; margin: 0 0 0 -4px; padding: 3px 6px 3px 4px; border: none; border-radius: 8px;
+  background: none; font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer;
+}
+.checkers-heading-btn:hover { background: var(--surface-2); color: var(--ink); }
+.checkers-heading-btn:focus-visible { outline: 2px solid var(--pine); outline-offset: 1px; }
+.checkers-chevron { width: 14px; height: 14px; transition: transform var(--t-mid) var(--ease-out); }
+.checkers-group.is-collapsed .checkers-chevron { transform: rotate(-90deg); }
+.checker-anchor { display: inline-grid; place-items: center; color: var(--ink-3); flex-shrink: 0; }
+.checker-anchor .icon { width: 14px; height: 14px; }
+.field-hint { display: block; margin-top: 4px; font-size: var(--text-xs); }
 .interval-row, .category-row { gap: 8px; flex-wrap: nowrap; }
 .interval-row input { flex: 1 1 90px; min-width: 0; }
 .interval-row select { flex: 0 0 auto; }

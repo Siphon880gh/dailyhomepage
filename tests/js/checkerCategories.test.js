@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DEFAULT_CATEGORY_ID, normalizeCategories, groupByCategory, addCategory, renameCategory,
-  deleteCategory, applySeed,
+  deleteCategory, applySeed, normalizeCollapsed, isCollapsed, toggleCollapsed,
 } from '../../assets/js/lib/checkerCategories.js';
 
 test('Default category always exists, first, and survives bad input', () => {
@@ -67,4 +67,23 @@ test('applySeed builds categories and checkers, keeping visits for matching URLs
 
 test('applySeed with no items yields only Default', () => {
   assert.deepEqual(applySeed(null, []), { categories: [{ id: 'default', name: 'Default' }], sites: [] });
+});
+
+test('collapse state: expanded by default, toggle per category, stored list is cleaned', () => {
+  assert.equal(isCollapsed(null, 'a'), false);
+  assert.deepEqual(normalizeCollapsed(['a', 'a', 3, '', null]), ['a']);
+  const one = toggleCollapsed(undefined, 'a');
+  assert.deepEqual(one, ['a']);
+  assert.equal(isCollapsed(one, 'a'), true);
+  assert.equal(isCollapsed(one, 'default'), false);
+  assert.deepEqual(toggleCollapsed(one, 'a'), []);
+});
+
+test('applySeed keeps a valid start date', () => {
+  const r = applySeed({ items: [
+    { title: 'Flex', url: 'https://example.com/flex', interval: { n: 3, unit: 'months' }, startDate: '2026-12-23' },
+    { title: 'Bad', url: 'https://example.com/bad', startDate: 'soon' },
+  ] }, []);
+  assert.equal(r.sites[0].startDate, '2026-12-23');
+  assert.equal('startDate' in r.sites[1], false);
 });

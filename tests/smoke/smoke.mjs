@@ -97,10 +97,10 @@ check('Status Checkers table, kinds, notes, deeplinks', async (p) => {
 check('Status Checkers: seed imports into category groups; legacy intervalDays migrates', async (p) => {
   await p.waitFor(`document.querySelector('[data-module="sites"]').dataset.state === 'ready'`);
   const r = await p.evaluate(`(async () => ({
-    groups: [...document.querySelectorAll('[data-module="sites"] .checkers-group')].map((g) => g.querySelector('.checkers-heading').firstChild.textContent + ':' + g.querySelectorAll('tbody tr[data-id]').length),
+    groups: [...document.querySelectorAll('[data-module="sites"] .checkers-group')].map((g) => g.querySelector('.checkers-heading-name').textContent + ':' + g.querySelectorAll('tbody tr[data-id]').length),
     hash: await window.dh.db.getSetting('sites.seedHash', null),
   }))()`);
-  if (r.groups.join('|') !== 'Default:3|Family:2|Errands:1') throw new Error('groups: ' + r.groups.join('|'));
+  if (r.groups.join('|') !== 'Default:3|Family:2|Errands:2') throw new Error('groups: ' + r.groups.join('|'));
   if (!String(r.hash).startsWith('example-')) throw new Error('seed hash not from the example: ' + r.hash);
   await p.evaluate(`(async () => { await window.dh.db.put('sites', { id: 'smoke-legacy', title: 'Smoke legacy', url: 'https://example.com/legacy', intervalDays: 2, createdAt: Date.now() }); await window.dh.shell.refresh('sites'); return true; })()`);
   await p.waitFor(`!!document.querySelector('tr[data-id="smoke-legacy"]')`);
@@ -128,8 +128,8 @@ check('Status Checkers: add with hours + new category, rename it, delete it (inl
     f.requestSubmit();
     return true;
   })()`);
-  await p.waitFor(`[...document.querySelectorAll('${sel} .checkers-heading')].some((h) => h.firstChild.textContent === 'Smoke cat')`);
-  const row = await p.evaluate(`(() => { const g = [...document.querySelectorAll('${sel} .checkers-group')].find((x) => x.querySelector('.checkers-heading').firstChild.textContent === 'Smoke cat'); const tr = g.querySelector('tbody tr[data-id]'); return { name: tr.querySelector('.checker-link').textContent, every: tr.querySelector('.checker-col-every').textContent, next: tr.querySelector('.checker-col-next').textContent }; })()`);
+  await p.waitFor(`[...document.querySelectorAll('${sel} .checkers-heading-name')].some((h) => h.textContent === 'Smoke cat')`);
+  const row = await p.evaluate(`(() => { const g = [...document.querySelectorAll('${sel} .checkers-group')].find((x) => x.querySelector('.checkers-heading-name').textContent === 'Smoke cat'); const tr = g.querySelector('tbody tr[data-id]'); return { name: tr.querySelector('.checker-link').textContent, every: tr.querySelector('.checker-col-every').textContent, next: tr.querySelector('.checker-col-next').textContent }; })()`);
   if (row.name !== 'Smoke hourly' || row.every !== '6h' || !/^in [56]h$/.test(row.next)) throw new Error('row: ' + JSON.stringify(row));
   const catId = await p.evaluate(`window.dh.db.getSetting('sites.categories', []).then((c) => c.find((x) => x.name === 'Smoke cat').id)`);
   // Manage: Default has no rename/delete; rename the new one.
@@ -139,7 +139,7 @@ check('Status Checkers: add with hours + new category, rename it, delete it (inl
   await p.evaluate(`document.querySelector('${sel} .cat-row[data-id="${catId}"] .cat-rename-btn').click(), true`);
   await p.waitFor(`!!document.querySelector('${sel} .cat-rename-input')`);
   await p.evaluate(`(() => { const i = document.querySelector('${sel} .cat-rename-input'); i.value = 'Smoke renamed'; i.form.requestSubmit(); return true; })()`);
-  await p.waitFor(`[...document.querySelectorAll('${sel} .checkers-heading')].some((h) => h.firstChild.textContent === 'Smoke renamed')`);
+  await p.waitFor(`[...document.querySelectorAll('${sel} .checkers-heading-name')].some((h) => h.textContent === 'Smoke renamed')`);
   // Delete: Cancel keeps it, confirm moves the checker to Default.
   await p.evaluate(`document.querySelector('${sel} .checkers-categories-btn').click(), true`);
   await p.waitFor(`!!document.querySelector('${sel} .cat-row[data-id="${catId}"] .cat-delete-btn')`);
@@ -150,10 +150,81 @@ check('Status Checkers: add with hours + new category, rename it, delete it (inl
   await p.evaluate(`document.querySelector('${sel} .cat-row[data-id="${catId}"] .cat-delete-btn').click(), true`);
   await p.waitFor(`!!document.querySelector('${sel} .cat-delete-confirm')`);
   await p.evaluate(`document.querySelector('${sel} .cat-delete-confirm').click(), true`);
-  await p.waitFor(`![...document.querySelectorAll('${sel} .checkers-heading')].some((h) => h.firstChild.textContent === 'Smoke renamed')`);
+  await p.waitFor(`![...document.querySelectorAll('${sel} .checkers-heading-name')].some((h) => h.textContent === 'Smoke renamed')`);
   const moved = await p.evaluate(`(async () => { const all = await window.dh.db.getAll('sites'); const s = all.find((x) => x.title === 'Smoke hourly'); const inDefault = !!document.querySelector('${sel} .checkers-group[data-category="default"] .checker-link[href="https://example.com/hourly"]'); await window.dh.db.delete('sites', s.id); return { cat: s.categoryId, inDefault }; })()`);
   if (moved.cat !== 'default' || !moved.inDefault) throw new Error('not moved to Default: ' + JSON.stringify(moved));
   await p.evaluate(`(async () => { if (document.querySelector('${sel} .cat-manage')) document.querySelector('${sel} .checkers-categories-btn').click(); await window.dh.shell.refresh('sites'); return true; })()`);
+  return true;
+});
+
+// Status Checkers follow-up: collapsible categories, start-date marker, solid red overdue row
+check('Status Checkers: category headings collapse/expand, start expanded, remembered across reload', async (p) => {
+  const sel = '[data-module="sites"]';
+  await p.evaluate(`(async () => { await window.dh.db.delete('settings', 'sites.collapsed'); await window.dh.shell.refresh('sites'); return true; })()`);
+  await p.waitFor(`!!document.querySelector('${sel} .checkers-group[data-category="cat-family"] .checkers-heading-btn')`);
+  const fam = `${sel} .checkers-group[data-category="cat-family"]`;
+  const state = `(() => { const g = document.querySelector('${fam}'); const b = g.querySelector('.checkers-heading-btn'); const t = g.querySelector('.checkers-wrap'); return { expanded: b.getAttribute('aria-expanded'), hidden: t.hidden || getComputedStyle(t).display === 'none', count: b.querySelector('.checkers-count')?.textContent, chevron: !!b.querySelector('.checkers-chevron') }; })()`;
+  let st = await p.evaluate(state);
+  if (st.expanded !== 'true' || st.hidden || !st.chevron) throw new Error('default not expanded: ' + JSON.stringify(st));
+  await p.evaluate(`document.querySelector('${fam} .checkers-heading-btn').click(), true`);
+  await p.waitFor(`document.querySelector('${fam}')?.classList.contains('is-collapsed')`);
+  st = await p.evaluate(state);
+  if (st.expanded !== 'false' || !st.hidden || st.count !== '2') throw new Error('not collapsed: ' + JSON.stringify(st));
+  await p.reload();
+  await p.waitFor(`!!document.querySelector('${fam} .checkers-heading-btn')`);
+  st = await p.evaluate(state);
+  if (st.expanded !== 'false' || !st.hidden) throw new Error('collapse not remembered: ' + JSON.stringify(st));
+  const saved = await p.evaluate(`window.dh.db.getSetting('sites.collapsed', null)`);
+  if (JSON.stringify(saved) !== '["cat-family"]') throw new Error('saved: ' + JSON.stringify(saved));
+  await p.evaluate(`document.querySelector('${fam} .checkers-heading-btn').click(), true`);
+  await p.waitFor(`!document.querySelector('${fam}').classList.contains('is-collapsed')`);
+  return true;
+});
+
+check('Status Checkers: start date sets the schedule, row shows a marker without the date', async (p) => {
+  const r = await p.evaluate(`(async () => {
+    const s = (await window.dh.db.getAll('sites')).find((x) => x.title === 'Package lockers');
+    const tr = document.querySelector('[data-module="sites"] tr[data-id="' + s.id + '"]');
+    const marker = tr.querySelector('.checker-anchor');
+    return { startDate: s.startDate, marker: !!marker, tip: marker?.getAttribute('title'), rowText: tr.innerText };
+  })()`);
+  if (r.startDate !== '2026-12-23') throw new Error('startDate: ' + r.startDate);
+  if (!r.marker || r.tip !== 'Scheduled from a start date') throw new Error('marker: ' + JSON.stringify({ m: r.marker, t: r.tip }));
+  if (/12\/23|Dec 23|2026/.test(r.rowText)) throw new Error('start date shown on the row');
+  // Form: set a start date through the add form and save it.
+  const sel = '[data-module="sites"]';
+  await p.evaluate(`document.querySelector('${sel} .card-tools button[aria-label="Add checker"]').click(), true`);
+  await p.waitFor(`!!document.querySelector('${sel} form input[name="startDate"]')`);
+  await p.evaluate(`(() => { const f = document.querySelector('${sel} form'); f.querySelector('[name=title]').value = 'Smoke anchored'; f.querySelector('[name=target]').value = 'https://example.com/anchored'; f.querySelector('[name=intervalN]').value = '2'; f.querySelector('[name=intervalUnit]').value = 'weeks'; f.querySelector('[name=startDate]').value = '2027-01-15'; f.requestSubmit(); return true; })()`);
+  await p.waitFor(`[...document.querySelectorAll('${sel} tr[data-id] .checker-link')].some((a) => a.textContent === 'Smoke anchored')`);
+  const added = await p.evaluate(`(async () => { const s = (await window.dh.db.getAll('sites')).find((x) => x.title === 'Smoke anchored'); const marker = !!document.querySelector('tr[data-id="' + s.id + '"] .checker-anchor'); await window.dh.db.delete('sites', s.id); await window.dh.shell.refresh('sites'); return { startDate: s.startDate, marker }; })()`);
+  if (added.startDate !== '2027-01-15' || !added.marker) throw new Error('form start date: ' + JSON.stringify(added));
+  return true;
+});
+
+check('Status Checkers: overdue rows are solid red across the whole line', async (p) => {
+  await p.evaluate(`(async () => { const D = 86400000, now = Date.now(); await window.dh.db.put('sites', { id: 'smoke-red', title: 'Smoke red', url: 'https://example.com/red', interval: { n: 1, unit: 'days' }, createdAt: now - 10 * D, logs: [{ id: 'r1', at: now - 3 * D, source: 'manual' }] }); await window.dh.shell.refresh('sites'); return true; })()`);
+  await p.waitFor(`!!document.querySelector('tr[data-id="smoke-red"]')`);
+  const c = await p.evaluate(`(() => {
+    const rgba = (css) => {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 1;
+      const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 1, 1); g.fillStyle = css; g.fillRect(0, 0, 1, 1);
+      return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3);
+    };
+    const tr = document.querySelector('tr[data-id="smoke-red"]');
+    const probe = document.createElement('span'); document.body.append(probe);
+    probe.style.color = getComputedStyle(document.documentElement).getPropertyValue('--overdue-bg');
+    const token = rgba(getComputedStyle(probe).color); probe.remove();
+    const bg = rgba(getComputedStyle(tr).backgroundColor);
+    const name = rgba(getComputedStyle(tr.querySelector('.checker-link')).color);
+    const last = rgba(getComputedStyle(tr.querySelector('.checker-col-last')).color);
+    return { overdue: tr.classList.contains('overdue'), bg, token, name, last };
+  })()`);
+  await p.evaluate(`(async () => { await window.dh.db.delete('sites', 'smoke-red'); await window.dh.shell.refresh('sites'); return true; })()`);
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  if (!c.overdue) throw new Error('row not overdue');
+  if (dist(c.bg, c.token) > 6) throw new Error('row background is not the solid overdue color: ' + JSON.stringify(c));
+  if (dist(c.name, c.bg) < 120 || dist(c.last, c.bg) < 120) throw new Error('text does not contrast with red row: ' + JSON.stringify(c));
   return true;
 });
 

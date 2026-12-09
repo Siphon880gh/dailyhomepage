@@ -2,7 +2,7 @@
 // Categories live in the 'sites.categories' setting as [{ id, name }]; Default is always first
 // and can't be renamed or deleted. Each checker carries a categoryId (missing/unknown = Default).
 import { uid } from './util.js';
-import { normalizeInterval, classifyTarget } from './visits.js';
+import { normalizeInterval, classifyTarget, normalizeStartDate } from './visits.js';
 
 export const DEFAULT_CATEGORY_ID = 'default';
 export const DEFAULT_CATEGORY = Object.freeze({ id: DEFAULT_CATEGORY_ID, name: 'Default' });
@@ -69,7 +69,7 @@ const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^
 export const urlKey = (u) => String(u ?? '').trim().replace(/\/+$/, '').toLowerCase();
 
 // Builds the checker list and categories from the private seed file.
-// seed: { categories?: [name], items: [{ title, url | text, note?, category?, interval?: { n, unit } | null }] }
+// seed: { categories?: [name], items: [{ title, url | text, note?, category?, interval?: { n, unit } | null, startDate?: 'YYYY-MM-DD' }] }
 // Visit history (logs, legacy click/manual stamps), id and createdAt carry over from existing
 // checkers whose URL matches. -> { categories, sites }
 export function applySeed(seed, existing = [], now = Date.now(), makeId = uid) {
@@ -106,6 +106,8 @@ export function applySeed(seed, existing = [], now = Date.now(), makeId = uid) {
     };
     if (c.kind === 'text') rec.text = c.text; else rec.url = c.href;
     if (it.note && String(it.note).trim()) rec.note = String(it.note).trim();
+    const startDate = normalizeStartDate(it.startDate);
+    if (startDate) rec.startDate = startDate;
     const k = urlKey(rec.url || rec.text);
     const match = byUrl.get(k);
     if (match && !used.has(match.id)) {
@@ -122,4 +124,19 @@ export function applySeed(seed, existing = [], now = Date.now(), makeId = uid) {
     sites.push(rec);
   }
   return { categories: cats, sites };
+}
+
+// Collapsed category headings: a list of category ids in the 'sites.collapsed' setting.
+// Categories not listed are expanded (the default).
+export function normalizeCollapsed(list) {
+  return [...new Set((Array.isArray(list) ? list : []).filter((id) => typeof id === 'string' && id))];
+}
+
+export function isCollapsed(collapsed, id) {
+  return normalizeCollapsed(collapsed).includes(id);
+}
+
+export function toggleCollapsed(collapsed, id) {
+  const list = normalizeCollapsed(collapsed);
+  return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
 }
