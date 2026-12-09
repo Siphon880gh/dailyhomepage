@@ -14,7 +14,7 @@ By Weng (Weng Fei Fung)
 | Module | What it does |
 |--------|--------------|
 | **Google search** | Type and press Enter to open Google results in a new tab. |
-| **Site reminders** | Track sites with an optional "revisit every N days" interval. Shows time since your last visit, and turns **red** only when a site has an interval and the last visit is older than it. A never-visited site counts from when you added it. Last visit = the latest of Chrome history, a click on the link here, or the **Visited** button. Overdue sites sort first. |
+| **Status Checkers** | Track sites, app links and reminders with an optional "remind me every N hours / days / weeks / months" interval, grouped into categories. Shows time since your last visit, and turns **red** only when a site has an interval and the last visit is older than it. A never-visited site counts from when you added it. Last visit = the latest of Chrome history, a click on the link here, or the **Visited** button. Overdue sites sort first within each category. See [Status Checkers](#status-checkers) below. |
 | **Links** | Internal app links (relative paths, localhost, same host) open in the same tab. External links open a new tab. Links have optional groups. |
 | **Notes** | Quick capture where the first line is the title and `#tags` are picked up automatically. Edit, pin, give a note a folder and tags, search, and filter by folder or tag. |
 | **Flashcards** | Decks and cards with **SM-2** spaced repetition (Again / Hard / Good / Easy), a due badge, a review session, and a "Nothing due" state. |
@@ -82,6 +82,22 @@ Optional fallback: `GOOGLE_CALENDAR_ICS_URL` in `.env`. It is used only when no 
 
 The server only fetches `https://calendar.google.com/...` addresses, or `https://` addresses ending in `.ics` on a public host. Anything else is rejected, so the endpoint can't be used as an open proxy. Keep this address private: anyone who has it can see that calendar. Events are shown in Pacific time (`America/Los_Angeles`). The server caches the feed for 5 minutes per address and date; the ↻ button on the card fetches it again. If the address can't be fetched or parsed, the card shows the error with Retry and Change address.
 
+### Status Checkers
+
+![Status Checkers with example categories](docs/screenshots/status-checkers.png)
+
+**Intervals.** "Remind me every" takes a number and a unit: **hours**, **days**, **weeks** or **months**. Leave the number blank for no reminder. A checker is due one interval after its last visit (or after it was added, if never visited). Months are calendar months, so a visit on Jan 31 is due on Feb 28/29. Checkers saved before units existed kept a day count; they are migrated to the same number of **days** the first time the card loads.
+
+**Categories.** There is always a **Default** category; it can't be renamed or deleted. Each category gets its own heading and table, and a category with no checkers is hidden. Pick a category in the add/edit form, or choose **+ New category…** there to create one. The folder button in the card header opens **Categories**, where you can rename a category or delete it. Delete asks for confirmation inline, and the category's checkers move to Default.
+
+**Private list (`private/status-checkers.json`).** Checkers that include personal details (member IDs, dates of birth, names in URLs) belong in a private file that is never committed:
+
+1. Copy the example: `cp private/status-checkers.example.json private/status-checkers.json`.
+2. Edit it. `categories` lists category names in display order; each item has a `title`, a `url` (or `text` for a reminder), an optional `note`, an optional `category` (missing = Default) and an optional `interval` such as `{ "n": 2, "unit": "weeks" }` (or `null`).
+3. Reload the page.
+
+`private/` is gitignored except for the example file, and `.htaccess` blocks it from the web. `api/status-checkers-seed.php` returns the file's contents and a content hash. When the hash differs from the last one imported (stored in IndexedDB), the app replaces the Status Checkers list and categories with the file, keeping the visit history of checkers whose URL is unchanged. Edits made in the app stay until the file changes again. Without the file, nothing is imported. `scripts/verify.sh` fails if `private/status-checkers.json` is tracked or not ignored, and the smoke tests and screenshots always use the example file instead of the private one.
+
 ### Chrome history (visit tracking)
 
 `api/history.php` reads Chrome's local history so that visits outside this page still count:
@@ -91,18 +107,18 @@ The server only fetches `https://calendar.google.com/...` addresses, or `https:/
 - A visit matches a tracked site when the host matches (ignoring `www.`) and the page path starts with the tracked path. A tracked `https://news.ycombinator.com/` matches any page on that site.
 - To use a different Chrome profile, set `CHROME_HISTORY_PATH` in `.env` (for example `.../Chrome/Profile 1/History`).
 
-**macOS permission:** macOS privacy protection blocks the web server from reading another app's data by default. If the Site reminders card says *"Chrome history unavailable (macOS blocked access; give MAMP Full Disk Access)"*:
+**macOS permission:** macOS privacy protection blocks the web server from reading another app's data by default. If the Status Checkers card says *"Chrome history unavailable (macOS blocked access; give MAMP Full Disk Access)"*:
 
 1. Open System Settings → Privacy & Security → Full Disk Access.
 2. Add `/Applications/MAMP/Library/bin/httpd` (or `MAMP.app`) and turn it on.
 3. Restart MAMP's servers.
 
-Until then, the app falls back to tracking clicks on links in Site reminders plus the **Visited** button, and shows that small notice. The endpoint only runs on your Mac, so it doesn't work when the app is hosted elsewhere.
+Until then, the app falls back to tracking clicks on links in Status Checkers plus the **Visited** button, and shows that small notice. The endpoint only runs on your Mac, so it doesn't work when the app is hosted elsewhere.
 
 ## Usage
 
 - **Search:** the search box is focused when the page loads. Type and press Enter.
-- **Site reminders:** use **+ Add** to add a URL, a title, and an optional interval in days (leave it blank for no reminder). Open a site from its link, or press **Visited** after you've been there.
+- **Status Checkers:** use **+** to add a URL, app link or reminder, a name, an optional interval (number + hours/days/weeks/months; blank = no reminder) and a category. Open a site from its link, or press **Visited** after you've been there.
 - **Notes:** type in the quick box and press ⌘↵ or **Add note**. Click a `#tag` chip or pick a folder to filter, and use ☆ to pin a note.
 - **Flashcards:** **Review N due** starts a session. Use **Show answer**, then grade the card. Click a deck to add or remove cards. **+ Deck** creates a deck.
 - **Weather / Stocks / News:** use ⚙ to change the city and unit, the watchlist symbols, or the news topic.
@@ -116,7 +132,7 @@ Data lives in this browser's IndexedDB (`dailyhomepage` database). Clearing site
 
 ```
 index.php              App shell (the only page)
-api/                   JSON endpoints: history.php, weather.php, stocks.php, news.php, calendar.php
+api/                   JSON endpoints: history.php, weather.php, stocks.php, news.php, calendar.php, status-checkers-seed.php
 server/                PHP helpers (.env config, HTTP + cache, Chrome history, calendar ICS, providers)
 assets/js/app.js       Bootstrap, layout + customize
 assets/js/shell.js     Module cards with loading / error states
@@ -124,7 +140,8 @@ assets/js/db.js        IndexedDB data layer
 assets/js/lib/         Pure logic (SM-2, visit rhythm, streaks, notes, layout…), unit-tested in Node
 assets/js/modules/     One file per dashboard module
 .example.env           Copy to .env for API keys / paths
-.htaccess              Denies web access to dotfiles (.env, .git) and server/, tests/, scripts/
+private/               Gitignored private data; status-checkers.example.json is the committed template
+.htaccess              Denies web access to dotfiles (.env, .git) and server/, tests/, scripts/, private/
 docs/product/          Product plan, epics, milestones
 docs/prompts/          Graph + loop prompts used to build the MVP
 .agents/state.json     Milestone status

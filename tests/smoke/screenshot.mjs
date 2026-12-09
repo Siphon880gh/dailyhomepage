@@ -23,6 +23,8 @@ async function shoot(name, fullPage = true) {
 
 try {
   await p.goto(BASE_URL);
+  // Let Status Checkers finish importing the (example) seed before editing its records.
+  await p.waitFor(`document.querySelector('[data-module="sites"]')?.dataset.state === 'ready'`, 20000);
   await p.evaluate(`(async () => {
     const db = window.dh.db, D = 86400000, now = Date.now();
     const today = new Date(); const key = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -33,6 +35,11 @@ try {
     if (yt) await db.put('sites', { ...yt, lastClickAt: now - 2 * D });
     const li = sites.find((s) => s.title === 'LinkedIn');
     if (li) await db.put('sites', { ...li, lastManualAt: now - 40 * D });
+    // Example Status Checkers (from private/status-checkers.example.json, never the real private file).
+    const visit = async (title, ago) => { const x = sites.find((s) => s.title === title); if (x) await db.put('sites', { ...x, lastManualAt: now - ago }); };
+    await visit('Insurance portal', 20 * D);
+    await visit('Pharmacy refills', 5 * D);
+    await visit('Package lockers', 3 * 3600000);
     await db.put('notes', { id: 'demo1', title: 'Daily Homepage ideas', body: 'Group links by project #ideas', tags: ['ideas'], folder: 'Projects', pinned: true, createdAt: now - D, updatedAt: now - D });
     await db.put('notes', { id: 'demo2', title: 'Read about SM-2 tuning', body: 'Compare ease factors #learning', tags: ['learning'], folder: 'Study', pinned: false, createdAt: now - 3600000, updatedAt: now - 3600000 });
     await db.put('learning', { id: 'demo-l1', topic: 'PHP 7.4', minutes: 45, date: key(today), note: 'SQLite3 + PDO', createdAt: now });
@@ -45,6 +52,16 @@ try {
   })()`);
   await p.reload();
   await shoot('dashboard.png');
+  // Status Checkers card with example categories.
+  const sclip = await p.evaluate(`(() => {
+    const c = document.querySelector('[data-module="sites"]'); c.scrollIntoView({ block: 'start' });
+    const b = c.getBoundingClientRect(); const pad = 12;
+    return { x: b.left + scrollX - pad, y: b.top + scrollY - pad, width: b.width + pad * 2, height: b.height + pad * 2, scale: 1 };
+  })()`);
+  const spng = await p.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: sclip });
+  writeFileSync(new URL('status-checkers.png', out), Buffer.from(spng.data, 'base64'));
+  console.log('wrote docs/screenshots/status-checkers.png');
+  await p.evaluate('window.scrollTo(0, 0), true');
   await p.evaluate(`document.getElementById('customize-toggle').click(), true`);
   await shoot('customize.png', false);
   await p.evaluate(`document.getElementById('customize-toggle').click(), true`);
