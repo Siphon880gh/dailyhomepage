@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCities, resolveCities, clampIndex, aheadHours, hourlyUrl, rainAmount, localHour } from '../../assets/js/lib/weather.js';
+import {
+  parseCities, resolveCities, clampIndex, aheadHours, hourlyUrl, rainAmount, localHour,
+  localHourKey, upcomingHours, isNightAt, trendY, rangeBar, tempColor,
+} from '../../assets/js/lib/weather.js';
 
 test('parseCities trims, drops blanks and duplicates', () => {
   assert.deepEqual(parseCities(' San Francisco \n\nmonterey park, ca\nSan francisco\nMonterey Park, CA'), ['San Francisco', 'monterey park, ca']);
@@ -46,4 +49,47 @@ test('localHour reads the hour in a time zone', () => {
   const t = Date.UTC(2026, 11, 8, 20, 30); // 20:30 UTC = 12:30 in Los Angeles (PST)
   assert.equal(localHour('America/Los_Angeles', t), 12);
   assert.equal(localHour('UTC', t), 20);
+});
+
+test('localHourKey: current hour at the location', () => {
+  const t = Date.UTC(2026, 11, 9, 7, 30); // 7:30 UTC = Dec 8, 11:30 PM in Los Angeles
+  assert.equal(localHourKey('America/Los_Angeles', t), '2026-12-08T23');
+  assert.equal(localHourKey('UTC', t), '2026-12-09T07');
+});
+
+test('upcomingHours starts at the current hour, crosses midnight, caps the count', () => {
+  const hourly = ['2026-12-08T21:00', '2026-12-08T22:00', '2026-12-08T23:00', '2026-12-09T00:00', '2026-12-09T01:00'].map((time, i) => ({ time, temp: i }));
+  assert.deepEqual(upcomingHours(hourly, '2026-12-08T22', 3).map((x) => x.time), ['2026-12-08T22:00', '2026-12-08T23:00', '2026-12-09T00:00']);
+  assert.deepEqual(upcomingHours(hourly, '2026-12-10T00'), []);
+  assert.deepEqual(upcomingHours(null, '2026-12-08T22'), []);
+});
+
+test('isNightAt uses that day\'s sunrise and sunset', () => {
+  const days = [{ date: '2026-12-08', sunrise: '07:13', sunset: '16:50' }];
+  assert.equal(isNightAt('2026-12-08T06:00', days), true);
+  assert.equal(isNightAt('2026-12-08T07:00', days), false);
+  assert.equal(isNightAt('2026-12-08T16:00', days), false);
+  assert.equal(isNightAt('2026-12-08T17:00', days), true);
+  assert.equal(isNightAt('2026-12-09T20:00', days), true, 'falls back to 6 AM-6 PM');
+});
+
+test('trendY maps warmer temperatures higher', () => {
+  assert.equal(trendY(50, 40, 60, 10, 30), 20);
+  assert.equal(trendY(60, 40, 60, 10, 30), 10);
+  assert.equal(trendY(40, 40, 60, 10, 30), 30);
+  assert.equal(trendY(50, 50, 50, 10, 30), 20);
+});
+
+test('rangeBar places a day within the week range', () => {
+  assert.deepEqual(rangeBar(40, 60, 40, 80), { left: 0, width: 50 });
+  assert.deepEqual(rangeBar(70, 80, 40, 80), { left: 75, width: 25 });
+  assert.deepEqual(rangeBar(50, 50, 40, 80), { left: 25, width: 4 });
+  assert.deepEqual(rangeBar(50, 60, 50, 50), { left: 0, width: 100 });
+});
+
+test('tempColor runs cold blue to hot red, in either unit', () => {
+  assert.equal(tempColor(10), 'oklch(72% 0.13 250)');
+  assert.equal(tempColor(100), 'oklch(72% 0.13 35)');
+  assert.equal(tempColor(68), 'oklch(72% 0.13 120)');
+  assert.equal(tempColor(20, 'c'), tempColor(68));
 });

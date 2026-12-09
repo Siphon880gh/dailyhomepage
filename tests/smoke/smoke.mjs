@@ -383,14 +383,30 @@ check('expand toggle: card expanded in Customize stays full row outside it and a
   return true;
 });
 
-check('expanded Weather shows hourly strip and multi-day forecast', async (p) => {
+check('expanded Weather: next-24-hours strip (Now first, equal columns, trend line) and 7-day rows with range bars; compact card keeps 3 days', async (p) => {
   await p.waitFor(`['ready','error'].includes(document.querySelector('[data-module="weather"]').dataset.state)`, 20000);
   await p.evaluate(`document.querySelector('[data-module="weather"] .expand-toggle').click(), true`);
   await p.waitFor(`!!document.querySelector('[data-module="weather"] .weather-expanded')`, 20000);
-  const r = await p.evaluate(`({ hours: document.querySelectorAll('[data-module="weather"] .weather-hour').length, days: document.querySelectorAll('[data-module="weather"] .weather-days-expanded .weather-day').length, collapsedListHidden: getComputedStyle(document.querySelector('[data-module="weather"] .card-inner > .weather-days:not(.weather-days-expanded)') || document.body).display === 'none' })`);
+  const r = await p.evaluate(`(() => {
+    const w = document.querySelector('[data-module="weather"]');
+    const hours = [...w.querySelectorAll('.weather-hourly-track .weather-hour')];
+    const widths = new Set(hours.map((x) => Math.round(x.getBoundingClientRect().width)));
+    const scroller = w.querySelector('.weather-hourly-scroll');
+    return {
+      hours: hours.length, first: hours[0]?.querySelector('.weather-hour-label').textContent, nowCount: w.querySelectorAll('.weather-hour.is-now').length,
+      trend: w.querySelectorAll('.weather-trend circle').length, equalWidths: widths.size === 1,
+      scrolls: getComputedStyle(scroller).overflowX === 'auto',
+      days: w.querySelectorAll('.weather-week .weather-week-day').length, bars: w.querySelectorAll('.weather-week .weather-bar-fill').length,
+      todayNow: !!w.querySelector('.weather-week-day.is-today .weather-bar-now'),
+      collapsedListHidden: getComputedStyle(w.querySelector('.card-inner > .weather-days') || document.body).display === 'none',
+    };
+  })()`);
   await p.evaluate(`document.querySelector('[data-module="weather"] .expand-toggle').click(), true`);
   await p.waitFor(`!document.querySelector('[data-module="weather"] .weather-expanded')`, 20000);
-  if (r.hours < 12 || r.days < 1 || !r.collapsedListHidden) throw new Error(JSON.stringify(r));
+  const compactDays = await p.evaluate(`document.querySelectorAll('[data-module="weather"] .card-inner > .weather-days .weather-day').length`);
+  if (r.hours < 20 || r.first !== 'Now' || r.nowCount !== 1 || r.trend !== r.hours || !r.equalWidths || !r.scrolls) throw new Error('hourly: ' + JSON.stringify(r));
+  if (r.days !== 7 || r.bars !== 7 || !r.todayNow || !r.collapsedListHidden) throw new Error('7-day: ' + JSON.stringify(r));
+  if (compactDays !== 3) throw new Error('compact card should keep 3 days, got ' + compactDays);
   return true;
 });
 

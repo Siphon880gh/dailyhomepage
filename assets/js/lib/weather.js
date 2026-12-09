@@ -64,3 +64,66 @@ export function rainAmount(value, unit) {
   const v = unit === 'in' ? (value >= 1 ? value.toFixed(1) : value.toFixed(2)) : (value >= 10 ? Math.round(value) : value.toFixed(1));
   return v + ' ' + unit;
 }
+
+// ---- Expanded view helpers (RDH-7) ----
+
+// "YYYY-MM-DDTHH" for the current hour at the location (hourly times are local "YYYY-MM-DDTHH:MM").
+export function localHourKey(timeZone, now = Date.now()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  try {
+    const p = {};
+    for (const x of new Intl.DateTimeFormat('en-CA', {
+      timeZone: timeZone || undefined, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23',
+    }).formatToParts(now)) p[x.type] = x.value;
+    return `${p.year}-${p.month}-${p.day}T${pad(Number(p.hour) % 24)}`;
+  } catch (e) {
+    const d = new Date(now);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}`;
+  }
+}
+
+// The next `count` hourly entries starting with the current hour (drops hours that passed since caching).
+export function upcomingHours(hourly, nowKey, count = 24) {
+  const list = Array.isArray(hourly) ? hourly : [];
+  const start = list.findIndex((x) => String(x.time).slice(0, 13) >= nowKey);
+  return start < 0 ? [] : list.slice(start, start + count);
+}
+
+// Night when the middle of the hour falls before that day's sunrise or after its sunset.
+export function isNightAt(time, days) {
+  const t = String(time);
+  const day = (days || []).find((d) => d.date === t.slice(0, 10));
+  const hour = Number(t.slice(11, 13));
+  if (!day || !day.sunrise || !day.sunset) return hour < 6 || hour >= 18;
+  const mid = t.slice(11, 13) + ':30';
+  return mid < day.sunrise || mid >= day.sunset;
+}
+
+// Vertical position (px) of a temperature on the hourly trend line: warmer is higher.
+export function trendY(temp, min, max, top, bottom) {
+  if (typeof temp !== 'number' || !(max > min)) return (top + bottom) / 2;
+  return bottom - ((temp - min) / (max - min)) * (bottom - top);
+}
+
+// Left offset and width (percent of the week's min..max) of one day's low-high bar.
+export function rangeBar(lo, hi, min, max) {
+  if (!(max > min) || typeof lo !== 'number' || typeof hi !== 'number') return { left: 0, width: 100 };
+  const pct = (v) => Math.min(100, Math.max(0, ((v - min) / (max - min)) * 100));
+  const left = pct(lo);
+  return { left, width: Math.max(4, pct(hi) - left) };
+}
+
+// Color for a temperature on the range bar: cold blue through green and marigold to hot brick.
+const TEMP_STOPS = [[20, 250], [40, 215], [55, 165], [68, 120], [80, 75], [95, 35]]; // [°F, oklch hue]
+export function tempColor(temp, unit = 'f') {
+  const f = unit === 'c' ? temp * 9 / 5 + 32 : temp;
+  let hue = TEMP_STOPS[0][1];
+  if (f >= TEMP_STOPS[TEMP_STOPS.length - 1][0]) hue = TEMP_STOPS[TEMP_STOPS.length - 1][1];
+  else {
+    for (let i = 1; i < TEMP_STOPS.length; i++) {
+      const [f0, h0] = TEMP_STOPS[i - 1], [f1, h1] = TEMP_STOPS[i];
+      if (f <= f1) { hue = f <= f0 ? h0 : h0 + ((f - f0) / (f1 - f0)) * (h1 - h0); break; }
+    }
+  }
+  return `oklch(72% 0.13 ${Math.round(hue)})`;
+}
