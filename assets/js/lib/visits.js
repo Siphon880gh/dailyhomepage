@@ -62,14 +62,56 @@ export function addCalendarMonths(ms, n) {
 
 const UNIT_MS = { hours: 3600000, days: DAY_MS, weeks: 7 * DAY_MS };
 
+// Optional start date (anchor): "YYYY-MM-DD", local midnight. With an interval, the schedule is
+// the start date plus 0, 1, 2... intervals (calendar months for months).
+export function normalizeStartDate(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v ?? '').trim());
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const dt = new Date(y, mo - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d ? `${m[1]}-${m[2]}-${m[3]}` : null;
+}
+
+export function startDateMs(site) {
+  const s = normalizeStartDate(site && site.startDate);
+  if (!s) return null;
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d).getTime();
+}
+
+// The k-th scheduled occurrence counted from the anchor (k = 0 is the anchor itself).
+function occurrence(anchor, iv, k) {
+  if (iv.unit === 'months') return addCalendarMonths(anchor, k * iv.n);
+  return anchor + k * iv.n * UNIT_MS[iv.unit];
+}
+
 // Timestamp when the checker becomes due, or null when it has no interval.
+// Without a start date: last visit (or createdAt) + interval.
+// With a start date: the first scheduled occurrence that is at or after the anchor and strictly after
+// the last visit; never before the start date.
 export function dueAt(site, lastVisit) {
   const iv = normalizeInterval(site);
   if (!iv) return null;
+  const anchor = startDateMs(site);
+  if (anchor !== null) {
+    if (!Number.isFinite(lastVisit) || lastVisit < anchor) return anchor;
+    if (iv.unit === 'months') {
+      let k = Math.max(1, Math.floor(monthsBetween(anchor, lastVisit) / iv.n));
+      while (occurrence(anchor, iv, k) <= lastVisit) k++;
+      while (k > 1 && occurrence(anchor, iv, k - 1) > lastVisit) k--;
+      return occurrence(anchor, iv, k);
+    }
+    const period = iv.n * UNIT_MS[iv.unit];
+    return occurrence(anchor, iv, Math.floor((lastVisit - anchor) / period) + 1);
+  }
   const base = lastVisit ?? site.createdAt;
   if (!Number.isFinite(base)) return null;
-  if (iv.unit === 'months') return addCalendarMonths(base, iv.n);
-  return base + iv.n * UNIT_MS[iv.unit];
+  return occurrence(base, iv, 1);
+}
+
+function monthsBetween(a, b) {
+  const x = new Date(a), y = new Date(b);
+  return (y.getFullYear() - x.getFullYear()) * 12 + (y.getMonth() - x.getMonth());
 }
 
 // Approximate length in ms (months = 30 days), for labels only.

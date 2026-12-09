@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   timeSince, isOverdue, mergeLastVisit, lastVisitOf, dueIn, intervalLabel, intervalShort, sortSites,
-  classifyTarget, logsOf, appendLog, removeLog, dueAt, addCalendarMonths, migrateInterval, normalizeInterval,
+  classifyTarget, logsOf, appendLog, removeLog, dueAt, addCalendarMonths, migrateInterval, normalizeInterval, normalizeStartDate, startDateMs,
 } from '../../assets/js/lib/visits.js';
 
 const H = 3600000, D = 24 * H;
@@ -133,4 +133,52 @@ test('interval labels for each unit', () => {
   assert.equal(intervalShort({ interval: { n: 1, unit: 'months' } }), '1mo');
   assert.equal(intervalLabel({ interval: { n: 1, unit: 'months' } }), 'every 1 month');
   assert.equal(intervalLabel({ interval: { n: 1, unit: 'weeks' } }), 'every week');
+});
+
+const local = (y, m, d, hh = 0, mm = 0) => new Date(y, m - 1, d, hh, mm).getTime();
+const ymd = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+test('normalizeStartDate accepts real YYYY-MM-DD dates only', () => {
+  assert.equal(normalizeStartDate('2026-12-23'), '2026-12-23');
+  assert.equal(normalizeStartDate('2026-02-30'), null);
+  assert.equal(normalizeStartDate('Dec 23'), null);
+  assert.equal(normalizeStartDate(null), null);
+  assert.equal(ymd(startDateMs({ startDate: '2026-12-23' })), '2026-12-23');
+  assert.equal(new Date(startDateMs({ startDate: '2026-12-23' })).getHours(), 0);
+});
+
+test('anchored: not due before the start date, due on it when never visited', () => {
+  const flex = { startDate: '2026-12-23', interval: { n: 3, unit: 'months' }, createdAt: local(2026, 12, 1) };
+  assert.equal(ymd(dueAt(flex, null)), '2026-12-23');
+  assert.equal(isOverdue(flex, null, local(2026, 12, 20)), false);
+  assert.equal(isOverdue(flex, null, local(2026, 12, 23)), false, 'due at the start of the day is not late');
+  assert.equal(isOverdue(flex, null, local(2026, 12, 24)), true);
+});
+
+test('anchored: next due is the first occurrence after the last visit', () => {
+  const flex = { startDate: '2026-12-23', interval: { n: 3, unit: 'months' } };
+  assert.equal(ymd(dueAt(flex, local(2026, 12, 10))), '2026-12-23', 'visit before the start date: due at the start date');
+  assert.equal(ymd(dueAt(flex, local(2026, 12, 23, 9))), '2027-03-23', 'visited on the due date');
+  assert.equal(ymd(dueAt(flex, local(2027, 1, 5))), '2027-03-23');
+  assert.equal(ymd(dueAt(flex, local(2027, 3, 23, 12))), '2027-06-23');
+  assert.equal(ymd(dueAt(flex, local(2028, 1, 1))), '2028-03-23', 'skipped several occurrences');
+});
+
+test('anchored weeks and days follow the anchor grid', () => {
+  const w = { startDate: '2026-12-01', interval: { n: 3, unit: 'weeks' } };
+  assert.equal(ymd(dueAt(w, null)), '2026-12-01');
+  assert.equal(ymd(dueAt(w, local(2026, 12, 5))), '2026-12-22');
+  assert.equal(ymd(dueAt(w, local(2026, 12, 22, 8))), '2027-01-12');
+  const d = { startDate: '2026-12-01', interval: { n: 1, unit: 'days' } };
+  assert.equal(ymd(dueAt(d, local(2026, 12, 3, 15))), '2026-12-04');
+});
+
+test('anchored months: month-end safety, occurrences counted from the anchor', () => {
+  const eom = { startDate: '2026-01-31', interval: { n: 1, unit: 'months' } };
+  assert.equal(ymd(dueAt(eom, null)), '2026-01-31');
+  assert.equal(ymd(dueAt(eom, local(2026, 1, 31, 10))), '2026-02-28');
+  assert.equal(ymd(dueAt(eom, local(2026, 2, 28, 10))), '2026-03-31', 'March returns to the 31st');
+  assert.equal(ymd(dueAt(eom, local(2026, 3, 31, 10))), '2026-04-30');
+  const leap = { startDate: '2027-11-30', interval: { n: 3, unit: 'months' } };
+  assert.equal(ymd(dueAt(leap, local(2027, 11, 30, 1))), '2028-02-29');
 });
