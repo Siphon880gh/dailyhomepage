@@ -1177,3 +1177,34 @@ a.headline:hover .headline-title { color: var(--pine-ink); text-decoration: unde
   .cal-grid-head, .cal-grid-allday-row, .cal-grid-main { grid-template-columns: 48px repeat(var(--cal-cols), minmax(0, 1fr)); gap: 4px; }
 }
 .cal-grid-head .cal-day-head { flex-direction: column; align-items: flex-start; gap: 2px; }
+
+/* Expanded Calendar: "3 days | Month" toggle in the header, month grid, day panel. */
+.calendar-view-toggle { margin-right: 4px; }
+.calendar-view-toggle > .customize-label { display: none; }
+.calendar-view-toggle .segmented { padding: 2px; border-radius: 10px; }
+.calendar-view-toggle .segmented-option { padding: 2px 10px; font-size: 12px; }
+.cal-month-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.cal-month-layout.has-panel { grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); }
+.cal-month-toolbar { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+.cal-month-title { margin: 0 auto 0 0; font-size: 16px; }
+.cal-month-today { margin-left: 4px; }
+.cal-month-weekdays, .cal-month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.cal-month-weekdays { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); text-align: center; padding-bottom: 4px; }
+.cal-month-grid { border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+.cal-month-day { display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-height: 92px; padding: 4px; text-align: left; font: inherit; color: var(--ink); background: transparent; border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); cursor: pointer; }
+.cal-month-day:hover { background: var(--surface-2, rgba(0,0,0,.03)); }
+.cal-month-day.is-outside { color: var(--muted); opacity: .55; }
+.cal-month-day.is-selected { box-shadow: inset 0 0 0 2px var(--pine, var(--accent)); background: color-mix(in srgb, var(--pine, #2563eb) 6%, transparent); opacity: 1; }
+.cal-month-daynum { align-self: flex-start; min-width: 22px; height: 22px; line-height: 22px; text-align: center; font-size: 12px; border-radius: 50%; }
+.cal-month-day.is-today .cal-month-daynum { background: var(--pine, var(--accent)); color: #fff; font-weight: 600; }
+.cal-month-events { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cal-month-event { font-size: 11px; padding: 1px 5px; border-radius: 5px; background: color-mix(in srgb, var(--pine, #2563eb) 12%, var(--surface)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-month-event.is-allday { background: var(--pine, var(--accent)); color: #fff; }
+.cal-month-event-time { color: var(--muted); }
+.cal-month-more { font-size: 11px; color: var(--muted); padding-left: 5px; }
+.cal-day-panel { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px 12px; min-width: 0; }
+.cal-day-panel-head { display: flex; align-items: center; gap: 2px; margin-bottom: 8px; }
+.cal-day-panel-title { margin: 0 auto 0 0; font-size: 15px; }
+@media (max-width: 900px) {
+  .cal-month-layout.has-panel { grid-template-columns: minmax(0, 1fr); }
+}

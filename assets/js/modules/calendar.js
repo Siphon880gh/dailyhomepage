@@ -1,7 +1,8 @@
-import { h, emptyState, button, iconButton, settingsToggle, field, icon } from '../dom.js';
+import { h, emptyState, button, iconButton, settingsToggle, field, icon, segmented } from '../dom.js';
 import { isAllowedCalendarUrl } from '../lib/calendarUrl.js';
 
 const SETTING = 'calendar.icsUrl';
+const VIEW_SETTING = 'calendar.expandedView'; // 'days' (3-day grid) | 'month'
 
 // Set by the ↻ button; consumed by the next render to bypass the server cache.
 let forceRefresh = false;
@@ -86,7 +87,7 @@ function hourText(hour) {
   return hour === 0 ? '12 AM' : hour < 12 ? `${hour} AM` : hour === 12 ? '12 PM' : `${hour - 12} PM`;
 }
 
-function calendarGrid(days, tz) {
+function calendarGrid(days, tz, { headings = true } = {}) {
   const HOUR_PX = 44;
   // Visible hour range: default 7 AM–9 PM, widened to include every timed event.
   let from = 7, to = 21;
@@ -130,10 +131,143 @@ function calendarGrid(days, tz) {
   });
 
   return h('div', { class: 'cal-grid', style: `--cal-cols:${days.length}` },
-    h('div', { class: 'cal-grid-head' }, h('span', {}), days.map((day) => dayHeading(day))),
+    headings ? h('div', { class: 'cal-grid-head' }, h('span', {}), days.map((day) => dayHeading(day))) : null,
     h('div', { class: 'cal-grid-allday-row' }, h('span', { class: 'cal-grid-gutter-label' }, 'All day'),
       columns.map((c) => c.querySelector('.cal-grid-allday'))),
     h('div', { class: 'cal-grid-main' }, gutter, columns.map((c) => c.querySelector('.cal-grid-body'))));
+}
+
+
+// ---- Expanded month view -------------------------------------------------
+// Expanded-view state (module scope, so it survives quiet re-renders).
+let expandedView = null; // loaded from settings on first expanded render
+let monthAnchor = null; // 'YYYY-MM-01' of the displayed month
+let selectedDay = null; // 'YYYY-MM-DD' shown in the day panel, or null
+const rangeCache = new Map(); // 'start..end' -> response
+
+const pad2 = (n) => String(n).padStart(2, '0');
+function ymdAdd(date, days) {
+  const d = new Date(date + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+function monthAdd(month, n) {
+  const d = new Date(month + 'T12:00:00Z');
+  d.setUTCMonth(d.getUTCMonth() + n);
+  return d.toISOString().slice(0, 8) + '01';
+}
+function todayLocal() {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+// The 6-week (42-day) grid for a month, starting on the Sunday on or before the 1st.
+function monthGridRange(month) {
+  const dow = new Date(month + 'T12:00:00Z').getUTCDay();
+  const start = ymdAdd(month, -dow);
+  return { start, end: ymdAdd(start, 41) };
+}
+const weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const monthName = (month) => new Date(month + 'T12:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+function dayTitle(date) {
+  return new Date(date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+}
+function startTimeShort(iso, tz) {
+  return new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit', timeZone: tz }).format(new Date(iso)).replace(':00', '').replace(' ', '').toLowerCase();
+}
+
+async function fetchRange(ctx, savedUrl, start, end, force) {
+  const key = `${savedUrl}|${start}..${end}`;
+  if (!force && rangeCache.has(key)) return rangeCache.get(key);
+  const r = await ctx.api('api/calendar.php', { body: { url: savedUrl || undefined, start, end, refresh: force || undefined } });
+  if (r && r.ok) rangeCache.set(key, r);
+  return r;
+}
+
+let escHandler = null;
+function setEscHandler(fn) {
+  if (escHandler) document.removeEventListener('keydown', escHandler);
+  escHandler = fn;
+  if (fn) document.addEventListener('keydown', escHandler);
+}
+
+function viewToggle(ctx) {
+  const seg = segmented('Calendar view', [{ value: 'days', label: '3 days' }, { value: 'month', label: 'Month' }], expandedView, async (v) => {
+    expandedView = v;
+    await ctx.db.setSetting(VIEW_SETTING, v);
+    ctx.refresh();
+  });
+  seg.classList.add('calendar-view-toggle');
+  return seg;
+}
+
+function monthView(ctx, r) {
+  const tz = r.timezone || undefined;
+  const today = todayLocal();
+  const byDate = new Map(r.days.map((d) => [d.date, d]));
+  const { start } = monthGridRange(monthAnchor);
+  const monthKey = monthAnchor.slice(0, 7);
+  const rerender = () => ctx.refresh();
+
+  const nav = (label, iconName, fn, cls) => iconButton(iconName, label, fn, cls);
+  const toolbar = h('div', { class: 'cal-month-toolbar' },
+    h('h3', { class: 'cal-month-title' }, monthName(monthAnchor)),
+    nav('Previous month', 'chevronLeft', () => { monthAnchor = monthAdd(monthAnchor, -1); rerender(); }, 'cal-month-prev'),
+    nav('Next month', 'chevronRight', () => { monthAnchor = monthAdd(monthAnchor, 1); rerender(); }, 'cal-month-next'),
+    button('Today', () => { monthAnchor = today.slice(0, 8) + '01'; rerender(); }, 'btn small cal-month-today'));
+
+  const cells = [];
+  for (let i = 0; i < 42; i++) {
+    const date = ymdAdd(start, i);
+    const day = byDate.get(date) || { date, events: [] };
+    const events = day.events;
+    const shown = events.slice(0, 3);
+    const more = events.length - shown.length;
+    const cls = ['cal-month-day'];
+    if (date.slice(0, 7) !== monthKey) cls.push('is-outside');
+    if (date === today) cls.push('is-today');
+    if (date === selectedDay) cls.push('is-selected');
+    cells.push(h('button', {
+      type: 'button', class: cls.join(' '), dataset: { date }, 'aria-pressed': String(date === selectedDay),
+      'aria-label': `${dayTitle(date)}, ${events.length} event${events.length === 1 ? '' : 's'}`,
+      onclick: () => { selectedDay = date; rerender(); },
+    },
+      h('span', { class: 'cal-month-daynum' }, String(Number(date.slice(8, 10)))),
+      h('span', { class: 'cal-month-events' },
+        shown.map((ev) => h('span', { class: 'cal-month-event' + (ev.allDay ? ' is-allday' : '') },
+          !ev.allDay && ev.start ? h('span', { class: 'cal-month-event-time' }, startTimeShort(ev.start, tz) + ' ') : null,
+          ev.title)),
+        more > 0 ? h('span', { class: 'cal-month-more' }, `+${more} more`) : null)));
+  }
+
+  const month = h('div', { class: 'cal-month' }, toolbar,
+    h('div', { class: 'cal-month-weekdays' }, weekdayNames.map((w) => h('span', {}, w))),
+    h('div', { class: 'cal-month-grid' }, cells));
+
+  let panel = null;
+  if (selectedDay) {
+    const day = byDate.get(selectedDay) || { date: selectedDay, label: '', weekday: '', events: [] };
+    const move = (n) => {
+      selectedDay = ymdAdd(selectedDay, n);
+      // Follow the selection into another month, and load that month's grid if needed.
+      if (selectedDay.slice(0, 7) !== monthAnchor.slice(0, 7)) monthAnchor = selectedDay.slice(0, 8) + '01';
+      rerender();
+    };
+    const close = () => { selectedDay = null; rerender(); };
+    panel = h('aside', { class: 'cal-day-panel', dataset: { date: selectedDay }, 'aria-label': dayTitle(selectedDay) },
+      h('div', { class: 'cal-day-panel-head' },
+        h('h3', { class: 'cal-day-panel-title' }, dayTitle(selectedDay)),
+        nav('Previous day', 'chevronLeft', () => move(-1), 'cal-day-prev'),
+        nav('Next day', 'chevronRight', () => move(1), 'cal-day-next'),
+        nav('Close day', 'x', close, 'cal-day-close')),
+      calendarGrid([day], tz, { headings: false }));
+    setEscHandler((e) => {
+      if (e.key === 'Escape' && selectedDay) { selectedDay = null; rerender(); }
+    });
+  } else {
+    setEscHandler(null);
+  }
+
+  return h('div', { class: 'cal-month-layout' + (panel ? ' has-panel' : '') }, month, panel);
 }
 
 export default {
@@ -155,12 +289,22 @@ export default {
     gear.classList.add('calendar-gear');
     ctx.setTools(refreshBtn, gear);
 
+    if (ctx.expanded && expandedView === null) {
+      expandedView = (await ctx.db.getSetting(VIEW_SETTING, 'days')) === 'month' ? 'month' : 'days';
+    }
+    const monthMode = ctx.expanded && expandedView === 'month';
+    if (monthMode && !monthAnchor) monthAnchor = todayLocal().slice(0, 8) + '01';
+    const gridRange = monthMode ? monthGridRange(monthAnchor) : null;
+
     let r;
     try {
-      r = await ctx.api('api/calendar.php', { body: { url: savedUrl || undefined, refresh: force || undefined } });
+      r = monthMode
+        ? await fetchRange(ctx, savedUrl, gridRange.start, gridRange.end, force)
+        : await ctx.api('api/calendar.php', { body: { url: savedUrl || undefined, refresh: force || undefined } });
     } catch (e) {
       r = { ok: false, error: e.message };
     }
+    if (!ctx.expanded || expandedView !== 'month') setEscHandler(null);
 
     if (!r.ok && r.error === 'not_configured') {
       el.dataset.calendar = 'not-configured';
@@ -180,10 +324,17 @@ export default {
     el.dataset.calendar = 'ready';
     const tz = r.timezone || undefined;
     if (ctx.expanded) {
-      // Expanded (full-row) grid: one column per day; all-day events in a top band,
-      // then an hour-row grid with timed events placed by start time.
-      el.dataset.view = 'grid';
-      el.append(calendarGrid(r.days, tz));
+      ctx.setTools(viewToggle(ctx), refreshBtn, gear);
+      if (monthMode) {
+        // Expanded month view: 6-week month grid, optional day panel with that day's hour grid.
+        el.dataset.view = 'month';
+        el.append(monthView(ctx, r));
+      } else {
+        // Expanded (full-row) grid: one column per day; all-day events in a top band,
+        // then an hour-row grid with timed events placed by start time.
+        el.dataset.view = 'grid';
+        el.append(calendarGrid(r.days, tz));
+      }
     } else {
       el.dataset.view = 'list';
       for (const day of r.days) {
