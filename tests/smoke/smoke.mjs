@@ -276,6 +276,74 @@ check('calendar: not-configured input, invalid URL rejected, save stores URL and
   return true;
 });
 
+// Expand to full row: generic toggle on every card, persisted in the layout
+const fullRow = (id) => `(() => { const g = document.getElementById('grid'); const c = document.querySelector('[data-module="${id}"]'); const gs = getComputedStyle(g); const inner = g.clientWidth - parseFloat(gs.paddingLeft) - parseFloat(gs.paddingRight); return { expanded: c.classList.contains('expanded'), ratio: c.getBoundingClientRect().width / inner }; })()`;
+
+check('expand toggle: card becomes full row, persists across reload, collapses back', async (p) => {
+  await p.evaluate(`document.querySelector('[data-module="notes"] .expand-toggle').click(), true`);
+  await p.waitFor(`document.querySelector('[data-module="notes"]').classList.contains('expanded')`);
+  await new Promise((r) => setTimeout(r, 600));
+  let m = await p.evaluate(fullRow('notes'));
+  if (m.ratio < 0.98) throw new Error('not full width: ' + JSON.stringify(m));
+  await p.reload();
+  await p.waitFor(`!!document.querySelector('[data-module="notes"] .expand-toggle')`);
+  await new Promise((r) => setTimeout(r, 600));
+  m = await p.evaluate(fullRow('notes'));
+  if (!m.expanded || m.ratio < 0.98) throw new Error('expanded state not restored: ' + JSON.stringify(m));
+  const pressed = await p.evaluate(`document.querySelector('[data-module="notes"] .expand-toggle').getAttribute('aria-pressed')`);
+  if (pressed !== 'true') throw new Error('toggle aria-pressed ' + pressed);
+  await p.evaluate(`document.querySelector('[data-module="notes"] .expand-toggle').click(), true`);
+  await p.waitFor(`!document.querySelector('[data-module="notes"]').classList.contains('expanded')`);
+  await new Promise((r) => setTimeout(r, 600));
+  m = await p.evaluate(fullRow('notes'));
+  if (m.ratio > 0.9) throw new Error('still full width after collapse: ' + JSON.stringify(m));
+  return true;
+});
+
+check('every non-search card has an expand toggle', async (p) => {
+  const missing = await p.evaluate(`[...document.querySelectorAll('#grid > .card')].filter((c) => c.dataset.module !== 'search' && !c.querySelector('.expand-toggle')).map((c) => c.dataset.module)`);
+  if (missing.length) throw new Error('missing expand toggle: ' + missing.join(','));
+  return true;
+});
+
+check('expanded Weather shows hourly strip and multi-day forecast', async (p) => {
+  await p.waitFor(`['ready','error'].includes(document.querySelector('[data-module="weather"]').dataset.state)`, 20000);
+  await p.evaluate(`document.querySelector('[data-module="weather"] .expand-toggle').click(), true`);
+  await p.waitFor(`!!document.querySelector('[data-module="weather"] .weather-expanded')`, 20000);
+  const r = await p.evaluate(`({ hours: document.querySelectorAll('[data-module="weather"] .weather-hour').length, days: document.querySelectorAll('[data-module="weather"] .weather-days-expanded .weather-day').length, collapsedListHidden: getComputedStyle(document.querySelector('[data-module="weather"] .card-inner > .weather-days:not(.weather-days-expanded)') || document.body).display === 'none' })`);
+  await p.evaluate(`document.querySelector('[data-module="weather"] .expand-toggle').click(), true`);
+  await p.waitFor(`!document.querySelector('[data-module="weather"] .weather-expanded')`, 20000);
+  if (r.hours < 12 || r.days < 1 || !r.collapsedListHidden) throw new Error(JSON.stringify(r));
+  return true;
+});
+
+check('expanded Calendar shows a 3-column grid with all-day band and hour rows', async (p) => {
+  const days = [
+    { date: '2026-12-08', label: 'Today', weekday: 'Tue', events: [{ title: 'All-day thing', location: '', allDay: true, start: null, end: null }, { title: 'Standup', location: 'Zoom', allDay: false, start: '2026-12-08T09:00:00-08:00', end: '2026-12-08T09:30:00-08:00' }] },
+    { date: '2026-12-09', label: 'Tomorrow', weekday: 'Wed', events: [{ title: 'Lunch', location: '', allDay: false, start: '2026-12-09T12:00:00-08:00', end: '2026-12-09T13:00:00-08:00' }] },
+    { date: '2026-12-10', label: 'Day after tomorrow', weekday: 'Thu', events: [] }];
+  await p.evaluate(`(() => {
+    if (window.__calMock) return true;
+    window.__calMock = true;
+    const f = window.fetch;
+    window.fetch = (u, o) => String(u).includes('api/calendar.php')
+      ? Promise.resolve(new Response(JSON.stringify({ ok: true, configured: true, source: 'app', timezone: 'America/Los_Angeles', days: ${JSON.stringify(days)} }), { status: 200 }))
+      : f(u, o);
+    return true;
+  })()`);
+  await p.evaluate(`window.dh.shell.refresh('calendar'), true`);
+  await p.waitFor(`document.querySelector('[data-module="calendar"] .card-inner')?.dataset.calendar === 'ready'`);
+  const before = await p.evaluate(`document.querySelector('[data-module="calendar"] .card-inner').dataset.view`);
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .expand-toggle').click(), true`);
+  await p.waitFor(`document.querySelector('[data-module="calendar"] .card-inner')?.dataset.view === 'grid'`);
+  const r = await p.evaluate(`({ cols: document.querySelectorAll('[data-module="calendar"] .cal-grid-main > .cal-grid-body').length, allday: document.querySelectorAll('[data-module="calendar"] .cal-allday-chip').length, blocks: document.querySelectorAll('[data-module="calendar"] .cal-block').length, hours: document.querySelectorAll('[data-module="calendar"] .cal-grid-hour').length })`);
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .expand-toggle').click(), true`);
+  await p.waitFor(`document.querySelector('[data-module="calendar"] .card-inner')?.dataset.view === 'list'`);
+  if (before !== 'list') throw new Error('collapsed view is ' + before);
+  if (r.cols !== 3 || r.allday !== 1 || r.blocks !== 2 || r.hours < 8) throw new Error(JSON.stringify(r));
+  return true;
+});
+
 // @checks-end
 
 const p = await launch();
