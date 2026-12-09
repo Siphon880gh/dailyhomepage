@@ -1,11 +1,11 @@
-# Block web access to dotfiles (.env, .git, ...) and to server-side includes and docs.
+# Block web access to dotfiles (.env, .git, ...), server-side includes, tests, scripts and private data.
 <FilesMatch "^\.">
     Require all denied
 </FilesMatch>
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    RewriteRule (^|/)(\.git|server|tests|scripts)(/|$) - [F,L]
+    RewriteRule (^|/)(\.git|server|tests|scripts|private)(/|$) - [F,L]
 </IfModule>
 
 # JS modules import each other without version stamps, so make browsers revalidate

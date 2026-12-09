@@ -1,0 +1,11 @@
+{
+  "categories": ["Family", "Errands"],
+  "items": [
+    { "title": "Hacker News", "url": "https://news.ycombinator.com/", "interval": null },
+    { "title": "WengTeachesCode on YouTube", "url": "https://www.youtube.com/@WengTeachesCode/", "interval": { "n": 1, "unit": "weeks" } },
+    { "title": "LinkedIn", "url": "https://www.linkedin.com/", "interval": { "n": 1, "unit": "months" } },
+    { "title": "Insurance portal", "url": "https://example.com/insurance", "category": "Family", "note": "Member ID is on the card", "interval": { "n": 2, "unit": "weeks" } },
+    { "title": "Pharmacy refills", "url": "https://example.com/pharmacy", "category": "Family", "interval": { "n": 30, "unit": "days" } },
+    { "title": "Package lockers", "url": "https://example.com/lockers", "category": "Errands", "interval": { "n": 12, "unit": "hours" } }
+  ]
+}

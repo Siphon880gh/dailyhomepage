@@ -3,3 +3,6 @@ node_modules/
 vendor/
 vendors/
 .env
+# Private data (Status Checkers seed with personal URLs); only the example is committed.
+private/*
+!private/status-checkers.example.json
