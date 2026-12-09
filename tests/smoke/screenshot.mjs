@@ -175,6 +175,32 @@ try {
   } else {
     console.log('no real image thumbnail; skipped news-hover-preview.png');
   }
+  // News pin popover in its confirm state, cropped to the News card plus the popover.
+  await p.evaluate(`(() => {
+    const pins = [{ title: 'Senate GOP debuts funding patch to scuttle House \u2018jam\u2019', link: 'https://news.google.com/rss/articles/pin-shot', source: 'Politico', published: Date.now() - 5 * 3600000, pinnedAt: Date.now() - 4 * 3600000, pinnedUntil: Date.now() + 20 * 3600000 }];
+    localStorage.setItem('dh.news.pins', JSON.stringify(pins));
+    window.dh.shell.refresh('news');
+    return true;
+  })()`);
+  await p.waitFor(`!!document.querySelector('[data-module="news"] .is-pin-tile')`, 30000);
+  await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
+  await p.evaluate(`document.querySelectorAll('.news-preview').forEach((e) => e.remove()), true`);
+  await p.evaluate(`document.querySelector('[data-module="news"] .is-pin-tile .pin-btn').click(), true`);
+  await p.waitFor(`!!document.querySelector('.pin-type-popover .pin-pop-switch')`);
+  await p.evaluate(`document.querySelector('.pin-pop-switch').click(), true`);
+  await p.waitFor(`!!document.querySelector('.pin-pop-confirm')`);
+  await new Promise((r) => setTimeout(r, 400));
+  const pinclip = await p.evaluate(`(() => {
+    const a = document.querySelector('[data-module="news"]').getBoundingClientRect();
+    const b = document.querySelector('.pin-type-popover').getBoundingClientRect();
+    const pad = 12;
+    const left = Math.min(a.left, b.left), top = Math.min(a.top, b.top), right = Math.max(a.right, b.right), bottom = Math.max(a.bottom, b.bottom);
+    return { x: left + scrollX - pad, y: top + scrollY - pad, width: right - left + pad * 2, height: bottom - top + pad * 2, scale: 1 };
+  })()`);
+  const pinpng = await p.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false, clip: pinclip });
+  writeFileSync(new URL('news-pin-popover.png', out), Buffer.from(pinpng.data, 'base64'));
+  console.log('wrote docs/screenshots/news-pin-popover.png');
+  await p.evaluate(`localStorage.removeItem('dh.news.pins'), true`);
 } finally {
   await p.close();
 }
