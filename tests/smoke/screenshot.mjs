@@ -54,6 +54,35 @@ try {
   await p.evaluate(`document.querySelector('[data-module="flashcards"] .show-answer').click(), true`);
   await p.evaluate(`document.querySelector('[data-module="flashcards"]').scrollIntoView({ block: 'center' }), true`);
   await shoot('flashcards-review.png', false);
+  // Expanded Weather and Calendar, cropped to the expanded cards.
+  const days = [
+    { date: '2026-12-08', label: 'Today', weekday: 'Tue', events: [{ title: 'Team offsite planning', location: '', allDay: true, start: null, end: null }, { title: 'Standup', location: 'Zoom', allDay: false, start: '2026-12-08T09:00:00-08:00', end: '2026-12-08T09:30:00-08:00' }, { title: 'Design review', location: 'Room B', allDay: false, start: '2026-12-08T14:00:00-08:00', end: '2026-12-08T15:00:00-08:00' }] },
+    { date: '2026-12-09', label: 'Tomorrow', weekday: 'Wed', events: [{ title: 'Lunch with Sam', location: 'Cafe', allDay: false, start: '2026-12-09T12:00:00-08:00', end: '2026-12-09T13:00:00-08:00' }, { title: 'Gym', location: '', allDay: false, start: '2026-12-09T18:00:00-08:00', end: '2026-12-09T19:00:00-08:00' }] },
+    { date: '2026-12-10', label: 'Day after tomorrow', weekday: 'Thu', events: [{ title: 'Dentist', location: '', allDay: true, start: null, end: null }, { title: 'Project sync', location: '', allDay: false, start: '2026-12-10T10:00:00-08:00', end: '2026-12-10T11:00:00-08:00' }] }];
+  await p.evaluate(`(() => {
+    const f = window.fetch;
+    window.fetch = (u, o) => String(u).includes('api/calendar.php')
+      ? Promise.resolve(new Response(JSON.stringify({ ok: true, configured: true, source: 'app', timezone: 'America/Los_Angeles', days: ${JSON.stringify(days)} }), { status: 200 }))
+      : f(u, o);
+    window.dh.shell.refresh('calendar');
+    return true;
+  })()`);
+  for (const id of ['weather', 'calendar']) {
+    await p.evaluate(`document.querySelector('[data-module="${id}"] .expand-toggle').click(), true`);
+  }
+  await p.evaluate(`(() => { const s = document.createElement('style'); s.textContent = '#grid > .card:not([data-module="weather"]):not([data-module="calendar"]) { display: none !important; }'; document.head.append(s); return true; })()`);
+  await p.waitFor(`!!document.querySelector('[data-module="weather"] .weather-expanded') && !!document.querySelector('[data-module="calendar"] .cal-grid')`, 20000);
+  await new Promise((r) => setTimeout(r, 800));
+  const clip = await p.evaluate(`(() => {
+    const a = document.querySelector('[data-module="weather"]').getBoundingClientRect();
+    const b = document.querySelector('[data-module="calendar"]').getBoundingClientRect();
+    const top = Math.min(a.top, b.top), left = Math.min(a.left, b.left), bottom = Math.max(a.bottom, b.bottom), right = Math.max(a.right, b.right);
+    const pad = 12;
+    return { x: left + scrollX - pad, y: top + scrollY - pad, width: right - left + pad * 2, height: bottom - top + pad * 2, scale: 1 };
+  })()`);
+  const png = await p.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip });
+  writeFileSync(new URL('expanded-weather-calendar.png', out), Buffer.from(png.data, 'base64'));
+  console.log('wrote docs/screenshots/expanded-weather-calendar.png');
 } finally {
   await p.close();
 }
