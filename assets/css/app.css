@@ -1128,3 +1128,7 @@ a.headline:hover .headline-title { color: var(--pine-ink); text-decoration: unde
 .cal-location { font-size: 12px; color: var(--muted); }
 .cal-empty { margin: 0; font-size: 12px; color: var(--muted); }
 .cal-setup { margin: 4px 0 0; padding-left: 18px; }
+.cal-intro { margin: 0 0 8px; }
+.cal-form-msg { margin: 0; color: var(--red); }
+.calendar-error p { margin: 0 0 8px; }
+.calendar-url-form input { width: 100%; }
