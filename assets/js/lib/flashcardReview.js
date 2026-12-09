@@ -66,3 +66,11 @@ export function scoreQuiz(stats, grade) {
   const s = stats || { got: 0, missed: 0 };
   return grade === 'again' ? { ...s, missed: s.missed + 1 } : { ...s, got: s.got + 1 };
 }
+
+// Every tile of a tile-mode session, in session order: the current batch of 3 (including tiles already
+// graded in it) followed by the cards still waiting in the queue. Used by the "Open all" modal.
+export function allSessionTiles(queue, batchCards) {
+  const batch = Array.isArray(batchCards) ? batchCards : [];
+  const inBatch = new Set(batch.map((c) => c.id));
+  return [...batch, ...(Array.isArray(queue) ? queue : []).filter((c) => !inBatch.has(c.id))];
+}

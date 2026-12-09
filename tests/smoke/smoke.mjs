@@ -1011,6 +1011,51 @@ check('multiple calendars: old single icsUrl migrates into the first calendar an
   return true;
 });
 
+// Flashcards: "Open all (N)" modal in the 3-tile review layout
+check('flashcards tiles: "Open all (N)" opens a scrollable modal with every tile; same tile behavior; Esc closes it and returns focus', async (p) => {
+  const key = async (k, code, vk) => {
+    await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: vk });
+    await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk });
+  };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const fc = '[data-module="flashcards"]';
+  const pref = await p.evaluate(`window.dh.db.getSetting('flashcards.reviewDisplay', 'single')`);
+  // An earlier check may have left a review running; end it to get back to the deck list.
+  await p.evaluate(`document.querySelector('${fc} .end-session')?.click(), true`);
+  await p.evaluate(`(async () => { await window.dh.db.setSetting('flashcards.reviewDisplay', 'tiles'); await window.dh.shell.refresh('flashcards'); return true; })()`);
+  await p.waitFor(`!!document.querySelector('${fc} .start-review')`);
+  await sleep(300);
+  await p.evaluate(`document.querySelector('${fc} .start-review').click(), true`);
+  await p.waitFor(`!!document.querySelector('${fc} .review-tiles')`);
+  const btn = await p.evaluate(`({ label: document.querySelector('${fc} .open-all-tiles')?.textContent.trim(), cardTiles: document.querySelectorAll('${fc} .review-tiles .review-tile').length })`);
+  const n = Number((btn.label || '').match(/\((\d+)\)/)?.[1]);
+  if (btn.cardTiles !== 3 || !(n > 3) || btn.label !== `Open all (${n})`) throw new Error('open all button: ' + JSON.stringify(btn));
+  await p.evaluate(`document.querySelector('${fc} .open-all-tiles').click(), true`);
+  await p.waitFor(`!!document.querySelector('dialog.tiles-modal[open]')`);
+  const m = await p.evaluate(`({
+    title: document.querySelector('.tiles-modal-title').textContent, tiles: document.querySelectorAll('.tiles-modal .review-tile').length,
+    focusClose: document.activeElement.classList.contains('tiles-modal-close'), lock: document.body.classList.contains('has-modal'),
+    scrollable: ['auto', 'scroll'].includes(getComputedStyle(document.querySelector('.tiles-modal-body')).overflowY),
+  })`);
+  if (m.title !== `All tiles (${n})` || m.tiles !== n || !m.focusClose || !m.lock || !m.scrollable) throw new Error('modal: ' + JSON.stringify(m));
+  // Same tile behavior: step a modal tile to the back.
+  await p.evaluate(`document.querySelectorAll('.tiles-modal .review-tile')[0].querySelector('.tile-next').click(), true`);
+  await p.waitFor(`document.querySelectorAll('.tiles-modal .review-tile')[0].classList.contains('is-face-back')`);
+  await key('Escape', 'Escape', 27);
+  await p.waitFor(`!document.querySelector('dialog.tiles-modal')`);
+  await sleep(300);
+  const after = await p.evaluate(`({ lock: document.body.classList.contains('has-modal'), focusOpenAll: document.activeElement.classList.contains('open-all-tiles'), stillReview: !!document.querySelector('${fc} .review-tiles') })`);
+  if (after.lock || !after.focusOpenAll || !after.stillReview) throw new Error('after Esc: ' + JSON.stringify(after));
+  // Backdrop click closes it too.
+  await p.evaluate(`document.querySelector('${fc} .open-all-tiles').click(), true`);
+  await p.waitFor(`!!document.querySelector('dialog.tiles-modal[open]')`);
+  await p.evaluate(`(() => { const d = document.querySelector('dialog.tiles-modal'); const r = d.getBoundingClientRect(); d.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + 4, clientY: r.top + 4 })); return true; })()`);
+  await p.waitFor(`!document.querySelector('dialog.tiles-modal')`);
+  await p.evaluate(`document.querySelector('${fc} .end-session')?.click(), true`);
+  await p.evaluate(`(async () => { await window.dh.db.setSetting('flashcards.reviewDisplay', ${JSON.stringify(pref)}); return true; })()`);
+  return true;
+});
+
 // @checks-end
 
 const p = await launch();

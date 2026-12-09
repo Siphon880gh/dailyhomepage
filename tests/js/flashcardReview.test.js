@@ -6,6 +6,7 @@ import {
   currentTileBatch,
   startTileBatch,
   tileBatchComplete,
+  allSessionTiles,
 } from '../../assets/js/lib/flashcardReview.js';
 
 test('normalizeReviewDisplay', () => {
@@ -67,4 +68,12 @@ test('deck queues and quiz scoring', async () => {
   st = scoreQuiz(st, 'again');
   st = scoreQuiz(st, 'easy');
   assert.deepEqual(st, { got: 2, missed: 1 });
+});
+
+test('allSessionTiles: current batch first (graded tiles included), then the rest of the queue', () => {
+  const c = (id) => ({ id });
+  const batch = [c('a'), c('b'), c('c')];
+  assert.deepEqual(allSessionTiles([c('b'), c('c'), c('d'), c('e')], batch).map((x) => x.id), ['a', 'b', 'c', 'd', 'e']);
+  assert.deepEqual(allSessionTiles([c('x'), c('y')], null).map((x) => x.id), ['x', 'y']);
+  assert.deepEqual(allSessionTiles(null, null), []);
 });

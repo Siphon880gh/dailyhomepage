@@ -6,7 +6,7 @@ import { duration } from '../lib/visits.js';
 import { initWeights, adjustWeights, toggleWeight, buildWeightedQueue } from '../lib/deckWeights.js';
 import {
   normalizeReviewDisplay, displayModeLabel, removeCardFromQueue, tileBatchComplete, TILE_FACES, stepTileFace,
-  deckDueQueue, quizQueue, scoreQuiz,
+  deckDueQueue, quizQueue, scoreQuiz, allSessionTiles,
 } from '../lib/flashcardReview.js';
 import { flashActionButton, appendFlashKeyChrome, syncFlashcardCardChrome, wireFlashcardKeys } from '../lib/flashcardKeys.js';
 
@@ -41,7 +41,119 @@ const view = {
   manageDeckId: null,
   managePage: 0,
   editingCardId: null,
+  // "Open all (N)" modal listing every tile of the tile-mode session.
+  allOpen: false,
 };
+
+const FACE_LABELS = { front: 'Front', back: 'Back', rate: 'Rate' };
+
+// One review tile (front → back → rate, stepped with the side chevrons). Shared by the 3-tile
+// review view and the "Open all" modal.
+function reviewTile(card, decks, go, gradeCard) {
+  const deck = decks.find((d) => d.id === card.deckId);
+  const saved = !!view.tileSaved[card.id];
+  const saving = !!view.savingIds[card.id];
+  const active = view.activeTileId === card.id;
+  const faceIdx = view.tileFaceById[card.id] ?? 0;
+  const face = TILE_FACES[faceIdx];
+  const sel = `[data-card-id="${card.id}"]`;
+  const step = (dir) => {
+    const next = stepTileFace(faceIdx, dir);
+    go({
+      tileFaceById: { ...view.tileFaceById, [card.id]: next },
+      activeTileId: card.id,
+      // Keep focus on the chevron that was used; at either end it disables, so hand focus to the other one.
+      focus: `${sel} ${(dir > 0 ? next < TILE_FACES.length - 1 : next === 0) ? '.tile-next' : '.tile-prev'}`,
+    });
+  };
+  const body = saved
+    ? h('p', { class: 'review-tile-done' }, icon('check'), view.sessionKind === 'quiz' ? 'Answered' : 'Reviewed')
+    : face === 'front'
+      ? h('div', { class: 'tile-face tile-front' }, card.front)
+      : face === 'back'
+        ? h('div', { class: 'tile-face tile-back' }, card.back)
+        : Object.assign(gradeButtons((g) => gradeCard(card.id, g)), { className: 'grade-row tile-rate' + (view.sessionKind === 'quiz' ? ' grade-row-quiz' : '') });
+
+  const chevron = (dir) => h('button', {
+    type: 'button',
+    class: 'tile-chevron ' + (dir < 0 ? 'tile-prev' : 'tile-next'),
+    'aria-label': dir < 0 ? 'Previous side' : 'Next side',
+    disabled: saved || (dir < 0 ? faceIdx === 0 : faceIdx === TILE_FACES.length - 1),
+    onclick: (e) => { e.stopPropagation(); step(dir); },
+  }, icon(dir < 0 ? 'chevronLeft' : 'chevronRight'));
+
+  return h('div', {
+    class: 'review-tile is-face-' + face + (active ? ' is-active' : '') + (saved ? ' is-reviewed' : ''),
+    tabindex: '0',
+    'data-card-id': card.id,
+    onfocusin: () => { view.activeTileId = card.id; },
+    onclick: () => { view.activeTileId = card.id; },
+  },
+  chevron(-1),
+  h('div', { class: 'tile-main' },
+    h('div', { class: 'tile-head' },
+      h('span', { class: 'tile-deck' }, deck ? deck.name : '–'),
+      saved ? null : h('span', { class: 'tile-steps', 'aria-label': 'Side ' + (faceIdx + 1) + ' of 3: ' + FACE_LABELS[face] },
+        ...TILE_FACES.map((f, i) => h('span', { class: 'tile-step' + (i === faceIdx ? ' is-current' : '') }, FACE_LABELS[f])))),
+    body,
+    saving ? h('p', { class: 'meta' }, 'Saving…') : null),
+  chevron(1));
+}
+
+// Modal with every tile of the session, scrollable. Lives on <body> so it survives module re-renders.
+let allModal = null; // { dialog, scrollEl, opener }
+let modalFocus = null; // selector inside the modal to focus after the next render
+function closeAllTiles(go) {
+  if (!allModal) { view.allOpen = false; return; }
+  const { dialog } = allModal;
+  allModal = null;
+  view.allOpen = false;
+  dialog.close();
+  dialog.remove();
+  document.body.classList.remove('has-modal');
+  // Back to the "Open all" button; if it's gone (3 or fewer tiles left), to the active tile.
+  const back = document.querySelector('[data-module="flashcards"] .open-all-tiles') ? '.open-all-tiles' : '.review-tile';
+  if (go) go({ focus: back });
+  else focusLater(document.querySelector('[data-module="flashcards"]') || document.body, back);
+}
+
+function syncAllTilesModal(decks, go, gradeCard) {
+  const tiles = allSessionTiles(view.queue, view.tileBatchCards);
+  if (!view.allOpen || view.sessionDisplay !== 'tiles' || view.mode !== 'review' || !tiles.length) {
+    if (allModal) closeAllTiles();
+    return;
+  }
+  if (!allModal) {
+    const scrollEl = h('div', { class: 'tiles-modal-body' });
+    const dialog = h('dialog', {
+      class: 'tiles-modal', 'aria-labelledby': 'tiles-modal-title',
+      // A click on the backdrop lands on the <dialog> itself; clicks inside land on its children.
+      onclick: (e) => { if (e.target === dialog) closeAllTiles(go); },
+      oncancel: (e) => { e.preventDefault(); closeAllTiles(go); },
+    },
+    h('div', { class: 'tiles-modal-panel' },
+      h('div', { class: 'tiles-modal-head' },
+        h('h2', { class: 'tiles-modal-title', id: 'tiles-modal-title' }),
+        iconButton('x', 'Close all tiles', () => closeAllTiles(go), 'tiles-modal-close')),
+      scrollEl));
+    document.body.append(dialog);
+    dialog.showModal();
+    document.body.classList.add('has-modal');
+    allModal = { dialog, scrollEl, opener: document.querySelector('[data-module="flashcards"] .open-all-tiles') };
+  }
+  const { dialog, scrollEl } = allModal;
+  dialog.querySelector('.tiles-modal-title').textContent = 'All tiles (' + tiles.length + ')';
+  const top = scrollEl.scrollTop;
+  scrollEl.replaceChildren(h('div', { class: 'review-tiles tiles-modal-grid' }, ...tiles.map((c) => reviewTile(c, decks, go, gradeCard))));
+  scrollEl.scrollTop = top;
+  // Keep keyboard focus inside the modal: after stepping or grading a tile, follow it there.
+  if (modalFocus) {
+    const t = scrollEl.querySelector(modalFocus);
+    if (t) t.focus({ preventScroll: true });
+    modalFocus = null;
+  }
+  if (!dialog.contains(document.activeElement)) dialog.querySelector('.tiles-modal-close').focus({ preventScroll: true });
+}
 
 const MANAGE_PAGE_SIZE = 6;
 
@@ -70,6 +182,7 @@ function sessionReset() {
     manageDeckId: null,
     managePage: 0,
     editingCardId: null,
+    allOpen: false,
   };
 }
 
@@ -210,61 +323,20 @@ function renderTileReview(el, ctx, decks, go, gradeCard, endSession) {
   ensureTileBatch();
   if (!view.tileBatchCards?.length) return false;
 
-  const FACE_LABELS = { front: 'Front', back: 'Back', rate: 'Rate' };
   const tiles = h('div', { class: 'review-tiles' },
-    ...view.tileBatchCards.map((card) => {
-      const deck = decks.find((d) => d.id === card.deckId);
-      const saved = !!view.tileSaved[card.id];
-      const saving = !!view.savingIds[card.id];
-      const active = view.activeTileId === card.id;
-      const faceIdx = view.tileFaceById[card.id] ?? 0;
-      const face = TILE_FACES[faceIdx];
-      const sel = `[data-card-id="${card.id}"]`;
-      const step = (dir) => {
-        const next = stepTileFace(faceIdx, dir);
-        go({
-          tileFaceById: { ...view.tileFaceById, [card.id]: next },
-          activeTileId: card.id,
-          // Keep focus on the chevron that was used; at either end it disables, so hand focus to the other one.
-          focus: `${sel} ${(dir > 0 ? next < TILE_FACES.length - 1 : next === 0) ? '.tile-next' : '.tile-prev'}`,
-        });
-      };
-      const body = saved
-        ? h('p', { class: 'review-tile-done' }, icon('check'), view.sessionKind === 'quiz' ? 'Answered' : 'Reviewed')
-        : face === 'front'
-          ? h('div', { class: 'tile-face tile-front' }, card.front)
-          : face === 'back'
-            ? h('div', { class: 'tile-face tile-back' }, card.back)
-            : Object.assign(gradeButtons((g) => gradeCard(card.id, g)), { className: 'grade-row tile-rate' + (view.sessionKind === 'quiz' ? ' grade-row-quiz' : '') });
+    ...view.tileBatchCards.map((card) => reviewTile(card, decks, go, gradeCard)));
 
-      const chevron = (dir) => h('button', {
-        type: 'button',
-        class: 'tile-chevron ' + (dir < 0 ? 'tile-prev' : 'tile-next'),
-        'aria-label': dir < 0 ? 'Previous side' : 'Next side',
-        disabled: saved || (dir < 0 ? faceIdx === 0 : faceIdx === TILE_FACES.length - 1),
-        onclick: (e) => { e.stopPropagation(); step(dir); },
-      }, icon(dir < 0 ? 'chevronLeft' : 'chevronRight'));
-
-      return h('div', {
-        class: 'review-tile is-face-' + face + (active ? ' is-active' : '') + (saved ? ' is-reviewed' : ''),
-        tabindex: '0',
-        'data-card-id': card.id,
-        onfocusin: () => { view.activeTileId = card.id; },
-        onclick: () => { view.activeTileId = card.id; },
-      },
-      chevron(-1),
-      h('div', { class: 'tile-main' },
-        h('div', { class: 'tile-head' },
-          h('span', { class: 'tile-deck' }, deck ? deck.name : '–'),
-          saved ? null : h('span', { class: 'tile-steps', 'aria-label': 'Side ' + (faceIdx + 1) + ' of 3: ' + FACE_LABELS[face] },
-            ...TILE_FACES.map((f, i) => h('span', { class: 'tile-step' + (i === faceIdx ? ' is-current' : '') }, FACE_LABELS[f])))),
-        body,
-        saving ? h('p', { class: 'meta' }, 'Saving…') : null),
-      chevron(1));
-    }));
+  // "Open all (N)" only when the session has more tiles than the 3 shown here.
+  const allCount = allSessionTiles(view.queue, view.tileBatchCards).length;
+  const openAll = allCount > 3
+    ? button('Open all (' + allCount + ')', (e) => {
+      view.allOpen = true;
+      syncAllTilesModal(decks, go, gradeCard);
+    }, 'btn small open-all-tiles', 'expand')
+    : null;
 
   el.append(
-    sessionDisclosure(decks, ' · tiles'),
+    h('div', { class: 'tiles-toolbar' }, sessionDisclosure(decks, ' · tiles'), openAll),
     tiles,
     h('div', {}, flashActionButton('End session', 'Esc', endSession, 'btn link small end-session')));
   return true;
@@ -358,7 +430,11 @@ export default {
     const [decks, cards] = await Promise.all([ctx.db.getAll('decks'), ctx.db.getAll('cards')]);
     const now = Date.now();
     const due = dueCards(cards, now);
-    const go = patch => { Object.assign(view, patch); ctx.refresh(); };
+    const go = patch => {
+      if (view.allOpen && patch && patch.focus) modalFocus = patch.focus;
+      Object.assign(view, patch);
+      ctx.refresh();
+    };
 
     view.displayPref = normalizeReviewDisplay(await ctx.db.getSetting('flashcards.reviewDisplay', 'single'));
 
@@ -415,6 +491,7 @@ export default {
       }
 
       if (!view.queue.length) {
+        if (allModal) closeAllTiles(); // session finished while the "Open all" modal was open
         view.queue = null;
         const nextDueAt = cards.reduce((min, c) => (c.due ?? 0) > now ? Math.min(min, c.due) : min, Infinity);
         const nextLabel = Number.isFinite(nextDueAt) ? 'in ' + timeUntil(nextDueAt - now) : 'check individual decks';
@@ -456,7 +533,12 @@ export default {
         return;
       }
 
-      const endSession = () => { view.queue = null; go(sessionReset()); };
+      // Esc ends the session, except while the "Open all" modal is open: then it only closes the modal.
+      const endSession = () => {
+        if (view.allOpen) { closeAllTiles(go); return; }
+        view.queue = null;
+        go(sessionReset());
+      };
 
       const gradeCard = async (cardId, g) => {
         if (view.savingIds[cardId]) return;
@@ -516,8 +598,9 @@ export default {
           onGrade: () => {},
         });
         renderTileReview(el, ctx, decks, go, gradeCard, endSession);
+        syncAllTilesModal(decks, go, gradeCard);
         appendFlashKeyChrome(el);
-        if (view.focus) { focusLater(el, view.focus); view.focus = null; }
+        if (view.focus) { if (!view.allOpen) focusLater(el, view.focus); view.focus = null; }
         return;
       }
 
