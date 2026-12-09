@@ -73,6 +73,34 @@ try {
   await p.evaluate(`document.querySelector('[data-module="flashcards"] .show-answer').click(), true`);
   await p.evaluate(`document.querySelector('[data-module="flashcards"]').scrollIntoView({ block: 'center' }), true`);
   await shoot('flashcards-review.png', false);
+  // Flashcards "Open all (N)" modal in the 3-tile layout.
+  {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    await p.evaluate(`document.querySelector('[data-module="flashcards"] .end-session')?.click(), true`);
+    await p.evaluate(`(async () => { await window.dh.db.setSetting('flashcards.reviewDisplay', 'tiles'); await window.dh.shell.refresh('flashcards'); return true; })()`);
+    await p.waitFor(`!!document.querySelector('[data-module="flashcards"] .start-review')`);
+    await sleep(300);
+    await p.evaluate(`document.querySelector('[data-module="flashcards"] .start-review').click(), true`);
+    await p.waitFor(`!!document.querySelector('[data-module="flashcards"] .open-all-tiles')`);
+    await p.evaluate(`document.querySelector('[data-module="flashcards"] .open-all-tiles').click(), true`);
+    await p.waitFor(`!!document.querySelector('dialog.tiles-modal[open]')`);
+    // Show the tile behavior: one tile on its back, one on its rate side.
+    await p.evaluate(`document.querySelectorAll('.tiles-modal .review-tile')[1].querySelector('.tile-next').click(), true`);
+    await sleep(300);
+    for (let i = 0; i < 2; i++) {
+      await p.evaluate(`document.querySelectorAll('.tiles-modal .review-tile')[2].querySelector('.tile-next').click(), true`);
+      await sleep(300);
+    }
+    await p.evaluate(`document.querySelector('.tiles-modal-close').focus({ preventScroll: true }), true`);
+    await sleep(400);
+    writeFileSync(new URL('flashcards-all.png', out), await p.screenshot());
+    console.log('wrote docs/screenshots/flashcards-all.png');
+    await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await p.waitFor(`!document.querySelector('dialog.tiles-modal')`);
+    await p.evaluate(`document.querySelector('[data-module="flashcards"] .end-session')?.click(), true`);
+    await p.evaluate(`(async () => { await window.dh.db.setSetting('flashcards.reviewDisplay', 'single'); await window.dh.shell.refresh('flashcards'); return true; })()`);
+  }
   // Expanded Weather and Calendar, cropped to the expanded cards.
   const days = [
     { date: '2026-12-08', label: 'Today', weekday: 'Tue', events: [{ title: 'Team offsite planning', location: '', allDay: true, start: null, end: null }, { title: 'Standup', location: 'Zoom', allDay: false, start: '2026-12-08T09:00:00-08:00', end: '2026-12-08T09:30:00-08:00' }, { title: 'Design review', location: 'Room B', allDay: false, start: '2026-12-08T14:00:00-08:00', end: '2026-12-08T15:00:00-08:00' }] },

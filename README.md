@@ -34,6 +34,12 @@ Every module is on by default. Each one has its own loading, empty, and error st
 
 ![Flashcard review](docs/screenshots/flashcards-review.png)
 
+### Flashcards: Open all tiles
+
+![All tiles modal](docs/screenshots/flashcards-all.png)
+
+The review layout can be set to **3 at a time — tiles** (the menu next to **Start global review**). When a tile session has more than 3 tiles, an **Open all (N)** button appears next to the session summary, where N is every tile in the session. It opens a modal with all of them in a scrollable grid. The modal uses the same tiles as the card: the side chevrons step Front → Back → Rate, and grading a tile there grades it in the session. Close it with the × button, Esc, or a click on the backdrop. Focus moves into the modal when it opens, stays inside it, and returns to **Open all** when it closes; the page behind doesn't scroll. With 3 or fewer tiles the button is hidden, since the card already shows them all.
+
 ## Setup
 
 Requirements: PHP 7.4+ with `curl`, `sqlite3`, and `SimpleXML`. MAMP's PHP 7.4 has all of them. No Composer, no npm packages, no build step.
@@ -128,7 +134,7 @@ Until then, the app falls back to tracking clicks on links in Status Checkers pl
 - **Search:** the search box is focused when the page loads. Type and press Enter.
 - **Status Checkers:** use **+** to add a URL, app link or reminder, a name, an optional interval (number + hours/days/weeks/months; blank = no reminder) and a category. Open a site from its link, or press **Visited** after you've been there.
 - **Notes:** type in the quick box and press ⌘↵ or **Add note**. Click a `#tag` chip or pick a folder to filter, and use ☆ to pin a note.
-- **Flashcards:** **Review N due** starts a session. Use **Show answer**, then grade the card. Click a deck to add or remove cards. **+ Deck** creates a deck.
+- **Flashcards:** **Review N due** starts a session. In the tiles layout, **Open all (N)** shows every tile in a modal. Use **Show answer**, then grade the card. Click a deck to add or remove cards. **+ Deck** creates a deck.
 - **Weather / Stocks / News:** use ⚙ to change the city and unit, the watchlist symbols, or the news topic.
 - **Learning:** enter a topic and minutes, then press **Log**.
 - **Habits:** tick today's box, or click a dot to fill in an earlier day. Use **Edit** to rename or delete a habit.
