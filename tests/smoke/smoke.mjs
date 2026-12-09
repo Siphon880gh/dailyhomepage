@@ -20,7 +20,7 @@ check('setting persists across reload', async (p) => {
 check('every registered module renders a card', async (p) => {
   await p.waitFor(`[...document.querySelectorAll('[data-module]')].every((c) => c.dataset.state !== 'loading')`);
   const r = await p.evaluate(`({ ids: window.dh.modules.map((m) => m.id), cards: [...document.querySelectorAll('[data-module]')].map((c) => c.dataset.module) })`);
-  if (r.ids.length !== 10) throw new Error('expected 10 modules, got ' + r.ids.length);
+  if (r.ids.length !== 11) throw new Error('expected 11 modules, got ' + r.ids.length);
   const missing = r.ids.filter((id) => !r.cards.includes(id));
   if (missing.length) throw new Error('missing cards: ' + missing.join(','));
   return true;
@@ -228,6 +228,21 @@ check('stocks: failed manual refresh keeps cached quotes + stale notice', async 
   await p.evaluate(`(() => { window.fetch = window.__f2; document.querySelector('[data-module="stocks"] .stocks-stale button').click(); return true; })()`);
   await p.waitFor(`${inner} && ${inner}.dataset.source === 'network'`);
   if (!r.rows || !r.notice || r.state !== 'ready') throw new Error(JSON.stringify(r));
+  return true;
+});
+
+// Calendar: not-configured state (or 3 day sections when configured)
+check('calendar card renders not-configured hint or 3 day sections', async (p) => {
+  await p.waitFor(`['ready','error'].includes(document.querySelector('[data-module="calendar"]').dataset.state)`, 20000);
+  const api = await p.evaluate(`fetch('api/calendar.php').then((r) => r.json())`);
+  const card = await p.evaluate(`(() => { const c = document.querySelector('[data-module="calendar"]'); return { state: c.dataset.state, cal: (c.querySelector('.card-inner') || {}).dataset?.calendar, days: c.querySelectorAll('.cal-day').length, refresh: !!c.querySelector('.calendar-refresh'), hint: c.innerText.includes('GOOGLE_CALENDAR_ICS_URL') }; })()`);
+  if (card.state !== 'ready') throw new Error('calendar card state ' + card.state);
+  if (!card.refresh) throw new Error('no refresh button');
+  if (api.error === 'not_configured') {
+    if (card.cal !== 'not-configured' || !card.hint) throw new Error('expected setup hint: ' + JSON.stringify(card));
+  } else if (card.days !== 3) {
+    throw new Error('expected 3 day sections: ' + JSON.stringify(card));
+  }
   return true;
 });
 

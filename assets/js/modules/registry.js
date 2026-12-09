@@ -10,5 +10,6 @@ import stocks from './stocks.js';
 import news from './news.js';
 import learning from './learning.js';
 import habits from './habits.js';
+import calendar from './calendar.js';
 
-export const MODULES = [search, sites, links, notes, flashcards, weather, stocks, news, learning, habits];
+export const MODULES = [search, sites, links, notes, flashcards, weather, stocks, news, calendar, learning, habits];
