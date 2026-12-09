@@ -71,6 +71,71 @@ function errorText(code) {
   return `Couldn't load the calendar: ${code}`;
 }
 
+// Minutes since local midnight of `day` (YYYY-MM-DD) for an ISO timestamp, in tz.
+function minutesInDay(iso, day, tz) {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date(iso)).reduce((o, p) => ({ ...o, [p.type]: p.value }), {});
+  const date = `${parts.year}-${parts.month}-${parts.day}`;
+  const mins = Number(parts.hour) * 60 + Number(parts.minute);
+  if (date < day) return 0;
+  if (date > day) return 24 * 60;
+  return mins;
+}
+
+function hourText(hour) {
+  return hour === 0 ? '12 AM' : hour < 12 ? `${hour} AM` : hour === 12 ? '12 PM' : `${hour - 12} PM`;
+}
+
+function calendarGrid(days, tz) {
+  const HOUR_PX = 44;
+  // Visible hour range: default 7 AM–9 PM, widened to include every timed event.
+  let from = 7, to = 21;
+  for (const day of days) {
+    for (const ev of day.events) {
+      if (ev.allDay) continue;
+      from = Math.min(from, Math.floor(minutesInDay(ev.start, day.date, tz) / 60));
+      to = Math.max(to, Math.ceil(minutesInDay(ev.end, day.date, tz) / 60));
+    }
+  }
+  from = Math.max(0, from);
+  to = Math.min(24, Math.max(to, from + 1));
+  const hours = Array.from({ length: to - from }, (_, i) => from + i);
+  const bodyHeight = hours.length * HOUR_PX;
+
+  const gutter = h('div', { class: 'cal-grid-gutter', style: `height:${bodyHeight}px` },
+    hours.map((hr, i) => h('span', { class: 'cal-grid-hour', style: `top:${i * HOUR_PX}px` }, hourText(hr))));
+
+  const columns = days.map((day) => {
+    const allDay = day.events.filter((e) => e.allDay);
+    const timed = day.events.filter((e) => !e.allDay);
+    const fmt = timeFmt(tz);
+    const blocks = timed.map((ev) => {
+      const startMin = minutesInDay(ev.start, day.date, tz);
+      const endMin = Math.max(minutesInDay(ev.end, day.date, tz), startMin + 30);
+      const top = ((startMin - from * 60) / 60) * HOUR_PX;
+      const height = Math.max(24, ((endMin - startMin) / 60) * HOUR_PX - 2);
+      const time = ev.start === ev.end ? fmt.format(new Date(ev.start)) : `${fmt.format(new Date(ev.start))} – ${fmt.format(new Date(ev.end))}`;
+      return h('div', { class: 'cal-block', style: `top:${Math.max(0, top)}px;height:${height}px` },
+        h('span', { class: 'cal-block-time' }, time),
+        h('span', { class: 'cal-block-title' }, ev.title),
+        ev.location ? h('span', { class: 'cal-block-location' }, ev.location) : null);
+    });
+    return h('section', { class: 'cal-grid-col', dataset: { date: day.date } },
+      h('div', { class: 'cal-grid-allday' },
+        allDay.length ? allDay.map((ev) => h('span', { class: 'cal-allday-chip' }, ev.title, ev.location ? h('span', { class: 'cal-block-location' }, ' · ' + ev.location) : null))
+          : h('span', { class: 'cal-empty' }, 'No all-day events')),
+      h('div', { class: 'cal-grid-body', style: `height:${bodyHeight}px` },
+        hours.map((_, i) => h('span', { class: 'cal-grid-line', style: `top:${i * HOUR_PX}px` })),
+        blocks));
+  });
+
+  return h('div', { class: 'cal-grid', style: `--cal-cols:${days.length}` },
+    h('div', { class: 'cal-grid-head' }, h('span', {}), days.map((day) => dayHeading(day))),
+    h('div', { class: 'cal-grid-allday-row' }, h('span', { class: 'cal-grid-gutter-label' }, 'All day'),
+      columns.map((c) => c.querySelector('.cal-grid-allday'))),
+    h('div', { class: 'cal-grid-main' }, gutter, columns.map((c) => c.querySelector('.cal-grid-body'))));
+}
+
 export default {
   id: 'calendar',
   title: 'Calendar',
@@ -113,12 +178,20 @@ export default {
 
     el.dataset.calendar = 'ready';
     const tz = r.timezone || undefined;
-    for (const day of r.days) {
-      el.append(h('section', { class: 'cal-day', dataset: { date: day.date } },
-        dayHeading(day),
-        day.events.length
-          ? h('ul', { class: 'list cal-events' }, day.events.map((ev) => eventRow(ev, tz)))
-          : h('p', { class: 'cal-empty' }, 'No events')));
+    if (ctx.expanded) {
+      // Expanded (full-row) grid: one column per day; all-day events in a top band,
+      // then an hour-row grid with timed events placed by start time.
+      el.dataset.view = 'grid';
+      el.append(calendarGrid(r.days, tz));
+    } else {
+      el.dataset.view = 'list';
+      for (const day of r.days) {
+        el.append(h('section', { class: 'cal-day', dataset: { date: day.date } },
+          dayHeading(day),
+          day.events.length
+            ? h('ul', { class: 'list cal-events' }, day.events.map((ev) => eventRow(ev, tz)))
+            : h('p', { class: 'cal-empty' }, 'No events')));
+      }
     }
     if (r.stale) {
       el.append(h('p', { class: 'notice' }, icon('info'), h('span', {}, 'Couldn\'t refresh, so this is the last saved calendar.')));
