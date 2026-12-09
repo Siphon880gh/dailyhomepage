@@ -1176,3 +1176,4 @@ a.headline:hover .headline-title { color: var(--pine-ink); text-decoration: unde
 @media (max-width: 720px) {
   .cal-grid-head, .cal-grid-allday-row, .cal-grid-main { grid-template-columns: 48px repeat(var(--cal-cols), minmax(0, 1fr)); gap: 4px; }
 }
+.cal-grid-head .cal-day-head { flex-direction: column; align-items: flex-start; gap: 2px; }

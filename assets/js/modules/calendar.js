@@ -113,7 +113,7 @@ function calendarGrid(days, tz) {
       const startMin = minutesInDay(ev.start, day.date, tz);
       const endMin = Math.max(minutesInDay(ev.end, day.date, tz), startMin + 30);
       const top = ((startMin - from * 60) / 60) * HOUR_PX;
-      const height = Math.max(24, ((endMin - startMin) / 60) * HOUR_PX - 2);
+      const height = Math.max(38, ((endMin - startMin) / 60) * HOUR_PX - 2);
       const time = ev.start === ev.end ? fmt.format(new Date(ev.start)) : `${fmt.format(new Date(ev.start))} – ${fmt.format(new Date(ev.end))}`;
       return h('div', { class: 'cal-block', style: `top:${Math.max(0, top)}px;height:${height}px` },
         h('span', { class: 'cal-block-time' }, time),
