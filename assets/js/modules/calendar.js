@@ -85,7 +85,9 @@ export default {
       ctx.refresh();
     }, 'calendar-refresh');
     const settings = urlForm(ctx, savedUrl);
-    ctx.setTools(refreshBtn, settingsToggle(settings, 'Calendar address'));
+    const gear = settingsToggle(settings, 'Calendar address');
+    gear.classList.add('calendar-gear');
+    ctx.setTools(refreshBtn, gear);
 
     let r;
     try {
@@ -96,6 +98,7 @@ export default {
 
     if (!r.ok && r.error === 'not_configured') {
       el.dataset.calendar = 'not-configured';
+      gear.hidden = true; // the setup form is already on the card
       el.append(h('p', { class: 'cal-intro' }, 'Connect Google Calendar to see the next 3 days.'), urlForm(ctx, '', { setup: true }));
       return;
     }
