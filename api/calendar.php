@@ -1,6 +1,7 @@
 <?php
 // GET  ?refresh=1
-// POST { "url": "<iCal address saved in the app>", "refresh": true }   (URL in the body, not the query string)
+// POST { "url": "<iCal address saved in the app>", "refresh": true, "start": "Y-m-d", "end": "Y-m-d" }   (URL in the body, not the query string)
+// start/end are optional and inclusive; default is the 3-day window from today. The range is capped at 42 days.
 // -> { ok, configured, source: "app"|"env", timezone, days:[...], fetchedAt, stale? }
 //  | { ok:false, configured:false, error:"not_configured" }
 //  | { ok:false, error:"invalid_url" | <fetch/parse error> }
@@ -18,7 +19,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!empty($body['refresh'])) {
             $bypass = true;
         }
+        $rangeStart = isset($body['start']) ? $body['start'] : null;
+        $rangeEnd = isset($body['end']) ? $body['end'] : null;
     }
+}
+if (!isset($rangeStart)) {
+    $rangeStart = null;
+    $rangeEnd = null;
+}
+if ($rangeStart !== null || $rangeEnd !== null) {
+    $rs = cal_parse_date($rangeStart);
+    $re = cal_parse_date($rangeEnd);
+    if (!$rs || !$re || $re < $rs) {
+        dh_json(array('ok' => false, 'configured' => true, 'error' => 'invalid_range'));
+    }
+    $rangeStart = $rs->format('Y-m-d');
+    $rangeEnd = $re->format('Y-m-d');
 }
 
 $pick = calendar_pick_url($sent, dh_config()['google_calendar_ics_url']);
@@ -33,12 +49,14 @@ $source = $pick['source'];
 $today = (new DateTimeImmutable('now', cal_app_tz()))->format('Y-m-d');
 try {
     // Key = hash of the URL + date, so a cached response never shows yesterday's window or another calendar.
-    dh_json(dh_cached('calendar|' . sha1($url) . '|' . $today, 300, function () use ($url, $today, $source) {
+    // Key = hash of the URL + today + requested range, so a cached response never shows another window.
+    $rangeKey = $rangeStart !== null ? '|' . $rangeStart . '..' . $rangeEnd : '';
+    dh_json(dh_cached('calendar|' . sha1($url) . '|' . $today . $rangeKey, 300, function () use ($url, $today, $source, $rangeStart, $rangeEnd) {
         $ics = dh_http_get($url, 10);
         if (stripos($ics, 'BEGIN:VCALENDAR') === false) {
             throw new Exception('the calendar address did not return an iCal file');
         }
-        return array('ok' => true, 'configured' => true, 'source' => $source, 'timezone' => DH_APP_TIMEZONE, 'days' => calendar_days($ics, $today));
+        return array('ok' => true, 'configured' => true, 'source' => $source, 'timezone' => DH_APP_TIMEZONE, 'days' => calendar_days($ics, $today, $rangeStart, $rangeEnd));
     }, $bypass));
 } catch (Exception $e) {
     dh_json(array('ok' => false, 'configured' => true, 'error' => $e->getMessage()));

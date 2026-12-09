@@ -83,3 +83,36 @@ test('override (RECURRENCE-ID) replaces one occurrence', function () {
     eq(cal_titles($days[1]), array('Daily sync (moved)'));
     eq($days[1]['events'][0]['start'], '2026-12-09T15:00:00-08:00');
 });
+
+test('calendar range: explicit start/end returns each day in the range, capped at 42 days', function () {
+    $days = calendar_days(cal_fixture(), null, '2026-11-29', '2027-01-09');
+    eq(count($days), 42);
+    eq($days[0]['date'], '2026-11-29');
+    eq($days[41]['date'], '2027-01-09');
+    $long = calendar_days(cal_fixture(), null, '2026-11-29', '2027-06-01');
+    eq(count($long), 42);
+    $short = calendar_days(cal_fixture(), null, '2026-12-20', '2026-12-20');
+    eq(count($short), 1);
+});
+
+test('calendar range: weekly recurring event is expanded across the whole month grid', function () {
+    $days = calendar_days(cal_fixture(), null, '2026-11-29', '2027-01-09');
+    $gym = array();
+    foreach ($days as $d) {
+        if (in_array('Gym', cal_titles($d), true)) {
+            $gym[] = $d['date'];
+        }
+    }
+    // Weekly TU,TH from 2026-12-01, with EXDATE on 2026-12-10.
+    eq($gym, array('2026-12-01', '2026-12-03', '2026-12-08', '2026-12-15', '2026-12-17', '2026-12-22', '2026-12-24', '2026-12-29', '2026-12-31', '2027-01-05', '2027-01-07'));
+});
+
+test('calendar range: default 3-day window unchanged, date parsing', function () {
+    $days = calendar_days(cal_fixture(), '2026-12-08');
+    eq(count($days), 3);
+    eq($days[0]['label'], 'Today');
+    ok(cal_parse_date('2026-12-08') !== null);
+    ok(cal_parse_date('2026-02-30') === null);
+    ok(cal_parse_date('12/08/2026') === null);
+    ok(cal_parse_date(null) === null);
+});

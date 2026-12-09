@@ -312,24 +312,59 @@ function cal_occurrences($e, $untilTs)
 // Local-midnight boundaries for the 3-day window starting on $today (Y-m-d in app tz).
 function cal_window_days($today = null)
 {
+    return cal_range_days($today, null, 3);
+}
+
+// Longest range a request may ask for (a 6-week month grid).
+define('CAL_MAX_RANGE_DAYS', 42);
+
+// Parse a Y-m-d date in the app timezone, or null if invalid.
+function cal_parse_date($s)
+{
+    if (!is_string($s) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $s)) {
+        return null;
+    }
+    $d = DateTimeImmutable::createFromFormat('!Y-m-d', $s, cal_app_tz());
+    return ($d && $d->format('Y-m-d') === $s) ? $d : null;
+}
+
+// Local-midnight boundaries for each day from $start through $end (inclusive, Y-m-d).
+// Null $start = today; null $end = $start + $defaultCount - 1 days. Capped at CAL_MAX_RANGE_DAYS.
+// Labels "Today", "Tomorrow", "Day after tomorrow" are relative to today.
+function cal_range_days($start = null, $end = null, $defaultCount = 3)
+{
     $tz = cal_app_tz();
-    $start = $today ? new DateTimeImmutable($today . ' 00:00:00', $tz) : new DateTimeImmutable('today', $tz);
-    $days = array();
+    $today = new DateTimeImmutable('today', $tz);
+    $s = $start ? new DateTimeImmutable($start . ' 00:00:00', $tz) : $today;
+    $e = $end ? new DateTimeImmutable($end . ' 00:00:00', $tz) : $s->modify('+' . ($defaultCount - 1) . ' days');
+    if ($e < $s) {
+        $e = $s;
+    }
+    $maxEnd = $s->modify('+' . (CAL_MAX_RANGE_DAYS - 1) . ' days');
+    if ($e > $maxEnd) {
+        $e = $maxEnd;
+    }
     $labels = array('Today', 'Tomorrow', 'Day after tomorrow');
-    for ($i = 0; $i < 3; $i++) {
-        $d = $start->modify('+' . $i . ' days');
-        $days[] = array('date' => $d->format('Y-m-d'), 'label' => $labels[$i], 'start' => $d, 'end' => $d->modify('+1 day'));
+    $days = array();
+    $d = $s;
+    $guard = 0;
+    while ($d <= $e && $guard++ < CAL_MAX_RANGE_DAYS) {
+        $rel = (int) $today->diff($d)->format('%r%a');
+        $days[] = array('date' => $d->format('Y-m-d'), 'label' => isset($labels[$rel]) ? $labels[$rel] : '', 'start' => $d, 'end' => $d->modify('+1 day'));
+        $d = $d->modify('+1 day');
     }
     return $days;
 }
 
-// Main: ICS text -> array of 3 days, each with sorted events.
-function calendar_days($icsText, $today = null)
+// Main: ICS text -> array of days, each with sorted events.
+// Default window: 3 days starting on $today. With $start/$end (Y-m-d, inclusive): that range, capped at 6 weeks.
+function calendar_days($icsText, $today = null, $start = null, $end = null)
 {
     $tz = cal_app_tz();
-    $days = cal_window_days($today);
+    $days = ($start !== null || $end !== null) ? cal_range_days($start !== null ? $start : $today, $end) : cal_window_days($today);
     $winStart = $days[0]['start']->getTimestamp();
-    $winEnd = $days[2]['end']->getTimestamp();
+    $winEnd = $days[count($days) - 1]['end']->getTimestamp();
+    $winEnd = $days[count($days) - 1]['end']->getTimestamp();
 
     $events = array();
     foreach (ics_events($icsText) as $props) {
