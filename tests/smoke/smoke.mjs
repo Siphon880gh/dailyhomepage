@@ -232,7 +232,7 @@ check('stocks: failed manual refresh keeps cached quotes + stale notice', async 
 });
 
 // Calendar: setup input when not configured; save stores the URL in IndexedDB and POSTs it
-check('calendar: not-configured input, invalid URL rejected, save stores URL and requests calendar', async (p) => {
+check('calendar: not-configured setup form, invalid URL rejected, adding a calendar stores it and requests it', async (p) => {
   const inner = `document.querySelector('[data-module="calendar"] .card-inner')`;
   const days = [{ date: '2026-12-08', label: 'Today', weekday: 'Tue', events: [{ title: 'Mock event', location: 'Zoom', allDay: false, start: '2026-12-08T09:00:00-08:00', end: '2026-12-08T10:00:00-08:00' }] },
     { date: '2026-12-09', label: 'Tomorrow', weekday: 'Wed', events: [] }, { date: '2026-12-10', label: 'Day after tomorrow', weekday: 'Thu', events: [] }];
@@ -244,35 +244,30 @@ check('calendar: not-configured input, invalid URL rejected, save stores URL and
       if (!String(u).includes('api/calendar.php')) return f(u, o);
       const body = o && o.body ? JSON.parse(o.body) : null;
       window.__calReqs.push({ method: (o && o.method) || 'GET', url: String(u), body });
-      if (body && body.url) return Promise.resolve(new Response(JSON.stringify({ ok: true, configured: true, source: 'app', timezone: 'America/Los_Angeles', days: ${JSON.stringify(days)} }), { status: 200 }));
-      return f(u, o);
+      if (body && body.calendars && body.calendars.length) return Promise.resolve(new Response(JSON.stringify({ ok: true, configured: true, source: 'app', timezone: 'America/Los_Angeles', days: ${JSON.stringify(days)}, calendars: body.calendars.map((c) => ({ id: c.id, ok: true })) }), { status: 200 }));
+      return Promise.resolve(new Response(JSON.stringify({ ok: false, configured: false, error: 'not_configured' }), { status: 200 }));
     };
     return true;
   })()`);
   await p.evaluate(`(async () => { await window.dh.db.setSetting('calendar.icsUrl', ''); await window.dh.shell.refresh('calendar'); return true; })()`);
   await p.waitFor(`${inner} && ${inner}.dataset.calendar`);
-  const envConfigured = (await p.evaluate(`fetch('api/calendar.php').then((r) => r.json())`)).error !== 'not_configured';
-  if (!envConfigured) {
-    const setup = await p.evaluate(`({ cal: ${inner}.dataset.calendar, input: !!document.querySelector('[data-module="calendar"] .cal-setup-form input[name="calendar-url"]'), save: !!document.querySelector('[data-module="calendar"] .cal-setup-form .calendar-save'), steps: document.querySelector('[data-module="calendar"]').innerText.includes('Secret address in iCal format') })`);
-    if (setup.cal !== 'not-configured' || !setup.input || !setup.save || !setup.steps) throw new Error('setup form missing: ' + JSON.stringify(setup));
-    // Invalid URL is rejected client-side and not stored.
-    await p.evaluate(`(() => { const f = document.querySelector('[data-module="calendar"] .cal-setup-form'); f.querySelector('input').value = 'https://evil.example.com/x'; f.requestSubmit(); return true; })()`);
-    await p.waitFor(`!document.querySelector('[data-module="calendar"] .cal-form-msg').hidden`);
-    if (await p.evaluate(`window.dh.db.getSetting('calendar.icsUrl', '')`)) throw new Error('invalid URL was stored');
-    // Valid URL: stored and sent in POST body.
-    await p.evaluate(`(() => { const f = document.querySelector('[data-module="calendar"] .cal-setup-form'); f.querySelector('input').value = 'https://calendar.google.com/calendar/ical/smoke/private-x/basic.ics'; f.requestSubmit(); return true; })()`);
-  } else {
-    await p.evaluate(`(async () => { await window.dh.db.setSetting('calendar.icsUrl', 'https://calendar.google.com/calendar/ical/smoke/private-x/basic.ics'); await window.dh.shell.refresh('calendar'); return true; })()`);
-  }
+  // Start clean: no calendars saved (old or new key).
+  await p.evaluate(`(async () => { await window.dh.db.delete('settings', 'calendar.icsUrl'); await window.dh.db.delete('settings', 'calendar.calendars'); await window.dh.shell.refresh('calendar'); return true; })()`);
+  await p.waitFor(`${inner} && ${inner}.dataset.calendar === 'not-configured'`);
+  const setup = await p.evaluate(`({ input: !!document.querySelector('[data-module="calendar"] .cal-setup-form input[name="calendar-url"]'), name: !!document.querySelector('[data-module="calendar"] .cal-setup-form input[name="calendar-name"]'), save: !!document.querySelector('[data-module="calendar"] .cal-setup-form .calendar-save'), steps: document.querySelector('[data-module="calendar"]').innerText.includes('Secret address in iCal format') })`);
+  if (!setup.input || !setup.name || !setup.save || !setup.steps) throw new Error('setup form missing: ' + JSON.stringify(setup));
+  // Invalid URL is rejected client-side and not stored.
+  await p.evaluate(`(() => { const f = document.querySelector('[data-module="calendar"] .cal-add-form'); f.querySelector('input[name="calendar-url"]').value = 'https://evil.example.com/x'; f.requestSubmit(); return true; })()`);
+  await p.waitFor(`!document.querySelector('[data-module="calendar"] .cal-form-msg').hidden`);
+  if ((await p.evaluate(`window.dh.db.getSetting('calendar.calendars', [])`)).length) throw new Error('invalid URL was stored');
+  // Valid URL: stored in the calendar list and sent in the POST body.
+  await p.evaluate(`(() => { const f = document.querySelector('[data-module="calendar"] .cal-add-form'); f.querySelector('input[name="calendar-name"]').value = 'Work'; f.querySelector('input[name="calendar-url"]').value = 'https://calendar.google.com/calendar/ical/smoke/private-x/basic.ics'; f.requestSubmit(); return true; })()`);
   await p.waitFor(`${inner} && ${inner}.dataset.calendar === 'ready' && document.querySelectorAll('[data-module="calendar"] .cal-day').length === 3`);
-  const stored = await p.evaluate(`window.dh.db.getSetting('calendar.icsUrl', '')`);
-  if (stored !== 'https://calendar.google.com/calendar/ical/smoke/private-x/basic.ics') throw new Error('URL not stored: ' + stored);
-  const reqs = await p.evaluate(`window.__calReqs.filter((r) => r.body && r.body.url)`);
-  if (!reqs.length || reqs.some((r) => r.method !== 'POST' || r.url.includes('calendar.google.com'))) throw new Error('URL not sent via POST body: ' + JSON.stringify(reqs));
-  // Gear panel can clear the saved URL.
-  const cleared = await p.evaluate(`!!document.querySelector('[data-module="calendar"] .calendar-clear')`);
-  if (!cleared) throw new Error('no Clear button in settings panel');
-  await p.evaluate(`(async () => { await window.dh.db.setSetting('calendar.icsUrl', ''); await window.dh.shell.refresh('calendar'); return true; })()`);
+  const stored = await p.evaluate(`window.dh.db.getSetting('calendar.calendars', [])`);
+  if (stored.length !== 1 || stored[0].name !== 'Work' || stored[0].url !== 'https://calendar.google.com/calendar/ical/smoke/private-x/basic.ics' || stored[0].enabled !== true) throw new Error('calendar not stored: ' + JSON.stringify(stored));
+  const reqs = await p.evaluate(`window.__calReqs.filter((r) => r.body && r.body.calendars && r.body.calendars.length)`);
+  if (!reqs.length || reqs.some((r) => r.method !== 'POST' || r.url.includes('calendar.google.com'))) throw new Error('calendars not sent via POST body: ' + JSON.stringify(reqs));
+  await p.evaluate(`(async () => { await window.dh.db.delete('settings', 'calendar.calendars'); return true; })()`);
   return true;
 });
 
@@ -622,6 +617,90 @@ check('news pins: popover shows type; switch asks to confirm; Cancel keeps type;
   await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await p.waitFor(`!document.querySelector('.pin-type-popover')`);
   await p.evaluate(`localStorage.removeItem('dh.news.pins'), true`);
+  return true;
+});
+
+// Multiple calendars: colors, enable toggle, delete confirmation, migration from the old single URL
+const multiMock = `(() => {
+    if (window.__multiMock) return true;
+    window.__multiMock = true;
+    const f = window.fetch;
+    window.fetch = (u, o) => {
+      if (!String(u).includes('api/calendar.php')) return f(u, o);
+      const body = o && o.body ? JSON.parse(o.body) : {};
+      const cals = body.calendars || [];
+      const mk = (date, label, weekday, events) => ({ date, label, weekday, events });
+      const evs = {
+        work: { title: 'Work standup', location: '', allDay: false, start: '2026-12-08T09:00:00-08:00', end: '2026-12-08T09:30:00-08:00', calendarId: 'work' },
+        home: { title: 'Home dinner', location: '', allDay: false, start: '2026-12-08T18:00:00-08:00', end: '2026-12-08T19:00:00-08:00', calendarId: 'home' },
+      };
+      const events = cals.map((c) => evs[c.id]).filter(Boolean);
+      const days = [mk('2026-12-08', 'Today', 'Tue', events), mk('2026-12-09', 'Tomorrow', 'Wed', []), mk('2026-12-10', 'Day after tomorrow', 'Thu', [])];
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, configured: true, source: 'app', timezone: 'America/Los_Angeles', days, calendars: cals.map((c) => ({ id: c.id, ok: true })) }), { status: 200 }));
+    };
+    return true;
+  })()`;
+const twoCals = [
+  { id: 'work', name: 'Work', url: 'https://calendar.google.com/calendar/ical/work/private-aaaaaaaaaaaaaaaaaaaa/basic.ics', color: '#3b6fd8', enabled: true },
+  { id: 'home', name: 'Home', url: 'https://calendar.google.com/calendar/ical/home/private-bbbbbbbbbbbbbbbbbbbb/basic.ics', color: '#c8503f', enabled: true }];
+const seedCals = (list) => `(async () => { await window.dh.db.delete('settings', 'calendar.icsUrl'); await window.dh.db.setSetting('calendar.calendars', ${JSON.stringify(list)}); await window.dh.shell.refresh('calendar'); return true; })()`;
+const eventColors = `(() => { const out = {}; for (const li of document.querySelectorAll('[data-module="calendar"] .cal-event')) out[li.dataset.calendar] = getComputedStyle(li).borderLeftColor; return out; })()`;
+const openGear = async (p) => {
+  await p.evaluate(`(() => { const g = document.querySelector('[data-module="calendar"] .calendar-gear'); if (g.getAttribute('aria-expanded') !== 'true') g.click(); return true; })()`);
+  await p.waitFor(`!!document.querySelector('[data-module="calendar"] .calendar-manage') && !document.querySelector('[data-module="calendar"] .calendar-manage').hidden`);
+};
+
+check('multiple calendars: events from both calendars render in distinct colors; disabling one hides its events and survives reload', async (p) => {
+  await p.evaluate(multiMock);
+  await p.evaluate(seedCals(twoCals));
+  await p.waitFor(`document.querySelectorAll('[data-module="calendar"] .cal-event').length === 2`);
+  const colors = await p.evaluate(eventColors);
+  if (!colors.work || !colors.home || colors.work === colors.home) throw new Error('colors: ' + JSON.stringify(colors));
+  await openGear(p);
+  const rows = await p.evaluate(`[...document.querySelectorAll('[data-module="calendar"] .cal-manage-row')].map((r) => ({ id: r.dataset.id, name: r.querySelector('.cal-manage-name').value, url: r.querySelector('.cal-manage-url').textContent, on: r.querySelector('.cal-switch').getAttribute('aria-checked') }))`);
+  if (rows.length !== 2 || rows.some((r) => r.url.includes('private-'))) throw new Error('manage rows: ' + JSON.stringify(rows));
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-manage-row[data-id="home"] .cal-switch').click(), true`);
+  await p.waitFor(`document.querySelectorAll('[data-module="calendar"] .cal-event').length === 1`);
+  const after = await p.evaluate(`[...document.querySelectorAll('[data-module="calendar"] .cal-event')].map((li) => li.dataset.calendar)`);
+  if (JSON.stringify(after) !== JSON.stringify(['work'])) throw new Error('after disable: ' + JSON.stringify(after));
+  const src = '(() => {' + multiMock + '})();';
+  await p.send('Page.addScriptToEvaluateOnNewDocument', { source: src });
+  await p.reload();
+  await p.waitFor(`document.querySelectorAll('[data-module="calendar"] .cal-event').length >= 1`, 20000);
+  const reloaded = await p.evaluate(`[...document.querySelectorAll('[data-module="calendar"] .cal-event')].map((li) => li.dataset.calendar)`);
+  if (JSON.stringify(reloaded) !== JSON.stringify(['work'])) throw new Error('after reload: ' + JSON.stringify(reloaded));
+  const saved = await p.evaluate(`window.dh.db.getSetting('calendar.calendars', [])`);
+  if (saved.find((c) => c.id === 'home').enabled !== false) throw new Error('disabled state not saved');
+  return true;
+});
+
+check('multiple calendars: delete asks for confirmation; Cancel keeps it; Confirm removes it', async (p) => {
+  await openGear(p);
+  const count = () => `document.querySelectorAll('[data-module="calendar"] .cal-manage-row').length`;
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-manage-row[data-id="home"] .cal-manage-delete').click(), true`);
+  await p.waitFor(`!!document.querySelector('[data-module="calendar"] .cal-manage-confirm[data-id="home"]')`);
+  const q = await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-manage-confirm').innerText`);
+  if (!q.includes('Delete “Home”?')) throw new Error('confirm text: ' + q);
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-delete-cancel').click(), true`);
+  await p.waitFor(`!document.querySelector('[data-module="calendar"] .cal-manage-confirm')`);
+  if ((await p.evaluate(count())) !== 2) throw new Error('Cancel deleted a calendar');
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-manage-row[data-id="home"] .cal-manage-delete').click(), true`);
+  await p.waitFor(`!!document.querySelector('[data-module="calendar"] .cal-manage-confirm[data-id="home"]')`);
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-delete-confirm').click(), true`);
+  await p.waitFor(`${count()} === 1`);
+  const saved = await p.evaluate(`window.dh.db.getSetting('calendar.calendars', [])`);
+  if (saved.length !== 1 || saved[0].id !== 'work') throw new Error('saved after delete: ' + JSON.stringify(saved));
+  return true;
+});
+
+check('multiple calendars: old single icsUrl migrates into the first calendar and the old key is removed', async (p) => {
+  await p.evaluate(`(async () => { await window.dh.db.delete('settings', 'calendar.calendars'); await window.dh.db.setSetting('calendar.icsUrl', 'https://calendar.google.com/calendar/ical/legacy/private-cccccccccccccccccccc/basic.ics'); await window.dh.shell.refresh('calendar'); return true; })()`);
+  await p.waitFor(`document.querySelector('[data-module="calendar"] .card-inner')?.dataset.calendar === 'ready'`);
+  const list = await p.evaluate(`window.dh.db.getSetting('calendar.calendars', null)`);
+  const old = await p.evaluate(`window.dh.db.getSetting('calendar.icsUrl', null)`);
+  if (!Array.isArray(list) || list.length !== 1 || list[0].name !== 'My calendar' || list[0].enabled !== true || !list[0].url.includes('/legacy/')) throw new Error('migrated list: ' + JSON.stringify(list));
+  if (old !== null) throw new Error('old key still present');
+  await p.evaluate(`(async () => { await window.dh.db.delete('settings', 'calendar.calendars'); return true; })()`);
   return true;
 });
 

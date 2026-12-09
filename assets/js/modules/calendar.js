@@ -1,7 +1,7 @@
 import { h, emptyState, button, iconButton, settingsToggle, field, icon, segmented } from '../dom.js';
 import { isAllowedCalendarUrl } from '../lib/calendarUrl.js';
+import { PALETTE, MAX_CALENDARS, loadCalendars, saveCalendars, newId, nextColor, maskUrl } from '../lib/calendars.js';
 
-const SETTING = 'calendar.icsUrl';
 const VIEW_SETTING = 'calendar.expandedView'; // 'days' (3-day grid) | 'weeks' (2 weeks) | 'month'
 const EXPANDED_VIEWS = ['days', 'weeks', 'month'];
 
@@ -18,12 +18,12 @@ function dayHeading(day) {
   return h('h3', { class: 'cal-day-head' }, h('span', {}, day.label), h('span', { class: 'cal-day-date' }, `${day.weekday}, ${date}`));
 }
 
-function eventRow(ev, tz) {
+function eventRow(ev, tz, colorOf = () => null) {
   const fmt = timeFmt(tz);
   const time = ev.allDay ? 'All day'
     : ev.start === ev.end ? fmt.format(new Date(ev.start))
       : `${fmt.format(new Date(ev.start))} – ${fmt.format(new Date(ev.end))}`;
-  return h('li', { class: 'cal-event' + (ev.allDay ? ' is-allday' : '') },
+  return h('li', { class: 'cal-event' + (ev.allDay ? ' is-allday' : ''), style: colorStyle(colorOf, ev), dataset: { calendar: ev.calendarId || null } },
     h('span', { class: 'cal-time' }, time),
     h('span', { class: 'cal-title' }, h('span', {}, ev.title), ev.location ? h('span', { class: 'cal-location' }, ev.location) : null));
 }
@@ -32,40 +32,103 @@ const instructions = () => h('ol', { class: 'small cal-setup' },
   h('li', {}, 'In Google Calendar: Settings → your calendar → Integrate calendar → copy “Secret address in iCal format”'),
   h('li', {}, 'Paste it here and Save. It is stored in this browser only.'));
 
-// URL form used both for first-time setup and in the gear panel.
-function urlForm(ctx, savedUrl, { setup = false } = {}) {
-  const input = h('input', { type: 'url', name: 'calendar-url', class: 'grow', placeholder: 'https://calendar.google.com/calendar/ical/…/basic.ics', value: savedUrl, autocomplete: 'off', spellcheck: 'false' });
+// Gear panel / setup: manage several calendars (name, color, enabled, delete) and add new ones.
+function calendarsPanel(ctx, calendars, { setup = false } = {}) {
+  let confirmingId = null;
+  const listEl = h('div', { class: 'cal-manage-list' });
+  const persist = async (next) => {
+    calendars = next;
+    await saveCalendars(ctx.db, next);
+    settingsOpen = !setup; // keep the gear panel open after a change
+    forceRefresh = true;
+    rangeCache.clear();
+    ctx.reload();
+  };
+
+  function row(cal) {
+    const swatches = h('div', { class: 'cal-swatches', role: 'radiogroup', 'aria-label': `Color for ${cal.name}` },
+      PALETTE.map((p) => h('button', {
+        type: 'button', role: 'radio', class: 'cal-swatch' + (p.value === cal.color ? ' is-selected' : ''),
+        style: `--swatch:${p.value}`, 'aria-label': p.id, 'aria-checked': String(p.value === cal.color), title: p.id,
+        onclick: () => persist(calendars.map((c) => (c.id === cal.id ? { ...c, color: p.value } : c))),
+      })));
+    const name = h('input', {
+      type: 'text', class: 'cal-manage-name', value: cal.name, maxlength: '60', 'aria-label': 'Calendar name',
+      onchange: (e) => {
+        const v = e.target.value.trim();
+        if (v && v !== cal.name) persist(calendars.map((c) => (c.id === cal.id ? { ...c, name: v } : c)));
+        else e.target.value = cal.name;
+      },
+    });
+    const toggle = h('button', {
+      type: 'button', role: 'switch', class: 'cal-switch' + (cal.enabled ? ' is-on' : ''), 'aria-checked': String(cal.enabled),
+      'aria-label': `${cal.enabled ? 'Hide' : 'Show'} ${cal.name}`, title: cal.enabled ? 'Shown' : 'Hidden',
+      onclick: () => persist(calendars.map((c) => (c.id === cal.id ? { ...c, enabled: !c.enabled } : c))),
+    }, h('span', { class: 'cal-switch-knob' }));
+    const del = iconButton('trash', `Delete ${cal.name}`, () => { confirmingId = cal.id; renderList(); }, 'cal-manage-delete');
+
+    const main = h('div', { class: 'cal-manage-row' + (cal.enabled ? '' : ' is-disabled'), dataset: { id: cal.id } },
+      h('span', { class: 'cal-color-dot', style: `--swatch:${cal.color}` }),
+      h('div', { class: 'cal-manage-fields' }, name, h('span', { class: 'cal-manage-url small', title: 'iCal address (hidden)' }, maskUrl(cal.url))),
+      toggle, del);
+
+    if (confirmingId !== cal.id) return h('div', { class: 'cal-manage-item' }, main, swatches);
+    const confirm = h('div', { class: 'cal-manage-confirm', dataset: { id: cal.id } },
+      h('p', { class: 'cal-manage-question' }, `Delete “${cal.name}”?`),
+      h('div', { class: 'pin-pop-actions' },
+        h('button', { type: 'button', class: 'btn small danger cal-delete-confirm', onclick: () => { confirmingId = null; persist(calendars.filter((c) => c.id !== cal.id)); } }, 'Confirm'),
+        h('button', { type: 'button', class: 'btn small cal-delete-cancel', onclick: () => { confirmingId = null; renderList(); } }, 'Cancel')));
+    return h('div', { class: 'cal-manage-item' }, main, confirm);
+  }
+
+  function renderList() {
+    listEl.replaceChildren(...(calendars.length
+      ? calendars.map(row)
+      : [h('p', { class: 'small cal-manage-empty' }, 'No calendars yet.')]));
+  }
+  renderList();
+
+  // Add calendar form
+  const nameInput = h('input', { type: 'text', name: 'calendar-name', placeholder: 'e.g. Work', maxlength: '60' });
+  const urlInput = h('input', { type: 'url', name: 'calendar-url', class: 'grow', placeholder: 'https://calendar.google.com/calendar/ical/…/basic.ics', autocomplete: 'off', spellcheck: 'false' });
   const msg = h('p', { class: 'small cal-form-msg', hidden: true });
-  const save = async (e) => {
+  const full = calendars.length >= MAX_CALENDARS;
+  const add = async (e) => {
     e.preventDefault();
-    const value = input.value.trim();
-    if (!value) {
+    const url = urlInput.value.trim();
+    if (!url) {
       msg.hidden = false;
       msg.textContent = 'Paste your iCal address first.';
       return;
     }
-    if (!isAllowedCalendarUrl(value)) {
+    if (!isAllowedCalendarUrl(url)) {
       msg.hidden = false;
       msg.textContent = 'Use an https Google Calendar iCal address (calendar.google.com) or an https .ics address.';
       return;
     }
-    await ctx.db.setSetting(SETTING, value);
+    if (calendars.some((c) => c.url === url)) {
+      msg.hidden = false;
+      msg.textContent = 'That calendar is already added.';
+      return;
+    }
+    const name = nameInput.value.trim() || `Calendar ${calendars.length + 1}`;
     settingsOpen = !setup;
-    forceRefresh = true;
-    ctx.reload();
+    await persist([...calendars, { id: newId(), name, url, color: nextColor(calendars), enabled: true }]);
   };
-  const clear = async () => {
-    await ctx.db.setSetting(SETTING, '');
-    settingsOpen = false;
-    ctx.reload();
-  };
-  return h('form', { class: 'form calendar-url-form' + (setup ? ' cal-setup-form' : ' settings-panel'), hidden: !setup && !settingsOpen, onsubmit: save },
-    field('Google Calendar iCal address', input),
+  const addForm = h('form', { class: 'form cal-add-form', onsubmit: add },
+    h('p', { class: 'cal-manage-subtitle' }, 'Add calendar'),
+    field('Name', nameInput),
+    field('Google Calendar iCal address', urlInput),
     instructions(),
     msg,
+    full ? h('p', { class: 'small' }, `You can add up to ${MAX_CALENDARS} calendars.`) : null,
     h('div', { class: 'form-actions' },
-      h('button', { type: 'submit', class: 'btn small primary calendar-save' }, 'Save'),
-      savedUrl ? button('Clear', clear, 'btn small calendar-clear') : null));
+      h('button', { type: 'submit', class: 'btn small primary calendar-save', disabled: full }, 'Add calendar')));
+  if (full) addForm.querySelector('button[type="submit"]').disabled = true;
+
+  return h('div', { class: 'calendar-manage' + (setup ? ' cal-setup-form' : ' settings-panel'), hidden: !setup && !settingsOpen },
+    calendars.length || !setup ? listEl : null,
+    addForm);
 }
 
 function errorText(code) {
@@ -88,7 +151,7 @@ function hourText(hour) {
   return hour === 0 ? '12 AM' : hour < 12 ? `${hour} AM` : hour === 12 ? '12 PM' : `${hour - 12} PM`;
 }
 
-function calendarGrid(days, tz, { headings = true } = {}) {
+function calendarGrid(days, tz, { headings = true, colorOf = () => null } = {}) {
   const HOUR_PX = 44;
   // Visible hour range: default 7 AM–9 PM, widened to include every timed event.
   let from = 7, to = 21;
@@ -117,14 +180,14 @@ function calendarGrid(days, tz, { headings = true } = {}) {
       const top = ((startMin - from * 60) / 60) * HOUR_PX;
       const height = Math.max(38, ((endMin - startMin) / 60) * HOUR_PX - 2);
       const time = ev.start === ev.end ? fmt.format(new Date(ev.start)) : `${fmt.format(new Date(ev.start))} – ${fmt.format(new Date(ev.end))}`;
-      return h('div', { class: 'cal-block', style: `top:${Math.max(0, top)}px;height:${height}px` },
+      return h('div', { class: 'cal-block', style: `top:${Math.max(0, top)}px;height:${height}px;${colorStyle(colorOf, ev) || ''}`, dataset: { calendar: ev.calendarId || null } },
         h('span', { class: 'cal-block-time' }, time),
         h('span', { class: 'cal-block-title' }, ev.title),
         ev.location ? h('span', { class: 'cal-block-location' }, ev.location) : null);
     });
     return h('section', { class: 'cal-grid-col', dataset: { date: day.date } },
       h('div', { class: 'cal-grid-allday' },
-        allDay.length ? allDay.map((ev) => h('span', { class: 'cal-allday-chip' }, ev.title, ev.location ? h('span', { class: 'cal-block-location' }, ' · ' + ev.location) : null))
+        allDay.length ? allDay.map((ev) => h('span', { class: 'cal-allday-chip', style: colorStyle(colorOf, ev), dataset: { calendar: ev.calendarId || null } }, ev.title, ev.location ? h('span', { class: 'cal-block-location' }, ' · ' + ev.location) : null))
           : h('span', { class: 'cal-empty' }, 'No all-day events')),
       h('div', { class: 'cal-grid-body', style: `height:${bodyHeight}px` },
         hours.map((_, i) => h('span', { class: 'cal-grid-line', style: `top:${i * HOUR_PX}px` })),
@@ -138,6 +201,34 @@ function calendarGrid(days, tz, { headings = true } = {}) {
     h('div', { class: 'cal-grid-main' }, gutter, columns.map((c) => c.querySelector('.cal-grid-body'))));
 }
 
+
+
+// Inline style carrying the calendar color as --cal-color (CSS falls back to the default pine).
+const colorStyle = (colorOf, ev) => {
+  const c = ev.calendarId ? colorOf(ev.calendarId) : null;
+  return c ? `--cal-color:${c}` : null;
+};
+
+// Map calendarId -> color. App calendars use their saved color; the .env fallback ('env') gets the first palette color.
+function calendarColors(calendars) {
+  const map = new Map(calendars.map((c) => [c.id, c.color]));
+  return (id) => map.get(id) || (calendars.length ? null : PALETTE[0].value);
+}
+
+// Inline warnings naming calendars that failed to load (or are showing a stale copy).
+function calendarWarnings(calendars, r) {
+  const names = new Map(calendars.map((c) => [c.id, c.name]));
+  const out = [];
+  for (const c of r.calendars || []) {
+    if (c.ok && !c.stale) continue;
+    const name = names.get(c.id) || (c.id === 'env' ? 'Calendar from .env' : 'A calendar');
+    const text = c.ok
+      ? `Couldn't refresh “${name}”, so it shows the last saved events.`
+      : `Couldn't load “${name}”: ${c.error || 'unavailable'}`;
+    out.push(h('p', { class: 'notice cal-warning', dataset: { id: c.id } }, icon('alert'), h('span', {}, text)));
+  }
+  return out;
+}
 
 // ---- Expanded month view -------------------------------------------------
 // Expanded-view state (module scope, so it survives quiet re-renders).
@@ -192,10 +283,10 @@ function startTimeShort(iso, tz) {
   return new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit', timeZone: tz }).format(new Date(iso)).replace(':00', '').replace(' ', '').toLowerCase();
 }
 
-async function fetchRange(ctx, savedUrl, start, end, force) {
-  const key = `${savedUrl}|${start}..${end}`;
+async function fetchRange(ctx, requestList, start, end, force) {
+  const key = `${JSON.stringify(requestList)}|${start}..${end}`;
   if (!force && rangeCache.has(key)) return rangeCache.get(key);
-  const r = await ctx.api('api/calendar.php', { body: { url: savedUrl || undefined, start, end, refresh: force || undefined } });
+  const r = await ctx.api('api/calendar.php', { body: { calendars: requestList || undefined, start, end, refresh: force || undefined } });
   if (r && r.ok) rangeCache.set(key, r);
   return r;
 }
@@ -218,7 +309,7 @@ function viewToggle(ctx) {
 }
 
 // Shared by the Month (6 weeks) and 2 weeks views: week-row grid + optional day panel.
-function monthView(ctx, r, view = 'month') {
+function monthView(ctx, r, view = 'month', colorOf = () => null) {
   const tz = r.timezone || undefined;
   const today = todayLocal();
   const byDate = new Map(r.days.map((d) => [d.date, d]));
@@ -263,7 +354,7 @@ function monthView(ctx, r, view = 'month') {
     },
       h('span', { class: 'cal-month-daynum' }, String(Number(date.slice(8, 10)))),
       h('span', { class: 'cal-month-events' },
-        shown.map((ev) => h('span', { class: 'cal-month-event' + (ev.allDay ? ' is-allday' : '') },
+        shown.map((ev) => h('span', { class: 'cal-month-event' + (ev.allDay ? ' is-allday' : ''), style: colorStyle(colorOf, ev), dataset: { calendar: ev.calendarId || null } },
           !ev.allDay && ev.start ? h('span', { class: 'cal-month-event-time' }, startTimeShort(ev.start, tz) + ' ') : null,
           ev.title)),
         more > 0 ? h('span', { class: 'cal-month-more' }, `+${more} more`) : null)));
@@ -293,7 +384,7 @@ function monthView(ctx, r, view = 'month') {
         nav('Previous day', 'chevronLeft', () => move(-1), 'cal-day-prev'),
         nav('Next day', 'chevronRight', () => move(1), 'cal-day-next'),
         nav('Close day', 'x', close, 'cal-day-close')),
-      calendarGrid([day], tz, { headings: false }));
+      calendarGrid([day], tz, { headings: false, colorOf }));
     setEscHandler((e) => {
       if (e.key === 'Escape' && selectedDay) { selectedDay = null; rerender(); }
     });
@@ -311,14 +402,17 @@ export default {
   async render(el, ctx) {
     const force = forceRefresh;
     forceRefresh = false;
-    const savedUrl = (await ctx.db.getSetting(SETTING, '')) || '';
+    const calendars = await loadCalendars(ctx.db);
+    const enabled = calendars.filter((c) => c.enabled);
+    // null = no calendars saved in the app: let the server use the .env fallback.
+    const requestList = calendars.length ? enabled.map((c) => ({ id: c.id, url: c.url })) : null;
 
     const refreshBtn = iconButton('refresh', 'Refresh calendar', () => {
       refreshBtn.classList.add('is-spinning');
       forceRefresh = true;
       ctx.refresh();
     }, 'calendar-refresh');
-    const settings = urlForm(ctx, savedUrl);
+    const settings = calendarsPanel(ctx, calendars);
     const gear = settingsToggle(settings, 'Calendar address');
     gear.classList.add('calendar-gear');
     ctx.setTools(refreshBtn, gear);
@@ -335,8 +429,8 @@ export default {
     let r;
     try {
       r = monthMode
-        ? await fetchRange(ctx, savedUrl, gridRange.start, gridRange.end, force)
-        : await ctx.api('api/calendar.php', { body: { url: savedUrl || undefined, refresh: force || undefined } });
+        ? await fetchRange(ctx, requestList, gridRange.start, gridRange.end, force)
+        : await ctx.api('api/calendar.php', { body: { calendars: requestList || undefined, refresh: force || undefined } });
     } catch (e) {
       r = { ok: false, error: e.message };
     }
@@ -345,7 +439,7 @@ export default {
     if (!r.ok && r.error === 'not_configured') {
       el.dataset.calendar = 'not-configured';
       gear.hidden = true; // the setup form is already on the card
-      el.append(h('p', { class: 'cal-intro' }, 'Connect Google Calendar to see the next 3 days.'), urlForm(ctx, '', { setup: true }));
+      el.append(h('p', { class: 'cal-intro' }, 'Connect Google Calendar to see the next 3 days.'), calendarsPanel(ctx, calendars, { setup: true }));
       return;
     }
     el.append(settings);
@@ -359,17 +453,22 @@ export default {
 
     el.dataset.calendar = 'ready';
     const tz = r.timezone || undefined;
+    const colorOf = calendarColors(calendars);
+    if (r.noneEnabled) {
+      el.append(h('p', { class: 'cal-empty cal-none-enabled' }, 'All calendars are turned off. Turn one on in the calendar settings.'));
+      return;
+    }
     if (ctx.expanded) {
       ctx.setTools(viewToggle(ctx), refreshBtn, gear);
       if (monthMode) {
         // Expanded Month (6-week grid) or 2 weeks view, optional day panel with that day's hour grid.
         el.dataset.view = expandedView;
-        el.append(monthView(ctx, r, expandedView));
+        el.append(monthView(ctx, r, expandedView, colorOf));
       } else {
         // Expanded (full-row) grid: one column per day; all-day events in a top band,
         // then an hour-row grid with timed events placed by start time.
         el.dataset.view = 'grid';
-        el.append(calendarGrid(r.days, tz));
+        el.append(calendarGrid(r.days, tz, { colorOf }));
       }
     } else {
       el.dataset.view = 'list';
@@ -377,10 +476,11 @@ export default {
         el.append(h('section', { class: 'cal-day', dataset: { date: day.date } },
           dayHeading(day),
           day.events.length
-            ? h('ul', { class: 'list cal-events' }, day.events.map((ev) => eventRow(ev, tz)))
+            ? h('ul', { class: 'list cal-events' }, day.events.map((ev) => eventRow(ev, tz, colorOf)))
             : h('p', { class: 'cal-empty' }, 'No events')));
       }
     }
+    el.append(...calendarWarnings(calendars, r));
     if (r.stale) {
       el.append(h('p', { class: 'notice' }, icon('info'), h('span', {}, 'Couldn\'t refresh, so this is the last saved calendar.')));
     }
