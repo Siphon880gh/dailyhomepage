@@ -276,33 +276,51 @@ check('calendar: not-configured input, invalid URL rejected, save stores URL and
   return true;
 });
 
-// Expand to full row: generic toggle on every card, persisted in the layout
+// Expand to full row: toggle visibility depends on Customize mode; expanded state persisted in the layout
 const fullRow = (id) => `(() => { const g = document.getElementById('grid'); const c = document.querySelector('[data-module="${id}"]'); const gs = getComputedStyle(g); const inner = g.clientWidth - parseFloat(gs.paddingLeft) - parseFloat(gs.paddingRight); return { expanded: c.classList.contains('expanded'), ratio: c.getBoundingClientRect().width / inner }; })()`;
+const toggles = `[...document.querySelectorAll('#grid > .card')].filter((c) => c.querySelector('.expand-toggle')).map((c) => c.dataset.module).sort()`;
+const setCustomize = async (p, on) => {
+  await p.evaluate(`document.body.classList.contains('is-customizing') !== ${on} && document.getElementById('customize-toggle').click(), true`);
+  await p.waitFor(`document.body.classList.contains('is-customizing') === ${on} && !!document.querySelector('[data-module="notes"]')`);
+};
 
-check('expand toggle: card becomes full row, persists across reload, collapses back', async (p) => {
+check('expand toggle: outside Customize only Weather and Calendar show it; in Customize all non-search cards do', async (p) => {
+  await setCustomize(p, false);
+  const outside = await p.evaluate(toggles);
+  if (JSON.stringify(outside) !== JSON.stringify(['calendar', 'weather'])) throw new Error('outside Customize toggles: ' + JSON.stringify(outside));
+  await setCustomize(p, true);
+  const inside = await p.evaluate(toggles);
+  const expected = await p.evaluate(`[...document.querySelectorAll('#grid > .card')].map((c) => c.dataset.module).filter((id) => id !== 'search').sort()`);
+  if (JSON.stringify(inside) !== JSON.stringify(expected)) throw new Error('in Customize toggles: ' + JSON.stringify(inside));
+  await setCustomize(p, false);
+  const after = await p.evaluate(toggles);
+  if (JSON.stringify(after) !== JSON.stringify(['calendar', 'weather'])) throw new Error('after leaving Customize toggles: ' + JSON.stringify(after));
+  return true;
+});
+
+check('expand toggle: card expanded in Customize stays full row outside it and across reload, without a toggle', async (p) => {
+  await setCustomize(p, true);
   await p.evaluate(`document.querySelector('[data-module="notes"] .expand-toggle').click(), true`);
   await p.waitFor(`document.querySelector('[data-module="notes"]').classList.contains('expanded')`);
+  await setCustomize(p, false);
   await new Promise((r) => setTimeout(r, 600));
   let m = await p.evaluate(fullRow('notes'));
-  if (m.ratio < 0.98) throw new Error('not full width: ' + JSON.stringify(m));
+  if (!m.expanded || m.ratio < 0.98) throw new Error('not full width outside Customize: ' + JSON.stringify(m));
   await p.reload();
-  await p.waitFor(`!!document.querySelector('[data-module="notes"] .expand-toggle')`);
+  await p.waitFor(`!!document.querySelector('[data-module="notes"]')`);
   await new Promise((r) => setTimeout(r, 600));
   m = await p.evaluate(fullRow('notes'));
   if (!m.expanded || m.ratio < 0.98) throw new Error('expanded state not restored: ' + JSON.stringify(m));
+  if (await p.evaluate(`!!document.querySelector('[data-module="notes"] .expand-toggle')`)) throw new Error('Notes shows expand toggle outside Customize');
+  await setCustomize(p, true);
   const pressed = await p.evaluate(`document.querySelector('[data-module="notes"] .expand-toggle').getAttribute('aria-pressed')`);
   if (pressed !== 'true') throw new Error('toggle aria-pressed ' + pressed);
   await p.evaluate(`document.querySelector('[data-module="notes"] .expand-toggle').click(), true`);
   await p.waitFor(`!document.querySelector('[data-module="notes"]').classList.contains('expanded')`);
+  await setCustomize(p, false);
   await new Promise((r) => setTimeout(r, 600));
   m = await p.evaluate(fullRow('notes'));
   if (m.ratio > 0.9) throw new Error('still full width after collapse: ' + JSON.stringify(m));
-  return true;
-});
-
-check('every non-search card has an expand toggle', async (p) => {
-  const missing = await p.evaluate(`[...document.querySelectorAll('#grid > .card')].filter((c) => c.dataset.module !== 'search' && !c.querySelector('.expand-toggle')).map((c) => c.dataset.module)`);
-  if (missing.length) throw new Error('missing expand toggle: ' + missing.join(','));
   return true;
 });
 
