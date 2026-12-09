@@ -65,14 +65,18 @@ Without a Finnhub key, the Stocks module shows an "add a key" message with these
 
 ### Calendar
 
-The Calendar module reads Google Calendar's private **"Secret address in iCal format"**:
+The Calendar module reads Google Calendar's private **"Secret address in iCal format"**. You can set it inside the app, with no `.env` editing:
 
 1. Open [Google Calendar](https://calendar.google.com/) → **Settings** (gear icon).
 2. Under **Settings for my calendars**, pick the calendar.
 3. Open **Integrate calendar** and copy **Secret address in iCal format**.
-4. Put it in `.env` as `GOOGLE_CALENDAR_ICS_URL=...` and reload the page.
+4. On the Calendar card, paste it into **Google Calendar iCal address** and press **Save**.
 
-Keep this address private: anyone who has it can see that calendar. It stays on the server and is never sent to the browser. Events are shown in Pacific time (`America/Los_Angeles`). The server caches the feed for 5 minutes; the ↻ button on the card fetches it again. Without the address, the card shows a short setup hint.
+To change or remove it later, use the gear (Calendar address) button on the card, then **Save** or **Clear**. The address is stored in this browser's IndexedDB and sent to `api/calendar.php` in a POST body, not in the URL.
+
+Optional fallback: `GOOGLE_CALENDAR_ICS_URL` in `.env`. An address saved in the app takes priority over it.
+
+The server only fetches `https://calendar.google.com/...` addresses, or `https://` addresses ending in `.ics` on a public host. Anything else is rejected, so the endpoint can't be used as an open proxy. Keep this address private: anyone who has it can see that calendar. Events are shown in Pacific time (`America/Los_Angeles`). The server caches the feed for 5 minutes per address and date; the ↻ button on the card fetches it again. If the address can't be fetched or parsed, the card shows the error with Retry and Change address.
 
 ### Chrome history (visit tracking)
 
