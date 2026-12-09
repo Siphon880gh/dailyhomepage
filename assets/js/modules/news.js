@@ -33,6 +33,31 @@ function pinExpiry(p) {
   return hrs > 0 ? `~${hrs}h left` : 'Expiring';
 }
 
+
+// ---- Thumbnails -------------------------------------------------------------
+// Tile for a story: the article image, or the publisher favicon centered in a neutral tile.
+// On image error, swap to the favicon tile.
+function thumbTile(it, cls) {
+  const tile = h('span', { class: 'news-thumb ' + cls, 'aria-hidden': 'true' });
+  const showIcon = () => {
+    tile.classList.add('is-icon');
+    tile.classList.remove('has-image');
+    tile.replaceChildren(it.sourceIcon
+      ? h('img', { src: it.sourceIcon, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' })
+      : h('span', { class: 'news-thumb-letter' }, (it.source || '?').trim().charAt(0).toUpperCase()));
+  };
+  if (it.image) {
+    tile.classList.add('has-image');
+    tile.append(h('img', {
+      src: it.image, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer',
+      onerror: showIcon,
+    }));
+  } else {
+    showIcon();
+  }
+  return tile;
+}
+
 export default {
   id: 'news',
   title: 'News',
@@ -91,6 +116,7 @@ export default {
         title: pinInfo ? pinInfo.title + ' (click for details)' : null,
         onclick: pinInfo ? showPinType : null,
       },
+        !isPinItem ? thumbTile(it, 'news-thumb-square') : null,
         isPinItem
           ? h('div', { class: 'headline' },
             h('a', { class: 'headline-link', href: it.link, target: '_blank', rel: 'noopener' }, h('span', { class: 'headline-title' }, it.title)),
@@ -153,7 +179,16 @@ export default {
 
       const children = [];
       if (page === 'p1' && pins.length > 0) children.push(renderPinsSection());
-      children.push(h('ul', { class: 'list headlines' }, ...pageItems.map(it => makeNewsItem(it))));
+      // The first story with an image on page 1 is the hero; the rest are rows with square thumbnails.
+      const hero = page === 'p1' ? pageItems.find((it) => it.image) : null;
+      if (hero) {
+        children.push(h('a', { class: 'news-hero', href: hero.link, target: '_blank', rel: 'noopener' },
+          thumbTile(hero, 'news-thumb-hero'),
+          h('span', { class: 'headline-title' }, hero.title),
+          h('span', { class: 'meta' }, [hero.source, hero.published ? timeSince(hero.published, now) : ''].filter(Boolean).join(' · '))));
+      }
+      const rest = hero ? pageItems.filter((it) => it !== hero) : pageItems;
+      children.push(h('ul', { class: 'list headlines has-thumbs' }, ...rest.map(it => makeNewsItem(it))));
       if (r.stale && page === 'p1') children.push(h('p', { class: 'meta updated' }, 'Offline. Showing saved headlines.'));
       bodyEl.replaceChildren(...children);
     }
