@@ -1208,7 +1208,6 @@ a.headline:hover .headline-title { color: var(--pine-ink); text-decoration: unde
 @media (max-width: 900px) {
   .cal-month-layout.has-panel { grid-template-columns: minmax(0, 1fr); }
 }
-.cal-month.is-two-weeks .cal-month-day { min-height: 180px; }
 
 /* News thumbnails: uniform square thumbnails beside each story, with a hover preview popover. */
 .news-thumb { display: flex; align-items: center; justify-content: center; overflow: hidden; flex: none; background: var(--surface-2); border: 1px solid var(--line); }

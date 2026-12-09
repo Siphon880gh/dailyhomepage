@@ -471,6 +471,26 @@ check('calendar 2 weeks: renders 14 cells from Sunday, prev/next move 14 days, c
   return true;
 });
 
+check('calendar 2 weeks: compact day cells match the Month cell height and 3-event cap', async (p) => {
+  const measure = `(() => {
+    const cell = document.querySelector('[data-module="calendar"] .cal-month-day[data-date="2026-12-08"]');
+    return { h: Math.round(cell.getBoundingClientRect().height), minH: getComputedStyle(cell).minHeight,
+      evs: cell.querySelectorAll('.cal-month-event').length, more: cell.querySelector('.cal-month-more')?.textContent || null };
+  })()`;
+  await p.evaluate(clickView('weeks'));
+  await p.waitFor(`document.querySelector('[data-module="calendar"] .card-inner')?.dataset.view === 'weeks'`);
+  const weeks = await p.evaluate(measure);
+  await p.evaluate(clickView('month'));
+  await p.waitFor(`document.querySelector('[data-module="calendar"] .card-inner')?.dataset.view === 'month'`);
+  const month = await p.evaluate(measure);
+  if (weeks.h !== month.h || weeks.minH !== month.minH) throw new Error('cell height differs ' + JSON.stringify({ weeks, month }));
+  if (weeks.evs !== 3 || weeks.more !== '+1 more') throw new Error('2-week cell events ' + JSON.stringify(weeks));
+  if (month.evs !== weeks.evs || month.more !== weeks.more) throw new Error('event cap differs ' + JSON.stringify({ weeks, month }));
+  await p.evaluate(clickView('weeks'));
+  await p.waitFor(`document.querySelector('[data-module="calendar"] .card-inner')?.dataset.view === 'weeks'`);
+  return true;
+});
+
 check('calendar 2 weeks: view choice persists across reload', async (p) => {
   const src = '(() => {' + calMock(monthDays) + '})();';
   await p.send('Page.addScriptToEvaluateOnNewDocument', { source: src });

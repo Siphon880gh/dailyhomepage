@@ -316,7 +316,7 @@ function monthView(ctx, r, view = 'month', colorOf = () => null) {
   const twoWeeks = view === 'weeks';
   const { start, end } = twoWeeks ? twoWeekRange(weeksStart) : monthGridRange(monthAnchor);
   const cellCount = twoWeeks ? 14 : 42;
-  const maxEvents = twoWeeks ? 6 : 3;
+  const maxEvents = 3; // Month and 2 weeks share the compact cell
   const monthKey = monthAnchor.slice(0, 7);
   const rerender = () => ctx.refresh();
 
