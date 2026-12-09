@@ -83,6 +83,47 @@ try {
   const png = await p.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip });
   writeFileSync(new URL('expanded-weather-calendar.png', out), Buffer.from(png.data, 'base64'));
   console.log('wrote docs/screenshots/expanded-weather-calendar.png');
+
+  // Calendar month view with the day panel open, cropped to the Calendar card.
+  const monthEvents = [
+    ...days,
+    { date: '2026-12-03', label: '', weekday: 'Thu', events: [{ title: 'Sprint planning', location: '', allDay: false, start: '2026-12-03T11:00:00-08:00', end: '2026-12-03T12:00:00-08:00' }] },
+    { date: '2026-12-14', label: '', weekday: 'Mon', events: [{ title: 'Conference', location: '', allDay: true, start: null, end: null }] },
+    { date: '2026-12-15', label: '', weekday: 'Tue', events: [{ title: 'Conference', location: '', allDay: true, start: null, end: null }, { title: 'Team lunch', location: '', allDay: false, start: '2026-12-15T12:00:00-08:00', end: '2026-12-15T13:00:00-08:00' }] },
+    { date: '2026-12-18', label: '', weekday: 'Fri', events: [{ title: 'Demo', location: '', allDay: false, start: '2026-12-18T15:00:00-08:00', end: '2026-12-18T16:00:00-08:00' }, { title: 'Retro', location: '', allDay: false, start: '2026-12-18T16:00:00-08:00', end: '2026-12-18T16:30:00-08:00' }] },
+    { date: '2026-12-24', label: '', weekday: 'Thu', events: [{ title: 'Office closed', location: '', allDay: true, start: null, end: null }] }];
+  await p.evaluate(`(() => {
+    const f = window.fetch;
+    window.fetch = (u, o) => {
+      if (!String(u).includes('api/calendar.php')) return f(u, o);
+      const body = o && o.body ? JSON.parse(o.body) : {};
+      const known = ${JSON.stringify(monthEvents)};
+      let out = known.slice(0, 3);
+      if (body.start && body.end) {
+        out = [];
+        for (let d = new Date(body.start + 'T12:00:00Z'); d.toISOString().slice(0, 10) <= body.end; d.setUTCDate(d.getUTCDate() + 1)) {
+          const date = d.toISOString().slice(0, 10);
+          out.push(known.find((x) => x.date === date) || { date, label: '', weekday: '', events: [] });
+        }
+      }
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, configured: true, source: 'app', timezone: 'America/Los_Angeles', days: out }), { status: 200 }));
+    };
+    return true;
+  })()`);
+  await p.evaluate(`(() => { const s = document.createElement('style'); s.textContent = '#grid > .card:not([data-module="calendar"]) { display: none !important; }'; document.head.append(s); return true; })()`);
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .calendar-view-toggle .segmented-option[data-value="month"]').click(), true`);
+  await p.waitFor(`document.querySelector('[data-module="calendar"] .card-inner')?.dataset.view === 'month'`, 20000);
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-month-day[data-date="2026-12-08"]').click(), true`);
+  await p.waitFor(`!!document.querySelector('[data-module="calendar"] .cal-day-panel .cal-grid')`, 20000);
+  await new Promise((r) => setTimeout(r, 800));
+  const mclip = await p.evaluate(`(() => {
+    const b = document.querySelector('[data-module="calendar"]').getBoundingClientRect();
+    const pad = 12;
+    return { x: b.left + scrollX - pad, y: b.top + scrollY - pad, width: b.width + pad * 2, height: b.height + pad * 2, scale: 1 };
+  })()`);
+  const mpng = await p.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: mclip });
+  writeFileSync(new URL('calendar-month.png', out), Buffer.from(mpng.data, 'base64'));
+  console.log('wrote docs/screenshots/calendar-month.png');
 } finally {
   await p.close();
 }
