@@ -124,6 +124,22 @@ try {
   const mpng = await p.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: mclip });
   writeFileSync(new URL('calendar-month.png', out), Buffer.from(mpng.data, 'base64'));
   console.log('wrote docs/screenshots/calendar-month.png');
+
+  // Calendar 2 weeks view with the day panel open.
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-day-close')?.click(), true`);
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .calendar-view-toggle .segmented-option[data-value="weeks"]').click(), true`);
+  await p.waitFor(`document.querySelector('[data-module="calendar"] .card-inner')?.dataset.view === 'weeks'`, 20000);
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-month-day[data-date="2026-12-08"]').click(), true`);
+  await p.waitFor(`!!document.querySelector('[data-module="calendar"] .cal-day-panel .cal-grid')`, 20000);
+  await new Promise((r) => setTimeout(r, 800));
+  const wclip = await p.evaluate(`(() => {
+    const b = document.querySelector('[data-module="calendar"]').getBoundingClientRect();
+    const pad = 12;
+    return { x: b.left + scrollX - pad, y: b.top + scrollY - pad, width: b.width + pad * 2, height: b.height + pad * 2, scale: 1 };
+  })()`);
+  const wpng = await p.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: wclip });
+  writeFileSync(new URL('calendar-2weeks.png', out), Buffer.from(wpng.data, 'base64'));
+  console.log('wrote docs/screenshots/calendar-2weeks.png');
 } finally {
   await p.close();
 }
