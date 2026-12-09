@@ -151,7 +151,7 @@ function hourText(hour) {
   return hour === 0 ? '12 AM' : hour < 12 ? `${hour} AM` : hour === 12 ? '12 PM' : `${hour - 12} PM`;
 }
 
-function calendarGrid(days, tz, { headings = true, colorOf = () => null } = {}) {
+function calendarGrid(days, tz, { headings = true, colorOf = () => null, range = null } = {}) {
   const HOUR_PX = 44;
   // Visible hour range: default 7 AM–9 PM, widened to include every timed event.
   let from = 7, to = 21;
@@ -162,6 +162,8 @@ function calendarGrid(days, tz, { headings = true, colorOf = () => null } = {}) 
       to = Math.max(to, Math.ceil(minutesInDay(ev.end, day.date, tz) / 60));
     }
   }
+  // A fixed range (a part of the day, or the full day) replaces the 7 AM–9 PM widening.
+  if (range) [from, to] = range;
   from = Math.max(0, from);
   to = Math.min(24, Math.max(to, from + 1));
   const hours = Array.from({ length: to - from }, (_, i) => from + i);
@@ -177,8 +179,16 @@ function calendarGrid(days, tz, { headings = true, colorOf = () => null } = {}) 
     const blocks = timed.map((ev) => {
       const startMin = minutesInDay(ev.start, day.date, tz);
       const endMin = Math.max(minutesInDay(ev.end, day.date, tz), startMin + 30);
-      const top = ((startMin - from * 60) / 60) * HOUR_PX;
-      const height = Math.max(38, ((endMin - startMin) / 60) * HOUR_PX - 2);
+      let top = ((startMin - from * 60) / 60) * HOUR_PX;
+      let height = Math.max(38, ((endMin - startMin) / 60) * HOUR_PX - 2);
+      if (range) {
+        // Clip events that start before or end after the visible range (e.g. span two parts of the day).
+        if (endMin <= from * 60 || startMin >= to * 60) return null;
+        const clipTop = Math.max(0, top);
+        const clipBottom = Math.min(bodyHeight, top + height);
+        top = clipTop;
+        height = Math.max(14, clipBottom - clipTop);
+      }
       const time = ev.start === ev.end ? fmt.format(new Date(ev.start)) : `${fmt.format(new Date(ev.start))} – ${fmt.format(new Date(ev.end))}`;
       return h('div', { class: 'cal-block', style: `top:${Math.max(0, top)}px;height:${height}px;${colorStyle(colorOf, ev) || ''}`, dataset: { calendar: ev.calendarId || null } },
         h('span', { class: 'cal-block-time' }, time),
@@ -202,6 +212,88 @@ function calendarGrid(days, tz, { headings = true, colorOf = () => null } = {}) 
 }
 
 
+
+// ---- Expanded 3-day grid: parts of the day --------------------------------
+// Overnight 12–7 AM, Morning 7 AM–12 PM, Afternoon 12–5 PM, Evening 5 PM–12 AM. The expanded 3-day grid
+// shows one part at a time (or all four stacked via "Show all").
+const DAY_PARTS = [
+  { id: 'overnight', label: 'Overnight', from: 0, to: 7 },
+  { id: 'morning', label: 'Morning', from: 7, to: 12 },
+  { id: 'afternoon', label: 'Afternoon', from: 12, to: 17 },
+  { id: 'evening', label: 'Evening', from: 17, to: 24 },
+];
+const PART_SETTING = 'calendar.dayPart'; // { part: 'overnight' | 'morning' | 'afternoon' | 'evening' | 'all', date: 'YYYY-MM-DD' }
+let dayPartChoice = null; // loaded from settings on first expanded 3-day render
+let lastSinglePart = null; // part shown before "Show all", so "Show less" returns to it
+
+function hourNow(tz) {
+  return Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: tz }).format(new Date())) % 24;
+}
+function partForHour(hour) {
+  return DAY_PARTS.find((p) => hour >= p.from && hour < p.to) || DAY_PARTS[DAY_PARTS.length - 1];
+}
+// Timed events (from the enabled calendars the server returned) that overlap the part, across the visible days.
+function partEventCount(days, part, tz) {
+  let n = 0;
+  for (const day of days) {
+    for (const ev of day.events) {
+      if (ev.allDay || !ev.start) continue;
+      const start = minutesInDay(ev.start, day.date, tz);
+      const end = Math.max(ev.end ? minutesInDay(ev.end, day.date, tz) : start, start + 1);
+      if (start < part.to * 60 && end > part.from * 60) n++;
+    }
+  }
+  return n;
+}
+
+function partsGrid(ctx, days, tz, colorOf) {
+  const saved = dayPartChoice;
+  let choice = saved && saved.date === todayLocal() && (saved.part === 'all' || DAY_PARTS.some((p) => p.id === saved.part))
+    ? saved.part
+    : partForHour(hourNow(tz)).id;
+  const save = (part) => {
+    choice = part;
+    dayPartChoice = { part, date: todayLocal() };
+    ctx.db.setSetting(PART_SETTING, dayPartChoice);
+    ctx.refresh();
+  };
+  const showAll = choice === 'all';
+  const idx = DAY_PARTS.findIndex((p) => p.id === choice);
+  const toggle = button(showAll ? 'Show less' : 'Show all', () => {
+    if (showAll) save(lastSinglePart || partForHour(hourNow(tz)).id);
+    else { lastSinglePart = choice; save('all'); }
+  }, 'btn small cal-parts-toggle');
+  toggle.setAttribute('aria-pressed', String(showAll));
+
+  // Every other part is a jump target: earlier parts stacked above the grid, later parts below.
+  // Adjacent parts are normal size; parts further away are smaller and slightly muted.
+  const navBtn = (part, i, dir) => {
+    const n = partEventCount(days, part, tz);
+    const far = Math.abs(i - idx) > 1;
+    return h('button', {
+      type: 'button', class: `btn small cal-part-nav cal-part-${dir}` + (far ? ' is-far' : ''), dataset: { part: part.id },
+      'aria-label': `Go to ${part.label}, ${n} event${n === 1 ? '' : 's'}`,
+      onclick: () => save(part.id),
+    }, icon(dir === 'up' ? 'arrowUp' : 'arrowDown'), h('span', {}, `${part.label} (${n})`));
+  };
+  const before = showAll ? [] : DAY_PARTS.slice(0, idx).map((p, i) => navBtn(p, i, 'up'));
+  const after = showAll ? [] : DAY_PARTS.slice(idx + 1).map((p, i) => navBtn(p, idx + 1 + i, 'down'));
+  const current = showAll ? null : DAY_PARTS[idx];
+
+  const label = h('span', { class: 'cal-part-current' }, showAll ? 'Full day' : current.label);
+  const topBar = h('div', { class: 'cal-parts-bar cal-parts-bar-top' },
+    h('div', { class: 'cal-part-jumps cal-part-jumps-up' }, before),
+    label, h('span', { class: 'cal-parts-spacer' }), toggle);
+  const bottomBar = h('div', { class: 'cal-parts-bar cal-parts-bar-bottom', hidden: after.length === 0 },
+    h('div', { class: 'cal-part-jumps cal-part-jumps-down' }, after));
+
+  const grid = calendarGrid(days, tz, { colorOf, range: showAll ? [0, 24] : [current.from, current.to] });
+  grid.dataset.part = choice;
+  return h('div', { class: 'cal-parts', dataset: { part: choice } },
+    topBar,
+    grid,
+    bottomBar);
+}
 
 // Inline style carrying the calendar color as --cal-color (CSS falls back to the default pine).
 const colorStyle = (colorOf, ev) => {
@@ -417,6 +509,9 @@ export default {
     gear.classList.add('calendar-gear');
     ctx.setTools(refreshBtn, gear);
 
+    if (ctx.expanded && dayPartChoice === null) {
+      dayPartChoice = (await ctx.db.getSetting(PART_SETTING, null)) || { part: null, date: null };
+    }
     if (ctx.expanded && expandedView === null) {
       const saved = await ctx.db.getSetting(VIEW_SETTING, 'days');
       expandedView = EXPANDED_VIEWS.includes(saved) ? saved : 'days';
@@ -468,7 +563,7 @@ export default {
         // Expanded (full-row) grid: one column per day; all-day events in a top band,
         // then an hour-row grid with timed events placed by start time.
         el.dataset.view = 'grid';
-        el.append(calendarGrid(r.days, tz, { colorOf }));
+        el.append(partsGrid(ctx, r.days, tz, colorOf));
       }
     } else {
       el.dataset.view = 'list';

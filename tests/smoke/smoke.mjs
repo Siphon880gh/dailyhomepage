@@ -349,7 +349,17 @@ check('expanded Calendar shows a 3-column grid with all-day band and hour rows',
   const before = await p.evaluate(`document.querySelector('[data-module="calendar"] .card-inner').dataset.view`);
   await p.evaluate(`document.querySelector('[data-module="calendar"] .expand-toggle').click(), true`);
   await p.waitFor(`document.querySelector('[data-module="calendar"] .card-inner')?.dataset.view === 'grid'`);
+  // The 3-day grid shows one part of the day; use Show all for the full-day check.
+  const usedShowAll = await p.evaluate(`!!document.querySelector('[data-module="calendar"] .cal-parts-toggle') && document.querySelector('[data-module="calendar"] .cal-parts').dataset.part !== 'all'`);
+  if (usedShowAll) {
+    await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-parts-toggle').click(), true`);
+    await p.waitFor(`document.querySelector('[data-module="calendar"] .cal-parts')?.dataset.part === 'all'`);
+  }
   const r = await p.evaluate(`({ cols: document.querySelectorAll('[data-module="calendar"] .cal-grid-main > .cal-grid-body').length, allday: document.querySelectorAll('[data-module="calendar"] .cal-allday-chip').length, blocks: document.querySelectorAll('[data-module="calendar"] .cal-block').length, hours: document.querySelectorAll('[data-module="calendar"] .cal-grid-hour').length })`);
+  if (usedShowAll) {
+    await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-parts-toggle').click(), true`);
+    await p.waitFor(`document.querySelector('[data-module="calendar"] .cal-parts')?.dataset.part !== 'all'`);
+  }
   await p.evaluate(`document.querySelector('[data-module="calendar"] .expand-toggle').click(), true`);
   await p.waitFor(`document.querySelector('[data-module="calendar"] .card-inner')?.dataset.view === 'list'`);
   if (before !== 'list') throw new Error('collapsed view is ' + before);
@@ -524,6 +534,131 @@ check('calendar month: view choice persists across reload', async (p) => {
 });
 
 // News thumbnails: hero for the top story with an image, square thumbnails / favicon tiles for the rest
+// Expanded 3-day grid split into parts of the day
+const partDays = [
+  { date: '2026-12-08', label: 'Today', weekday: 'Tue', events: [
+    { title: 'All-day thing', location: '', allDay: true, start: null, end: null },
+    { title: 'Early call', location: '', allDay: false, start: '2026-12-08T06:00:00-08:00', end: '2026-12-08T06:30:00-08:00' },
+    { title: 'Standup', location: '', allDay: false, start: '2026-12-08T09:00:00-08:00', end: '2026-12-08T09:30:00-08:00' },
+    { title: 'Late lunch', location: '', allDay: false, start: '2026-12-08T11:30:00-08:00', end: '2026-12-08T12:30:00-08:00' },
+    { title: 'Review', location: '', allDay: false, start: '2026-12-08T14:00:00-08:00', end: '2026-12-08T15:00:00-08:00' }] },
+  { date: '2026-12-09', label: 'Tomorrow', weekday: 'Wed', events: [
+    { title: 'Gym', location: '', allDay: false, start: '2026-12-09T18:00:00-08:00', end: '2026-12-09T19:00:00-08:00' },
+    { title: 'Movie', location: '', allDay: false, start: '2026-12-09T20:00:00-08:00', end: '2026-12-09T22:00:00-08:00' }] },
+  { date: '2026-12-10', label: 'Day after tomorrow', weekday: 'Thu', events: [
+    { title: 'Dinner', location: '', allDay: false, start: '2026-12-10T19:00:00-08:00', end: '2026-12-10T20:00:00-08:00' },
+    { title: 'Brunch', location: '', allDay: false, start: '2026-12-10T10:00:00-08:00', end: '2026-12-10T11:00:00-08:00' }] }];
+// Expected timed counts across the 3 days: Overnight 1 (Early call 6 AM), Morning 3 (Standup, Late lunch spans noon, Brunch),
+// Afternoon 2 (Late lunch, Review), Evening 3 (Gym, Movie, Dinner).
+const partState = `(() => {
+  const root = document.querySelector('[data-module="calendar"] .cal-parts');
+  const txt = (sel) => document.querySelector('[data-module="calendar"] ' + sel)?.textContent.trim() || null;
+  const jumps = (sel) => [...document.querySelectorAll('[data-module="calendar"] ' + sel + ' .cal-part-nav')].map((b) => ({ text: b.textContent.trim(), part: b.dataset.part, far: b.classList.contains('is-far'), font: parseFloat(getComputedStyle(b).fontSize), h: Math.round(b.getBoundingClientRect().height) }));
+  return { part: root?.dataset.part, above: jumps('.cal-parts-bar-top'), below: jumps('.cal-parts-bar-bottom'), toggle: txt('.cal-parts-toggle'),
+    hours: [...document.querySelectorAll('[data-module="calendar"] .cal-grid-hour')].map((e) => e.textContent),
+    blocks: [...document.querySelectorAll('[data-module="calendar"] .cal-block .cal-block-title')].map((e) => e.textContent),
+    allday: document.querySelectorAll('[data-module="calendar"] .cal-allday-chip').length,
+    bodyH: Math.round(document.querySelector('[data-module="calendar"] .cal-grid-body')?.getBoundingClientRect().height || 0) };
+})()`;
+const partInstall = '(() => {' + calMock(partDays).replace('window.__calMonthMock', 'window.__calPartMock')
+  .replace("if (!String(u).includes('api/calendar.php')) return f(u, o);", "if (!String(u).includes('api/calendar.php') || localStorage.getItem('dh.test.partMock') !== '1') return f(u, o);") + '})();';
+
+check('calendar parts of day: all 4 parts listed as jump targets with counts; far parts smaller; jump to a far part; nothing above Overnight or below Evening', async (p) => {
+  await p.send('Page.addScriptToEvaluateOnNewDocument', { source: partInstall });
+  await p.evaluate(partInstall);
+  await p.evaluate(`(async () => { localStorage.setItem('dh.test.partMock', '1'); await window.dh.db.delete('settings', 'calendar.dayPart'); return true; })()`);
+  await expandCalendar(p, true);
+  await p.reload(); // reset in-memory part state and apply the mock
+  await p.waitFor(`document.querySelector('[data-module="calendar"]').classList.contains('expanded') && !!document.querySelector('[data-module="calendar"] .calendar-view-toggle')`, 20000);
+  await p.evaluate(clickView('days'));
+  await p.waitFor(`!!document.querySelector('[data-module="calendar"] .cal-parts')`, 20000);
+  // Default: the part containing the current time.
+  const hr = Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: 'America/Los_Angeles' }).format(new Date())) % 24;
+  const expected = hr < 7 ? 'overnight' : hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening';
+  let st = await p.evaluate(partState);
+  if (st.part !== expected) throw new Error(`default part ${st.part}, expected ${expected} (hour ${hr})`);
+  const jump = (part) => `document.querySelector('[data-module="calendar"] .cal-part-nav[data-part="${part}"]').click(), true`;
+  const texts = (list) => list.map((j) => j.text).join(' | ');
+  // Jump straight to Overnight (may be a far part).
+  if (st.part !== 'overnight') {
+    await p.evaluate(jump('overnight'));
+    await p.waitFor(`document.querySelector('[data-module="calendar"] .cal-parts')?.dataset.part === 'overnight'`);
+    st = await p.evaluate(partState);
+  }
+  // Overnight: nothing above; below Morning (adjacent, normal), Afternoon and Evening (far, smaller).
+  if (st.part !== 'overnight' || st.above.length !== 0) throw new Error('overnight: ' + JSON.stringify(st));
+  if (texts(st.below) !== 'Morning (3) | Afternoon (2) | Evening (3)') throw new Error('overnight below: ' + texts(st.below));
+  if (st.below.map((b) => b.far).join(',') !== 'false,true,true') throw new Error('overnight far flags: ' + JSON.stringify(st.below));
+  if (!(st.below[1].font < st.below[0].font && st.below[1].h < st.below[0].h)) throw new Error('far parts not smaller: ' + JSON.stringify(st.below));
+  if (st.hours.join(',') !== '12 AM,1 AM,2 AM,3 AM,4 AM,5 AM,6 AM') throw new Error('overnight hours ' + JSON.stringify(st.hours));
+  if (st.allday !== 1) throw new Error('all-day band missing');
+  if (st.blocks.join(',') !== 'Early call') throw new Error('overnight blocks ' + st.blocks.join(','));
+  // Jump to the far Evening part directly.
+  await p.evaluate(jump('evening'));
+  await p.waitFor(`document.querySelector('[data-module="calendar"] .cal-parts')?.dataset.part === 'evening'`);
+  st = await p.evaluate(partState);
+  if (texts(st.above) !== 'Overnight (1) | Morning (3) | Afternoon (2)' || st.below.length !== 0) throw new Error('evening jumps: ' + JSON.stringify({ a: st.above, b: st.below }));
+  if (st.above.map((b) => b.far).join(',') !== 'true,true,false') throw new Error('evening far flags: ' + JSON.stringify(st.above));
+  if (!(st.above[0].font < st.above[2].font && st.above[0].h < st.above[2].h)) throw new Error('far parts not smaller: ' + JSON.stringify(st.above));
+  if (st.hours.join(',') !== '5 PM,6 PM,7 PM,8 PM,9 PM,10 PM,11 PM') throw new Error('evening hours ' + JSON.stringify(st.hours));
+  // Adjacent jump to Morning.
+  await p.evaluate(jump('morning'));
+  await p.waitFor(`document.querySelector('[data-module="calendar"] .cal-parts')?.dataset.part === 'morning'`);
+  st = await p.evaluate(partState);
+  if (texts(st.above) !== 'Overnight (1)' || texts(st.below) !== 'Afternoon (2) | Evening (3)') throw new Error('morning jumps: ' + JSON.stringify({ a: st.above, b: st.below }));
+  if (st.above[0].far || st.below[0].far || !st.below[1].far) throw new Error('morning far flags: ' + JSON.stringify({ a: st.above, b: st.below }));
+  if (st.hours.join(',') !== '7 AM,8 AM,9 AM,10 AM,11 AM') throw new Error('morning hours ' + JSON.stringify(st.hours));
+  const morningBlocks = st.blocks.slice().sort().join(',');
+  if (morningBlocks !== 'Brunch,Late lunch,Standup') throw new Error('morning blocks ' + morningBlocks);
+  await p.evaluate(jump('afternoon'));
+  await p.waitFor(`document.querySelector('[data-module="calendar"] .cal-parts')?.dataset.part === 'afternoon'`);
+  st = await p.evaluate(partState);
+  if (texts(st.above) !== 'Overnight (1) | Morning (3)' || texts(st.below) !== 'Evening (3)') throw new Error('afternoon jumps: ' + JSON.stringify({ a: st.above, b: st.below }));
+  if (!st.above[0].far || st.above[1].far || st.below[0].far) throw new Error('afternoon far flags: ' + JSON.stringify({ a: st.above, b: st.below }));
+  if (st.hours.join(',') !== '12 PM,1 PM,2 PM,3 PM,4 PM') throw new Error('afternoon hours ' + JSON.stringify(st.hours));
+  await p.evaluate(jump('evening'));
+  await p.waitFor(`document.querySelector('[data-module="calendar"] .cal-parts')?.dataset.part === 'evening'`);
+  return true;
+});
+
+check('calendar parts of day: Show all expands to the full 24-hour day; Show less returns; part choice persists', async (p) => {
+  let st = await p.evaluate(partState);
+  if (st.part !== 'evening' || st.toggle !== 'Show all') throw new Error('start: ' + JSON.stringify(st));
+  const partH = st.bodyH;
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-parts-toggle').click(), true`);
+  await p.waitFor(`document.querySelector('[data-module="calendar"] .cal-parts')?.dataset.part === 'all'`);
+  st = await p.evaluate(partState);
+  if (st.toggle !== 'Show less' || st.above.length !== 0 || st.below.length !== 0) throw new Error('show all controls: ' + JSON.stringify(st));
+  if (st.hours.length !== 24 || st.hours[0] !== '12 AM' || st.hours[23] !== '11 PM') throw new Error('show all hours ' + st.hours.length);
+  if (st.bodyH <= partH) throw new Error(`show all not taller: ${st.bodyH} vs ${partH}`);
+  if (st.blocks.length !== 8) throw new Error('show all blocks ' + st.blocks.length);
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-parts-toggle').click(), true`);
+  await p.waitFor(`document.querySelector('[data-module="calendar"] .cal-parts')?.dataset.part === 'evening'`);
+  // Pick Morning and reload: the saved part is restored (same day).
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-part-nav[data-part="afternoon"]').click(), true`);
+  await p.waitFor(`document.querySelector('[data-module="calendar"] .cal-parts')?.dataset.part === 'afternoon'`);
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-part-nav[data-part="morning"]').click(), true`);
+  await p.waitFor(`document.querySelector('[data-module="calendar"] .cal-parts')?.dataset.part === 'morning'`);
+  const saved = await p.evaluate(`window.dh.db.getSetting('calendar.dayPart', null)`);
+  if (!saved || saved.part !== 'morning') throw new Error('saved: ' + JSON.stringify(saved));
+  await p.reload();
+  await p.waitFor(`document.querySelector('[data-module="calendar"]').classList.contains('expanded') && !!document.querySelector('[data-module="calendar"] .cal-parts')`, 20000);
+  st = await p.evaluate(partState);
+  if (st.part !== 'morning') throw new Error('part after reload: ' + st.part);
+  // Show all is saved too.
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-parts-toggle').click(), true`);
+  await p.waitFor(`document.querySelector('[data-module="calendar"] .cal-parts')?.dataset.part === 'all'`);
+  await p.reload();
+  await p.waitFor(`document.querySelector('[data-module="calendar"]').classList.contains('expanded') && !!document.querySelector('[data-module="calendar"] .cal-parts')`, 20000);
+  st = await p.evaluate(partState);
+  if (st.part !== 'all') throw new Error('show all after reload: ' + st.part);
+  await p.evaluate(`(async () => { localStorage.removeItem('dh.test.partMock'); await window.dh.db.delete('settings', 'calendar.dayPart'); return true; })()`);
+  await expandCalendar(p, false);
+  // Let the page-load entrance animation finish so later size checks aren't measured mid-scale.
+  await p.waitFor(`!document.getElementById('grid').classList.contains('is-entering')`, 5000);
+  return true;
+});
+
 check('news thumbnails: uniform square thumbnails, broken image falls back to the favicon tile, hover shows a preview', async (p) => {
   const px = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
   const icon = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';

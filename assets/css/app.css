@@ -1256,3 +1256,16 @@ a.headline:hover .headline-title { color: var(--pine-ink); text-decoration: unde
 .cal-allday-chip { border-left-color: var(--cal-color, var(--pine, var(--accent))); background: color-mix(in srgb, var(--cal-color, var(--pine, #2563eb)) 14%, var(--surface)); }
 .cal-month-event:not(.is-allday) { background: color-mix(in srgb, var(--cal-color, var(--pine, #2563eb)) 14%, var(--surface)); border-left: 3px solid var(--cal-color, transparent); }
 .cal-month-event.is-allday { background: var(--cal-color, var(--pine, var(--accent))); }
+
+/* Expanded 3-day grid: parts of the day (Overnight / Morning / Afternoon / Evening) with jump navigation and Show all. */
+.cal-parts { display: flex; flex-direction: column; gap: 6px; }
+.cal-parts-bar { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.cal-parts-spacer { flex: 1; }
+.cal-part-current { font-size: 12px; font-weight: 650; color: var(--muted); }
+.cal-part-nav { display: inline-flex; align-items: center; gap: 4px; }
+.cal-part-nav .icon { width: 14px; height: 14px; }
+.cal-parts-bar-top { align-items: flex-end; }
+.cal-part-jumps { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.cal-part-jumps:empty { display: none; }
+.cal-part-nav.is-far { --btn-h: 23px; font-size: 11px; padding: 0 7px; opacity: .7; }
+.cal-part-nav.is-far .icon { width: 11px; height: 11px; }

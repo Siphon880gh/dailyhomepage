@@ -72,6 +72,11 @@ try {
   }
   await p.evaluate(`(() => { const s = document.createElement('style'); s.textContent = '#grid > .card:not([data-module="weather"]):not([data-module="calendar"]) { display: none !important; }'; document.head.append(s); return true; })()`);
   await p.waitFor(`!!document.querySelector('[data-module="weather"] .weather-expanded') && !!document.querySelector('[data-module="calendar"] .cal-grid')`, 20000);
+  // Show the Morning part of the day (the default depends on the current time).
+  if (await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-parts')?.dataset.part !== 'morning'`)) {
+    await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-part-nav[data-part="morning"]').click(), true`);
+    await p.waitFor(`document.querySelector('[data-module="calendar"] .cal-parts')?.dataset.part === 'morning'`);
+  }
   await new Promise((r) => setTimeout(r, 800));
   const clip = await p.evaluate(`(() => {
     const a = document.querySelector('[data-module="weather"]').getBoundingClientRect();
