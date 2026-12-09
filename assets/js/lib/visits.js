@@ -25,26 +25,79 @@ export function timeSince(ms, now = Date.now()) {
   return duration(diff) + ' ago';
 }
 
-export function intervalMs(site) {
+// Reminder interval: { n, unit } with unit hours | days | weeks | months.
+// Older records stored a day count in intervalDays; it reads as { n: intervalDays, unit: 'days' }.
+export const INTERVAL_UNITS = ['hours', 'days', 'weeks', 'months'];
+
+export function normalizeInterval(site) {
+  const iv = site && site.interval;
+  if (iv && typeof iv === 'object') {
+    const n = Number(iv.n);
+    if (!Number.isFinite(n) || n <= 0) return null;
+    return { n, unit: INTERVAL_UNITS.includes(iv.unit) ? iv.unit : 'days' };
+  }
   const d = Number(site && site.intervalDays);
-  return Number.isFinite(d) && d > 0 ? d * DAY_MS : null;
+  return Number.isFinite(d) && d > 0 ? { n: d, unit: 'days' } : null;
 }
 
+// Returns the record with intervalDays folded into interval (and intervalDays removed).
+export function migrateInterval(site) {
+  if (!site || !('intervalDays' in site)) return site;
+  const next = { ...site };
+  if (!next.interval) next.interval = normalizeInterval(site);
+  delete next.intervalDays;
+  return next;
+}
+
+// Add N calendar months, keeping the time of day; clamp to the last day of the target month
+// (Jan 31 + 1 month = Feb 28/29).
+export function addCalendarMonths(ms, n) {
+  const d = new Date(ms);
+  const day = d.getDate();
+  const target = new Date(d.getFullYear(), d.getMonth() + n, 1, d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds());
+  const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+  target.setDate(Math.min(day, lastDay));
+  return target.getTime();
+}
+
+const UNIT_MS = { hours: 3600000, days: DAY_MS, weeks: 7 * DAY_MS };
+
+// Timestamp when the checker becomes due, or null when it has no interval.
+export function dueAt(site, lastVisit) {
+  const iv = normalizeInterval(site);
+  if (!iv) return null;
+  const base = lastVisit ?? site.createdAt;
+  if (!Number.isFinite(base)) return null;
+  if (iv.unit === 'months') return addCalendarMonths(base, iv.n);
+  return base + iv.n * UNIT_MS[iv.unit];
+}
+
+// Approximate length in ms (months = 30 days), for labels only.
+export function intervalMs(site) {
+  const iv = normalizeInterval(site);
+  if (!iv) return null;
+  if (iv.unit === 'months') return iv.n * 30 * DAY_MS;
+  return iv.n * UNIT_MS[iv.unit];
+}
+
+const UNIT_SHORT = { hours: 'h', days: 'd', weeks: 'w', months: 'mo' };
+const trimNum = (n) => String(Math.round(n * 100) / 100);
+
 export function intervalLabel(site) {
-  const d = Number(site && site.intervalDays);
-  if (!Number.isFinite(d) || d <= 0) return 'no interval';
-  if (d === 1) return 'every day';
-  if (d === 7) return 'every week';
-  if (d < 1) return 'every ' + Math.round(d * 24) + 'h';
-  return 'every ' + d + ' days';
+  const iv = normalizeInterval(site);
+  if (!iv) return 'no interval';
+  if (iv.unit === 'days' && iv.n === 1) return 'every day';
+  if (iv.unit === 'days' && iv.n === 7) return 'every week';
+  if (iv.unit === 'weeks' && iv.n === 1) return 'every week';
+  const unit = iv.n === 1 ? iv.unit.replace(/s$/, '') : iv.unit;
+  return 'every ' + trimNum(iv.n) + ' ' + unit;
 }
 
 export function intervalShort(site) {
-  const d = Number(site?.intervalDays);
-  if (!Number.isFinite(d) || d <= 0) return '—';
-  if (d < 1) return Math.round(d * 24) + 'h';
-  if (d === 1) return '1d';
-  return d + 'd';
+  const iv = normalizeInterval(site);
+  if (!iv) return '\u2014';
+  if (iv.unit === 'days' && iv.n < 1) return trimNum(iv.n * 24) + 'h';
+  return trimNum(iv.n) + UNIT_SHORT[iv.unit];
 }
 
 export function checkerKind(site) {
@@ -131,11 +184,8 @@ export function logSourceLabel(source) {
 
 // ms until due (negative = overdue), or null when the site has no interval.
 export function dueIn(site, lastVisit, now = Date.now()) {
-  const iv = intervalMs(site);
-  if (iv === null) return null;
-  const base = lastVisit ?? site.createdAt;
-  if (!Number.isFinite(base)) return null;
-  return base + iv - now;
+  const at = dueAt(site, lastVisit);
+  return at === null ? null : at - now;
 }
 
 export function isOverdue(site, lastVisit, now = Date.now()) {

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   timeSince, isOverdue, mergeLastVisit, lastVisitOf, dueIn, intervalLabel, intervalShort, sortSites,
-  classifyTarget, logsOf, appendLog, removeLog,
+  classifyTarget, logsOf, appendLog, removeLog, dueAt, addCalendarMonths, migrateInterval, normalizeInterval,
 } from '../../assets/js/lib/visits.js';
 
 const H = 3600000, D = 24 * H;
@@ -97,4 +97,40 @@ test('intervalShort', () => {
   assert.equal(intervalShort({ intervalDays: null }), '—');
   assert.equal(intervalShort({ intervalDays: 1 }), '1d');
   assert.equal(intervalShort({ intervalDays: 0.5 }), '12h');
+});
+
+test('interval units: hours, days, weeks, months drive due/overdue', () => {
+  const base = now - 100 * D;
+  assert.equal(dueAt({ createdAt: base, interval: { n: 6, unit: 'hours' } }, now), now + 6 * H);
+  assert.equal(dueAt({ createdAt: base, interval: { n: 2, unit: 'days' } }, now), now + 2 * D);
+  assert.equal(dueAt({ createdAt: base, interval: { n: 1, unit: 'weeks' } }, now), now + 7 * D);
+  assert.equal(isOverdue({ createdAt: base, interval: { n: 12, unit: 'hours' } }, now - 13 * H, now), true);
+  assert.equal(isOverdue({ createdAt: base, interval: { n: 12, unit: 'hours' } }, now - 11 * H, now), false);
+  assert.equal(isOverdue({ createdAt: base, interval: { n: 2, unit: 'weeks' } }, now - 13 * D, now), false);
+  assert.equal(isOverdue({ createdAt: base, interval: { n: 2, unit: 'weeks' } }, now - 15 * D, now), true);
+});
+
+test('months are calendar months, clamped to month end', () => {
+  const jan31 = new Date(2026, 0, 31, 9, 0).getTime();
+  assert.equal(new Date(addCalendarMonths(jan31, 1)).getDate(), 28);
+  assert.equal(new Date(addCalendarMonths(jan31, 1)).getMonth(), 1);
+  const mar15 = new Date(2026, 2, 15, 9, 0).getTime();
+  assert.equal(dueAt({ interval: { n: 1, unit: 'months' } }, mar15), new Date(2026, 3, 15, 9, 0).getTime());
+});
+
+test('migrateInterval folds intervalDays into { n, unit: days }', () => {
+  assert.deepEqual(migrateInterval({ id: 'a', intervalDays: 3 }), { id: 'a', interval: { n: 3, unit: 'days' } });
+  assert.deepEqual(migrateInterval({ id: 'a', intervalDays: null }), { id: 'a', interval: null });
+  const already = { id: 'b', interval: { n: 2, unit: 'weeks' } };
+  assert.equal(migrateInterval(already), already);
+  assert.deepEqual(normalizeInterval({ interval: { n: 2, unit: 'bogus' } }), { n: 2, unit: 'days' });
+  assert.equal(normalizeInterval({ interval: { n: 0, unit: 'days' } }), null);
+});
+
+test('interval labels for each unit', () => {
+  assert.equal(intervalShort({ interval: { n: 6, unit: 'hours' } }), '6h');
+  assert.equal(intervalShort({ interval: { n: 2, unit: 'weeks' } }), '2w');
+  assert.equal(intervalShort({ interval: { n: 1, unit: 'months' } }), '1mo');
+  assert.equal(intervalLabel({ interval: { n: 1, unit: 'months' } }), 'every 1 month');
+  assert.equal(intervalLabel({ interval: { n: 1, unit: 'weeks' } }), 'every week');
 });
