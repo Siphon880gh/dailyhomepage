@@ -430,3 +430,55 @@ function calendar_days($icsText, $today = null)
     }
     return $result;
 }
+
+// Accepts https URLs on calendar.google.com, or any https URL whose path ends in .ics
+// on a public host. Everything else is rejected so the endpoint can't be used as a proxy.
+function calendar_url_allowed($url)
+{
+    $url = trim((string) $url);
+    if ($url === '' || strlen($url) > 2048) {
+        return false;
+    }
+    $p = parse_url($url);
+    if (!is_array($p) || empty($p['scheme']) || empty($p['host'])) {
+        return false;
+    }
+    if (strtolower($p['scheme']) !== 'https' || isset($p['user']) || isset($p['pass'])) {
+        return false;
+    }
+    $host = strtolower(rtrim($p['host'], '.'));
+    if ($host === 'calendar.google.com') {
+        return true;
+    }
+    $path = isset($p['path']) ? strtolower($p['path']) : '';
+    if (substr($path, -4) !== '.ics') {
+        return false;
+    }
+    // Block local / private hosts for generic .ics URLs.
+    if ($host === 'localhost' || substr($host, -6) === '.local' || substr($host, -10) === '.localhost') {
+        return false;
+    }
+    $ip = filter_var(trim($host, '[]'), FILTER_VALIDATE_IP);
+    if ($ip !== false && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+        return false;
+    }
+    return true;
+}
+
+// Chooses the calendar URL: the one sent from the app (POST body) if present, else .env.
+// Returns array(url, source: 'app'|'env'|'') or array(error) when the sent URL is invalid.
+function calendar_pick_url($sent, $envUrl)
+{
+    $sent = is_string($sent) ? trim($sent) : '';
+    if ($sent !== '') {
+        if (!calendar_url_allowed($sent)) {
+            return array('error' => 'invalid_url');
+        }
+        return array('url' => $sent, 'source' => 'app');
+    }
+    $envUrl = trim((string) $envUrl);
+    if ($envUrl !== '') {
+        return array('url' => $envUrl, 'source' => 'env');
+    }
+    return array('url' => '', 'source' => '');
+}
