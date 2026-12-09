@@ -7,6 +7,44 @@ const dayName = (d, i) => (i === 0 ? 'Today' : new Date(d + 'T12:00:00').toLocal
 const fullDayName = (d, i) => (i === 0 ? 'today' : new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long' }));
 const shortCity = (c) => c.split(',')[0].trim();
 
+const hourLabel = (hr) => (hr === 0 ? '12 AM' : hr < 12 ? `${hr} AM` : hr === 12 ? '12 PM' : `${hr - 12} PM`);
+const clockLabel = (hhmm) => {
+  if (!hhmm) return '–';
+  const [hh, mm] = hhmm.split(':').map(Number);
+  return `${hh % 12 || 12}:${String(mm).padStart(2, '0')} ${hh < 12 ? 'AM' : 'PM'}`;
+};
+
+// Expanded (full-row) layout: current conditions on the left, then today's hourly strip
+// and the multi-day forecast with sunrise/sunset across the width.
+function expandedLayout(r) {
+  const hourly = Array.isArray(r.hourly) ? r.hourly : [];
+  const strip = hourly.length
+    ? h('div', { class: 'weather-hourly-strip', role: 'list', 'aria-label': "Today's hourly forecast" }, hourly.map((x) => {
+      const ic = weatherIcon(x.code, x.hour < 6 || x.hour >= 18);
+      return h('div', { class: 'weather-hour', role: 'listitem' },
+        h('span', { class: 'weather-hour-label' }, hourLabel(x.hour)),
+        h('span', { class: 'weather-icon small is-' + ic }, icon(ic)),
+        h('strong', { class: 'weather-hour-temp' }, round(x.temp) + '°'),
+        x.precip != null ? h('span', { class: 'meta-item precip' + (x.precip >= 40 ? ' is-wet' : '') }, x.precip + '%') : null);
+    }))
+    : h('p', { class: 'meta' }, 'Hourly forecast unavailable.');
+  const days = h('ul', { class: 'weather-days weather-days-expanded' }, r.days.map((d, i) => {
+    const ic = weatherIcon(d.code);
+    return h('li', { class: 'weather-day' },
+      h('span', { class: 'weather-day-name' }, dayName(d.date, i)),
+      h('span', { class: 'weather-icon small is-' + ic, title: d.text }, icon(ic)),
+      h('span', { class: 'weather-day-text' }, d.text),
+      h('span', { class: 'weather-range' }, h('strong', {}, round(d.hi) + '°'), ' ', h('span', { class: 'lo' }, round(d.lo) + '°')),
+      d.precip != null ? h('span', { class: 'meta-item precip' + (d.precip >= 40 ? ' is-wet' : '') }, icon('umbrella'), d.precip + '%') : null,
+      h('span', { class: 'meta weather-sun' }, `Sunrise ${clockLabel(d.sunrise)} · Sunset ${clockLabel(d.sunset)}`));
+  }));
+  return h('div', { class: 'weather-expanded' },
+    h('div', { class: 'weather-expanded-main' },
+      h('h4', { class: 'weather-sub' }, 'Today by hour'), strip),
+    h('div', { class: 'weather-expanded-days' },
+      h('h4', { class: 'weather-sub' }, `${r.days.length}-day forecast`), days));
+}
+
 export default {
   id: 'weather',
   title: 'Weather',
@@ -118,6 +156,8 @@ export default {
           !rainView && d.precip != null ? h('span', { class: 'meta-item precip' + (d.precip >= 40 ? ' is-wet' : '') }, icon('umbrella'), d.precip + '%') : null,
           hourlyLink(d, i, 'weather-hourly'));
       })),
+      ctx.expanded ? expandedLayout(r) : '',
       h('p', { class: 'meta updated' }, (r.stale ? 'Offline. Showing data from ' : 'Updated ') + new Date(r.fetchedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })));
+    el.classList.toggle('is-expanded', !!ctx.expanded);
   },
 };

@@ -26,7 +26,8 @@ function weather_fetch($city, $unit)
         'latitude' => $loc['latitude'],
         'longitude' => $loc['longitude'],
         'current' => 'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation',
-        'daily' => 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,precipitation_hours',
+        'daily' => 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,precipitation_hours,sunrise,sunset',
+        'hourly' => 'temperature_2m,weather_code,precipitation_probability',
         'timezone' => 'auto',
         'forecast_days' => 3,
         'temperature_unit' => $unit === 'c' ? 'celsius' : 'fahrenheit',
@@ -47,8 +48,31 @@ function weather_fetch($city, $unit)
             'rainHours' => isset($f['daily']['precipitation_hours'][$i]) ? $f['daily']['precipitation_hours'][$i] : null,
         );
     }
+    // Hourly strip for the expanded layout: today's hours in the location's local time.
+    $hourly = array();
+    if (!empty($f['hourly']['time']) && !empty($days)) {
+        $todayDate = $days[0]['date'];
+        foreach ($f['hourly']['time'] as $i => $t) {
+            if (strpos($t, $todayDate) !== 0) {
+                continue;
+            }
+            $hourly[] = array(
+                'time' => $t,
+                'hour' => (int) substr($t, 11, 2),
+                'temp' => $f['hourly']['temperature_2m'][$i],
+                'code' => $f['hourly']['weather_code'][$i],
+                'precip' => isset($f['hourly']['precipitation_probability'][$i]) ? $f['hourly']['precipitation_probability'][$i] : null,
+            );
+        }
+    }
+    foreach ($days as $i => $d) {
+        $days[$i]['sunrise'] = isset($f['daily']['sunrise'][$i]) ? substr($f['daily']['sunrise'][$i], 11, 5) : null;
+        $days[$i]['sunset'] = isset($f['daily']['sunset'][$i]) ? substr($f['daily']['sunset'][$i], 11, 5) : null;
+    }
+
     return array(
         'ok' => true,
+        'hourly' => $hourly,
         'location' => array(
             'name' => $loc['name'],
             'region' => isset($loc['admin1']) ? $loc['admin1'] : '',
