@@ -20,7 +20,7 @@ By Weng (Weng Fei Fung)
 | **Flashcards** | Decks and cards with **SM-2** spaced repetition (Again / Hard / Good / Easy), a due badge, a review session, and a "Nothing due" state. |
 | **Weather** | Current conditions plus a 3-day forecast from [Open-Meteo](https://open-meteo.com/) (no key needed). City and °F/°C are configurable. |
 | **Stocks** | Watchlist showing today's price vs yesterday's close and the change, from [Finnhub](https://finnhub.io/) (free key). |
-| **News** | Top 10 headlines from Google News RSS, or headlines for a topic you set (no key needed). |
+| **News** | Top 10 headlines from Google News RSS, or headlines for a topic you set (no key needed). Each story has a uniform square thumbnail on the left: the article's image (found by the server from the article's `og:image`, cached per article for 24h) or, when none is found, the publisher's favicon in a neutral tile. Hovering a real image shows a larger 16:9 preview next to it (not on touch devices). |
 | **Calendar** | Today, tomorrow, and the day after from your Google Calendar (private iCal address). Each day lists all-day events first, then timed events with local start–end times, title, and location. Recurring events (daily, weekly, monthly, yearly) are expanded. |
 | **Learning** | Log sessions (topic, minutes, date, note). Shows this week's total and per-topic bars. |
 | **Habits** | Daily check-ins, current streak, and last-7-days dots you can click to fill in past days. |

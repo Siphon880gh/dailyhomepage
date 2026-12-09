@@ -140,6 +140,41 @@ try {
   const wpng = await p.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: wclip });
   writeFileSync(new URL('calendar-2weeks.png', out), Buffer.from(wpng.data, 'base64'));
   console.log('wrote docs/screenshots/calendar-2weeks.png');
+
+  // News card with live thumbnails (and the hover preview), cropped to the News card.
+  await p.evaluate(`(() => {
+    for (const s of document.querySelectorAll('style')) if (s.textContent.includes('#grid > .card:not(') || s.textContent.includes('#grid { display: block')) s.remove();
+    const st = document.createElement('style');
+    st.textContent = '#grid { display: block !important; } #grid > .card { display: none !important; } #grid > .card[data-module="news"] { display: block !important; max-width: 460px; }';
+    document.head.append(st);
+    localStorage.removeItem('dh.news.pins');
+    window.scrollTo(0, 0);
+    return true;
+  })()`);
+  await p.evaluate(`window.dh.shell.refresh('news'), true`);
+  await p.waitFor(`!!document.querySelector('[data-module="news"] .headlines .news-thumb')`, 30000);
+  await new Promise((r) => setTimeout(r, 2500));
+  const cardClip = () => `(() => {
+    const b = document.querySelector('[data-module="news"]').getBoundingClientRect();
+    const pad = 12;
+    return { x: b.left + scrollX - pad, y: b.top + scrollY - pad, width: b.width + pad * 2, height: b.height + pad * 2, scale: 1 };
+  })()`;
+  const npng = await p.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: await p.evaluate(cardClip()) });
+  writeFileSync(new URL('news-thumbnails.png', out), Buffer.from(npng.data, 'base64'));
+  console.log('wrote docs/screenshots/news-thumbnails.png');
+
+  // Same card with the hover preview open on the first real image thumbnail.
+  const pt = await p.evaluate(`(() => { const t = [...document.querySelectorAll('[data-module="news"] .news-thumb.has-image')][0]; if (!t) return null; const b = t.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
+  if (pt) {
+    await p.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt.x, y: pt.y });
+    try { await p.waitFor(`!!document.querySelector('.news-preview')`, 5000); } catch (e) { console.log('preview did not appear', JSON.stringify(pt)); }
+    await new Promise((r) => setTimeout(r, 800));
+      const ppng = await p.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false, clip: await p.evaluate(cardClip()) });
+    writeFileSync(new URL('news-hover-preview.png', out), Buffer.from(ppng.data, 'base64'));
+    console.log('wrote docs/screenshots/news-hover-preview.png');
+  } else {
+    console.log('no real image thumbnail; skipped news-hover-preview.png');
+  }
 } finally {
   await p.close();
 }
