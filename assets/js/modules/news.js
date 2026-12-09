@@ -102,6 +102,41 @@ function attachPreview(tile, it) {
   tile.addEventListener('mouseleave', hidePreview);
 }
 
+
+// Pin popover for a pinned story: current type, a switch to the other type (with an inline
+// confirm step) and Unpin. `pin` is the stored pin; `onSwitch(kind)` / `onUnpin()` do the change.
+function pinPopoverContent(pin, { onSwitch, onUnpin }) {
+  const info = pinTypeDetails(pin);
+  const temporary = info.kind === 'temporary';
+  const target = temporary ? 'permanent' : '24h';
+  const targetLabel = temporary ? 'permanent' : '24h';
+  const hrs = temporary ? Math.max(1, Math.round((pin.pinnedUntil - Date.now()) / 3600000)) : 0;
+  const status = temporary ? `Pinned for 24h · expires in ${hrs}h` : 'Pinned permanently';
+  const root = h('div', { class: 'pin-pop' });
+  const closeAll = () => { if (root._close) root._close(); };
+
+  function mainView() {
+    root.replaceChildren(
+      h('p', { class: 'pin-type-title' }, icon(temporary ? 'clock' : 'star'), status),
+      h('p', { class: 'pin-type-detail' }, info.detail),
+      h('div', { class: 'pin-pop-actions' },
+        h('button', { type: 'button', class: 'btn small pin-pop-switch', onclick: confirmView }, `Switch to ${targetLabel}`),
+        h('button', { type: 'button', class: 'btn small pin-pop-unpin', onclick: () => { onUnpin(); closeAll(); } }, 'Unpin')));
+  }
+  function confirmView() {
+    const confirm = h('button', { type: 'button', class: 'btn small primary pin-pop-confirm', onclick: () => { onSwitch(target); closeAll(); } }, 'Confirm');
+    root.replaceChildren(
+      h('p', { class: 'pin-pop-question' }, `Switch this pin to ${targetLabel}?`),
+      target === '24h' ? h('p', { class: 'pin-type-detail' }, 'Starts a new 24-hour timer from now.') : null,
+      h('div', { class: 'pin-pop-actions' },
+        confirm,
+        h('button', { type: 'button', class: 'btn small pin-pop-cancel', onclick: mainView }, 'Cancel')));
+    confirm.focus({ preventScroll: true });
+  }
+  mainView();
+  return root;
+}
+
 export default {
   id: 'news',
   title: 'News',
@@ -134,6 +169,20 @@ export default {
 
     function doUnpin(link) { pins = pins.filter(p => p.link !== link); savePins(pins); }
 
+    // Change a pin's type. Switching to 24h starts a fresh 24-hour timer from now.
+    function doSwitchPin(link, kind) {
+      pins = pins.map(p => p.link === link ? { ...p, pinnedUntil: kind === '24h' ? Date.now() + 86400000 : null } : p);
+      savePins(pins);
+    }
+
+    function openPinPopover(pin, anchor, point = null) {
+      const content = pinPopoverContent(pin, {
+        onSwitch: (kind) => { doSwitchPin(pin.link, kind); redraw(); },
+        onUnpin: () => { doUnpin(pin.link); redraw(); },
+      });
+      content._close = openPopover(anchor, [content], { label: 'Pin options', className: 'pin-type-popover', point });
+    }
+
     const paginationEl = h('div', { class: 'news-pagination' });
     const bodyEl = h('div');
 
@@ -149,10 +198,7 @@ export default {
       const pinInfo = isPinItem ? pinTypeDetails(it) : null;
       const showPinType = (e) => {
         if (e.target.closest('a, button') || String(window.getSelection?.() || '')) return;
-        openPopover(e.currentTarget,
-          [h('p', { class: 'pin-type-title' }, icon(pinInfo.kind === 'permanent' ? 'star' : 'clock'), pinInfo.title),
-            h('p', { class: 'pin-type-detail' }, pinInfo.detail)],
-          { label: pinInfo.title, className: 'pin-type-popover is-' + pinInfo.kind, point: { x: e.clientX, y: e.clientY } });
+        openPinPopover(it, e.currentTarget, { x: e.clientX, y: e.clientY });
       };
 
       return h('li', {
@@ -170,8 +216,12 @@ export default {
             h('span', { class: 'meta' }, metaParts.join(' · '))),
         h('div', { class: 'row-actions' },
           h('button', { type: 'button', class: 'btn icon-btn small pin-btn' + (pinned ? ' is-on' : ''), 'aria-label': pinned ? 'Unpin headline' : 'Pin headline', title: pinned ? 'Pinned' : 'Pin headline',
-            onclick: (e) => { e.preventDefault(); e.stopPropagation(); showPinMenu(it, e.currentTarget, pinned); } },
-            icon('star'))));
+            onclick: (e) => {
+              e.preventDefault(); e.stopPropagation();
+              const pin = pins.find(p => p.link === it.link);
+              if (pin) openPinPopover(pin, e.currentTarget); else showPinMenu(it, e.currentTarget, pinned);
+            } },
+            icon(pinned && pins.find(p => p.link === it.link)?.pinnedUntil ? 'clock' : 'star'))));
     }
 
     function renderPinsSection() {
