@@ -185,9 +185,9 @@ export function logsOf(site) {
 }
 
 export function appendLog(site, source, now = Date.now()) {
-  const logs = logsOf(site).filter((e) => e.id && !String(e.id).startsWith('legacy-'));
+  const logs = logsOf(site).filter((e) => e.id).map((e) => ({ ...e }));
   const latest = logs[logs.length - 1];
-  if (latest && latest.source === source && now - latest.at < 5000) {
+  if (latest && !site.doneRollback?.ignoredLogIds?.includes(latest.id) && latest.source === source && now - latest.at < 5000) {
     latest.at = now;
     return { ...site, logs };
   }
@@ -214,9 +214,32 @@ export function mergeLastVisit(...sources) {
 }
 
 export function lastVisitOf(site, chromeMs = null) {
-  const logs = logsOf(site);
+  const rollback = site.doneRollback;
+  const ignored = new Set(rollback?.ignoredLogIds || []);
+  const logs = logsOf(site).filter((e) => !ignored.has(e.id));
   const fromLogs = logs.length ? Math.max(...logs.map((e) => e.at)) : null;
-  return mergeLastVisit(fromLogs, chromeMs);
+  const fromChrome = rollback && chromeMs <= rollback.chromeThrough ? null : chromeMs;
+  return mergeLastVisit(rollback?.at, fromLogs, fromChrome);
+}
+
+// Override the effective completion without deleting history. Only future activity counts
+// above this baseline; old Chrome visits must not undo the user's correction on refresh.
+export function rollbackDoneTime(site, at, chromeMs = null, now = Date.now()) {
+  const current = lastVisitOf(site, chromeMs);
+  if (at !== null && (!Number.isFinite(at) || at <= 0 || at > now || (current !== null && at >= current))) {
+    throw new Error('Choose a time before the current completion and not in the future.');
+  }
+  return { ...site, doneRollback: {
+    at,
+    ignoredLogIds: logsOf(site).map((e) => e.id),
+    chromeThrough: Math.max(now, Number.isFinite(chromeMs) ? chromeMs : 0, site.doneRollback?.chromeThrough || 0),
+  } };
+}
+
+export function clearDoneRollback(site) {
+  const next = { ...site };
+  delete next.doneRollback;
+  return next;
 }
 
 export function logSourceLabel(source) {

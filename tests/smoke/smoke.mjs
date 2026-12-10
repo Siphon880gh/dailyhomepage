@@ -1113,6 +1113,33 @@ check('Archived groups and moving cards/checkers preserve data across reload', a
   return true;
 });
 
+check('rollback done time persists, keeps history, and resumes on new completions', async (p) => {
+  await p.reload();
+  await p.evaluate(`(async () => {
+    const now = Date.now(), day = 86400000;
+    await window.dh.db.put('sites', { id: 'smoke-rollback', kind: 'text', text: 'Rollback tracker', title: 'Rollback tracker', interval: { n: 1, unit: 'days' }, createdAt: now - 10 * day,
+      logs: [{ id: 'old', at: now - 3 * day, source: 'manual' }, { id: 'new', at: now - 1000, source: 'click' }] });
+    await window.dh.shell.refresh('sites');
+    return true;
+  })()`);
+  await p.waitFor(`!!document.querySelector('tr[data-id="smoke-rollback"] .checker-more')`);
+  await p.evaluate(`document.querySelector('tr[data-id="smoke-rollback"] .checker-more').click(), true`);
+  await p.evaluate(`[...document.querySelectorAll('[role="menuitem"]')].find(b => b.textContent === 'Roll back done time…').click(), true`);
+  await p.waitFor(`!!document.querySelector('.rollback-form')`);
+  await p.evaluate(`document.querySelector('.rollback-form').requestSubmit(), true`);
+  await p.waitFor(`document.querySelector('tr[data-id="smoke-rollback"]').classList.contains('overdue')`);
+  await p.reload();
+  await p.waitFor(`!!document.querySelector('tr[data-id="smoke-rollback"].overdue')`);
+  const rolled = await p.evaluate(`window.dh.db.get('sites', 'smoke-rollback')`);
+  if (rolled.logs.length !== 2 || rolled.doneRollback.at !== rolled.logs[0].at) throw new Error('rollback history or time lost');
+  await p.evaluate(`document.querySelector('tr[data-id="smoke-rollback"] .visited-btn').click(), true`);
+  await p.waitFor(`!document.querySelector('tr[data-id="smoke-rollback"]').classList.contains('overdue')`);
+  const completed = await p.evaluate(`window.dh.db.get('sites', 'smoke-rollback')`);
+  if (completed.logs.length !== 3) throw new Error('new completion did not record');
+  await p.evaluate(`window.dh.db.delete('sites', 'smoke-rollback')`);
+  return true;
+});
+
 // @checks-end
 
 const p = await launch();

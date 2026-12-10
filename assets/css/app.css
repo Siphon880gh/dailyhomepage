@@ -571,6 +571,14 @@ body:not(.is-customizing) .card[data-module='search'] .card-head { position: abs
 .config-section.is-archived { color: var(--ink-3); }
 .config-section.is-archived h4 { font-weight: 400; }
 .config-empty { margin: 6px 0; }
+.checkers tbody .checker-rollback > td { padding: 12px 6px 20px; }
+.rollback-form {
+  padding: 20px; margin: 0; gap: 16px;
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px;
+}
+.rollback-form > p { margin: 0; }
+.rollback-form .field { gap: 8px; }
+.rollback-form .form-actions { flex-wrap: wrap; gap: 12px; padding-top: 4px; }
 .cat-rename { flex: 1 1 auto; gap: 6px; }
 .cat-rename input { flex: 1 1 auto; min-width: 0; }
 .cat-confirm { flex-wrap: wrap; padding: 6px 8px; border-radius: 8px; background: var(--brick-soft); color: var(--brick-ink); }

@@ -121,6 +121,7 @@ export function applySeed(seed, existing = [], now = Date.now(), makeId = uid) {
       if (Array.isArray(match.logs)) rec.logs = match.logs;
       if (typeof match.lastClickAt === 'number') rec.lastClickAt = match.lastClickAt;
       if (typeof match.lastManualAt === 'number') rec.lastManualAt = match.lastManualAt;
+      if (match.doneRollback) rec.doneRollback = match.doneRollback;
     } else {
       rec.id = makeId();
       rec.createdAt = now;

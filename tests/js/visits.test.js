@@ -3,10 +3,60 @@ import assert from 'node:assert/strict';
 import {
   timeSince, isOverdue, mergeLastVisit, lastVisitOf, dueIn, intervalLabel, intervalShort, sortSites,
   classifyTarget, logsOf, appendLog, removeLog, dueAt, addCalendarMonths, migrateInterval, normalizeInterval, normalizeStartDate, startDateMs,
+  rollbackDoneTime, clearDoneRollback,
 } from '../../assets/js/lib/visits.js';
 
 const H = 3600000, D = 24 * H;
 const now = Date.UTC(2026, 11, 7, 12);
+
+test('rollback restores due time for every tracker kind without losing history or settings', () => {
+  for (const kind of ['url', 'deeplink', 'text']) {
+    const site = { id: 'a', kind, categoryId: 'family', note: 'Keep me', intervalDays: 1, createdAt: now - 10 * D,
+      logs: [{ id: 'old', source: 'manual', at: now - 3 * D }, { id: 'new', source: 'click', at: now - H }] };
+    const rolled = rollbackDoneTime(site, now - 3 * D, now - 1000, now);
+    assert.equal(lastVisitOf(rolled, now - 1000), now - 3 * D);
+    assert.equal(dueAt(rolled, lastVisitOf(rolled)), now - 2 * D);
+    assert.equal(isOverdue(rolled, lastVisitOf(rolled), now), true);
+    assert.deepEqual(rolled.logs, site.logs);
+    assert.equal(rolled.note, site.note);
+    assert.equal(rolled.categoryId, site.categoryId);
+    assert.deepEqual(clearDoneRollback(rolled), site);
+    assert.equal(lastVisitOf(JSON.parse(JSON.stringify(rolled)), now - 1000), now - 3 * D);
+  }
+});
+
+test('new activity counts after rollback; undoing it returns to the restored time', () => {
+  const site = { logs: [{ id: 'latest', source: 'click', at: now - 1000 }] };
+  const rolled = rollbackDoneTime(site, now - D, now - 500, now);
+  const clicked = appendLog(rolled, 'click', now + 1000);
+  assert.equal(clicked.logs.length, 2, 'a rapid click after rollback creates a new entry');
+  assert.equal(lastVisitOf(clicked, now - 500), now + 1000);
+  assert.equal(lastVisitOf(removeLog(clicked, clicked.logs[1].id), now - 500), now - D);
+  assert.equal(lastVisitOf(rolled, now + 2000), now + 2000, 'new Chrome history still counts');
+  assert.equal(site.logs[0].at, now - 1000, 'append does not mutate previous history');
+});
+
+test('custom times, legacy trackers, Never done, and repeated rollback', () => {
+  const site = { lastClickAt: now - H, lastManualAt: now - D, intervalDays: 2, createdAt: now - 10 * D };
+  const rolled = rollbackDoneTime(site, now - 2 * D, now - 500, now);
+  assert.equal(lastVisitOf(rolled, now - 500), now - 2 * D);
+  const never = rollbackDoneTime(rolled, null, now - 500, now + 1000);
+  assert.equal(lastVisitOf(never, now - 500), null);
+  assert.equal(dueAt(never, lastVisitOf(never)), site.createdAt + 2 * D);
+  assert.equal(lastVisitOf(clearDoneRollback(never), now - 500), now - 500);
+  const newDone = appendLog(never, 'manual', now + 2000);
+  assert.equal(logsOf(newDone).length, 3, 'legacy history is kept for later rollbacks');
+  assert.equal(lastVisitOf(newDone), now + 2000);
+  assert.equal(lastVisitOf(rollbackDoneTime(newDone, now - D, null, now + 3000)), now - D);
+});
+
+test('rollback rejects invalid, future, and non-earlier times', () => {
+  const site = { lastManualAt: now - H };
+  for (const at of [NaN, Infinity, -1, 0, 'yesterday', now + 1, now - H, now]) {
+    assert.throws(() => rollbackDoneTime(site, at, null, now));
+  }
+  assert.equal(lastVisitOf(rollbackDoneTime({}, now - D, null, now)), now - D);
+});
 
 test('timeSince formats', () => {
   assert.equal(timeSince(null, now), 'Never');

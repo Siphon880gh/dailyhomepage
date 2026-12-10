@@ -4,6 +4,7 @@ import {
   timeSince, intervalShort, lastVisitOf, dueIn, dueAt, isOverdue, sortSites, duration,
   classifyTarget, checkerKind, checkerTarget, checkerDisplayName, logsOf, appendLog, removeLog,
   logSourceLabel, normalizeInterval, migrateInterval, INTERVAL_UNITS, normalizeStartDate, startDateMs,
+  rollbackDoneTime, clearDoneRollback,
 } from '../lib/visits.js';
 import {
   DEFAULT_CATEGORY_ID, normalizeCategories, categoryIdOf, groupByCategory, addCategory,
@@ -141,6 +142,10 @@ function siteForm(initial, categories, onSave, onCancel) {
 function lastCellTitle(site, lv, chromeMs, logs) {
   const parts = [];
   if (lv) parts.push(new Date(lv).toLocaleString());
+  if (site.doneRollback) {
+    parts.push('A previous done time was restored; only new activity updates it.');
+    return parts.join(' · ');
+  }
   const maxLog = logs.length ? Math.max(...logs.map((e) => e.at)) : null;
   if (chromeMs && (!maxLog || chromeMs > maxLog)) {
     parts.push('Chrome history: ' + new Date(chromeMs).toLocaleString());
@@ -182,6 +187,7 @@ export default {
     let editing = null;
     let moving = null;
     let logsFor = null;
+    let rollbackFor = null;
     let noteFor = null;
     let closeMenu = null;
     let textFlash = null;
@@ -306,6 +312,9 @@ export default {
           disabled: !logs.length,
           onclick: () => { logsFor = s.id; noteFor = null; draw(); },
         });
+        items.push({ label: 'Roll back done time…', onclick: () => {
+          rollbackFor = s.id; noteFor = null; logsFor = null; moving = null; closeMenu = null; draw();
+        } });
         items.push({ label: 'Edit', onclick: () => { editing = s.id; draw(); } });
         items.push({ label: 'Move to category…', onclick: () => { moving = s.id; closeMenu = null; draw(); } });
         items.push({ label: 'Delete', danger: true, onclick: async () => { await ctx.db.delete('sites', s.id); ctx.refresh(); } });
@@ -323,6 +332,51 @@ export default {
             nextInner),
           h('td', { class: 'checker-col-menu' }, menuBtn)),
       ];
+
+      if (rollbackFor === s.id) {
+        const times = [...new Set(logs.map((entry) => entry.at).filter((at) =>
+          Number.isFinite(at) && at > 0 && at <= now && (lv === null || at < lv)))].sort((a, b) => b - a);
+        const choice = h('select', { name: 'previousDone', 'aria-label': 'Previous done time' },
+          ...times.map((at) => h('option', { value: String(at) }, new Date(at).toLocaleString())),
+          h('option', { value: 'custom' }, 'Choose a date and time…'),
+          h('option', { value: 'never' }, 'Never done'));
+        const custom = h('input', { type: 'datetime-local', name: 'doneTime', step: '1', 'aria-label': 'Past done date and time' });
+        const customField = field('Past date and time (your local time)', custom);
+        const syncChoice = () => { customField.hidden = choice.value !== 'custom'; custom.required = !customField.hidden; };
+        choice.addEventListener('change', syncChoice);
+        syncChoice();
+        const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
+        const submit = h('button', { type: 'submit', class: 'btn small primary' }, 'Restore done time');
+        const restoreHistory = s.doneRollback ? button('Use full history again', async () => {
+          try {
+            const latest = await ctx.db.get('sites', s.id);
+            if (!latest) throw new Error('This checker no longer exists.');
+            await ctx.db.put('sites', clearDoneRollback(latest));
+            ctx.refresh();
+          } catch (err) { error.textContent = err.message; error.hidden = false; }
+        }, 'btn small link') : null;
+        const form = h('form', { class: 'form rollback-form', onsubmit: async (e) => {
+          e.preventDefault();
+          submit.disabled = true;
+          error.hidden = true;
+          try {
+            const at = choice.value === 'never' ? null : choice.value === 'custom' ? new Date(custom.value).getTime() : Number(choice.value);
+            const latest = await ctx.db.get('sites', s.id);
+            if (!latest) throw new Error('This checker no longer exists.');
+            await ctx.db.put('sites', rollbackDoneTime(latest, at, chromeMs));
+            ctx.refresh();
+          } catch (err) { error.textContent = err.message; error.hidden = false; submit.disabled = false; }
+        } },
+        h('p', { class: 'cat-manage-title' }, 'Roll back done time'),
+        h('p', { class: 'meta' }, 'Current: ' + (lv === null ? 'Never done' : new Date(lv).toLocaleString())),
+        field('Previous done time', choice), customField,
+        h('p', { class: 'meta' }, 'History is kept. The due time will use your restored time until a new visit or completion. “Never done” uses the checker’s original start or creation date.'),
+        error,
+        h('div', { class: 'row form-actions' }, submit, restoreHistory,
+          button('Cancel', () => { rollbackFor = null; draw(); }, 'btn small link')));
+        rows.push(h('tr', { class: 'checker-rollback' }, h('td', { colspan: '5' }, form)));
+        requestAnimationFrame(() => { if (choice.isConnected) choice.focus({ preventScroll: true }); });
+      }
 
       if (moving === s.id) {
         rows.push(h('tr', { class: 'checker-move' }, h('td', { colspan: '5' },
@@ -350,6 +404,7 @@ export default {
           ? h('p', { class: 'meta' }, 'Chrome history also shows a visit at ' + new Date(chromeMs).toLocaleString() + '.')
           : null;
         rows.push(h('tr', { class: 'checker-logs' }, h('td', { colspan: '5' },
+          s.doneRollback ? h('p', { class: 'meta' }, 'A done-time rollback is active. Older entries are kept for reference; undoing them does not change the restored time. Use “Roll back done time…” to change it or use full history again.') : null,
           h('ul', { class: 'checker-log-list' },
             ...recent.map((entry) => h('li', {},
               h('span', {}, logSourceLabel(entry.source) + ' · ' + new Date(entry.at).toLocaleString()),
