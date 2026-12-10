@@ -560,6 +560,17 @@ body:not(.is-customizing) .card[data-module='search'] .card-head { position: abs
 .cat-row { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: var(--text-sm); }
 .cat-name { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cat-actions { display: inline-flex; gap: 2px; }
+.config-sections { display: grid; gap: 12px; margin: 12px 0; }
+.config-section { border-top: 1px solid var(--line); padding-top: 8px; }
+.config-section-head, .config-checkers li { display: flex; align-items: center; gap: 8px; }
+.config-section-head h4 { flex: 1; margin: 0; font-size: var(--text-sm); }
+.config-checkers { list-style: none; margin: 4px 0 0; padding: 0 0 0 12px; }
+.config-checkers li { min-height: 34px; font-size: var(--text-sm); }
+.config-checkers .grow { min-width: 0; overflow-wrap: anywhere; }
+.order-controls { display: inline-flex; gap: 2px; flex-shrink: 0; }
+.config-section.is-archived { color: var(--ink-3); }
+.config-section.is-archived h4 { font-weight: 400; }
+.config-empty { margin: 6px 0; }
 .cat-rename { flex: 1 1 auto; gap: 6px; }
 .cat-rename input { flex: 1 1 auto; min-width: 0; }
 .cat-confirm { flex-wrap: wrap; padding: 6px 8px; border-radius: 8px; background: var(--brick-soft); color: var(--brick-ink); }

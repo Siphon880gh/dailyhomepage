@@ -11,11 +11,13 @@ import {
   isArchivedCategory, isFixedCategory,
 } from '../lib/checkerCategories.js';
 import { moveForm } from '../lib/moveForm.js';
+import { moveCategory, moveInList, orderCheckers } from '../lib/checkerOrder.js';
 
 const CATS_KEY = 'sites.categories';
 const SEED_HASH_KEY = 'sites.seedHash';
 const NEW_CATEGORY = '__new__';
 const COLLAPSED_KEY = 'sites.collapsed';
+const ORDER_KEY = 'sites.checkerOrder';
 export const START_DATE_HINT = 'Scheduled from a start date';
 
 // Imports private/status-checkers.json (via the seed endpoint) when its content hash changes.
@@ -184,6 +186,11 @@ export default {
     let closeMenu = null;
     let textFlash = null;
     let managing = false;
+    let configuring = false;
+    let configSaving = false;
+    let configMessage = '';
+    let checkerOrder = await ctx.db.getSetting(ORDER_KEY, {});
+    if (!checkerOrder || typeof checkerOrder !== 'object' || Array.isArray(checkerOrder)) checkerOrder = {};
     let renamingCat = null;
     let confirmCat = null;
     let collapsed = normalizeCollapsed(await ctx.db.getSetting(COLLAPSED_KEY, []));
@@ -372,6 +379,9 @@ export default {
       el.replaceChildren();
       manageBtn.setAttribute('aria-expanded', String(managing));
       manageBtn.classList.toggle('is-on', managing);
+      configBtn.setAttribute('aria-expanded', String(configuring));
+      configBtn.classList.toggle('is-on', configuring);
+      if (configuring) el.append(configurationPanel());
       if (managing) el.append(managePanel());
       if (editing === 'new') {
         el.append(siteForm({}, categories, async (v, newCat) => {
@@ -406,7 +416,7 @@ export default {
                 h('th', { scope: 'col', class: 'checker-col-every' }, 'Every'),
                 h('th', { scope: 'col', class: 'checker-col-next' }, 'Next'),
                 h('th', { scope: 'col', class: 'checker-col-menu' }, ''))),
-            h('tbody', {}, ...sortSites(group.sites, last, now).flatMap(row)));
+            h('tbody', {}, ...orderCheckers(group.sites, checkerOrder[group.category.id], last, now).flatMap(row)));
           const wrap = h('div', { class: 'checkers-wrap', id: headingId + '-table', hidden: isShut }, table);
           el.append(h('section', { class: 'checkers-group' + (isShut ? ' is-collapsed' : '') + (isArchivedCategory(group.category) ? ' is-archived' : ''), dataset: { category: group.category.id } },
             h('h3', { class: 'checkers-heading', id: headingId },
@@ -479,8 +489,63 @@ export default {
         h('div', { class: 'row form-actions' }, button('Done', () => { managing = false; draw(); }, 'btn small')));
     }
 
-    const manageBtn = iconButton('folder', 'Manage categories', () => { managing = !managing; renamingCat = null; confirmCat = null; draw(); }, 'checkers-categories-btn');
-    ctx.setTools(manageBtn, iconButton('plus', 'Add checker', () => { editing = 'new'; draw(); }));
+    async function saveOrder(key, next, focusKey, direction) {
+      if (configSaving) return;
+      configSaving = true;
+      configMessage = '';
+      draw();
+      try {
+        await ctx.db.setSetting(key, next);
+        if (key === CATS_KEY) categories = next;
+        else checkerOrder = next;
+        configMessage = 'Order saved.';
+      } catch (e) {
+        configMessage = 'Could not save the order. Please try again.';
+      } finally {
+        configSaving = false;
+        draw();
+        const buttons = [...el.querySelectorAll('.order-controls button')].filter((b) => b.dataset.orderKey === focusKey && !b.disabled);
+        (buttons.find((b) => b.dataset.direction === String(direction)) || buttons[0] || el.querySelector('.config-done'))?.focus({ preventScroll: true });
+      }
+    }
+
+    function orderControls(key, name, index, count, onMove) {
+      return h('span', { class: 'order-controls' }, ...[-1, 1].map((direction) => iconButton(
+        direction === -1 ? 'arrowUp' : 'arrowDown',
+        `Move ${name} ${direction === -1 ? 'up' : 'down'}`,
+        () => onMove(direction), 'small', {
+          disabled: configSaving || (direction === -1 ? index === 0 : index === count - 1),
+          dataset: { orderKey: key, direction: String(direction) },
+        })));
+    }
+
+    function configurationPanel() {
+      const movable = categories.filter((c) => !isFixedCategory(c));
+      return h('div', { class: 'cat-manage checkers-config', role: 'region', 'aria-label': 'Status Checkers configuration' },
+        h('p', { class: 'cat-manage-title' }, 'Configuration'),
+        h('p', { class: 'meta' }, 'Use the arrows to arrange sections and their checkers. Changes save automatically. Archived and Default stay pinned at the top.'),
+        h('div', { class: 'config-sections' }, ...categories.map((category) => {
+          const members = sites.filter((s) => categoryIdOf(s, categories) === category.id);
+          const ordered = orderCheckers(members, checkerOrder[category.id], last, now);
+          return h('section', { class: 'config-section' + (isArchivedCategory(category) ? ' is-archived' : ''), dataset: { category: category.id } },
+            h('div', { class: 'config-section-head' },
+              h('h4', {}, category.name),
+              isFixedCategory(category) ? h('span', { class: 'meta' }, 'Pinned')
+                : orderControls('category:' + category.id, category.name + ' section', movable.findIndex((c) => c.id === category.id), movable.length,
+                  (direction) => saveOrder(CATS_KEY, moveCategory(categories, category.id, direction), 'category:' + category.id, direction))),
+            ordered.length ? h('ul', { class: 'config-checkers' }, ...ordered.map((s, index) => h('li', { dataset: { id: s.id } },
+              h('span', { class: 'grow' }, checkerDisplayName(s)),
+              orderControls('checker:' + s.id, checkerDisplayName(s), index, ordered.length, (direction) =>
+                saveOrder(ORDER_KEY, { ...checkerOrder, [category.id]: moveInList(ordered, s.id, direction).map((item) => item.id) }, 'checker:' + s.id, direction)))))
+              : h('p', { class: 'meta config-empty' }, 'Empty section — hidden from the checker list.'));
+        })),
+        h('p', { class: 'meta', role: 'status' }, configSaving ? 'Saving…' : configMessage),
+        button('Done', () => { configuring = false; draw(); configBtn.focus(); }, 'btn small config-done'));
+    }
+
+    const manageBtn = iconButton('folder', 'Manage categories', () => { managing = !managing; configuring = false; renamingCat = null; confirmCat = null; draw(); }, 'checkers-categories-btn');
+    const configBtn = iconButton('sliders', 'Configuration', () => { configuring = !configuring; managing = false; editing = null; draw(); }, 'checkers-config-btn');
+    ctx.setTools(manageBtn, iconButton('plus', 'Add checker', () => { editing = 'new'; configuring = false; draw(); }), configBtn);
     draw();
   },
 };
