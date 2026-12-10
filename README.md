@@ -15,7 +15,7 @@ By Weng (Weng Fei Fung)
 |--------|--------------|
 | **Google search** | Type and press Enter to open Google results in a new tab. |
 | **Status Checkers** | Track sites, app links and reminders with an optional "remind me every N hours / days / weeks / months" interval, grouped into categories. Shows time since your last visit, and turns **red** only when a site has an interval and the last visit is older than it. A never-visited site counts from when you added it. Last visit = the latest of Chrome history, a click on the link here, or the **Visited** button. Overdue sites sort first within each category until you set a custom checker order in Configuration. See [Status Checkers](#status-checkers) below. |
-| **Links** | Internal app links (relative paths, localhost, same host) open in the same tab. External links open a new tab. Links have optional groups. |
+| **Quick Links** | Internal app links (relative paths, localhost, same host) open in the same tab. External links open a new tab. Links have optional groups. |
 | **Notes** | Quick capture where the first line is the title and `#tags` are picked up automatically. Edit, pin, give a note a folder and tags, search, and filter by folder or tag. |
 | **Flashcards** | Decks and cards with **SM-2** spaced repetition (Again / Hard / Good / Easy), a due badge, a review session, and a "Nothing due" state. |
 | **Weather** | Current conditions plus a 3-day forecast (7 days when expanded to full row) from [Open-Meteo](https://open-meteo.com/) (no key needed). City and °F/°C are configurable. |

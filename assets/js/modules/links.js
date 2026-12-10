@@ -24,7 +24,7 @@ function linkForm(initial, onSave, onCancel) {
 
 export default {
   id: 'links',
-  title: 'Links',
+  title: 'Quick Links',
   async render(el, ctx) {
     const links = await ctx.db.getAll('links');
     let editing = null; // null | 'new' | id
