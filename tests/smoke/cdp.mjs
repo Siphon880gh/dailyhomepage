@@ -7,6 +7,13 @@ import { createHash } from 'node:crypto';
 
 export const CHROME = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 export const BASE_URL = process.env.BASE_URL || 'http://localhost:8888/weng/app/dailyhomepage/';
+
+// Browser tests use their own file-storage folder (data/ns-<name>, localhost only) so they never touch real data.
+// Returns the app URL for that namespace after emptying its folder.
+export function testUrl(name) {
+  rmSync(new URL('../../data/ns-' + name + '/', import.meta.url), { recursive: true, force: true });
+  return BASE_URL + (BASE_URL.includes('?') ? '&' : '?') + 'ns=' + name;
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // The Status Checkers seed endpoint serves the gitignored private/status-checkers.json. Tests and

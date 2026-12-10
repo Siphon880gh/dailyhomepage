@@ -6,3 +6,5 @@ vendors/
 # Private data (Status Checkers seed with personal URLs); only the example is committed.
 private/*
 !private/status-checkers.example.json
+# File storage (app data). Never committed.
+data/

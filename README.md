@@ -5,7 +5,7 @@ By Weng (Weng Fei Fung)
 <a target="_blank" href="https://www.linkedin.com/in/weng-fung/" rel="nofollow"><img src="https://img.shields.io/badge/LinkedIn-blue?style=flat&logo=linkedin&labelColor=blue" alt="Linked-In" data-canonical-src="https://img.shields.io/badge/LinkedIn-blue?style=flat&amp;logo=linkedin&amp;labelColor=blue" style="max-width:10ch;"></a>
 <a target="_blank" href="https://www.youtube.com/@WengTeachesCode/" rel="nofollow"><img src="https://img.shields.io/badge/Youtube-red?style=flat&logo=youtube&labelColor=red" alt="Youtube" data-canonical-src="https://img.shields.io/badge/Youtube-red?style=flat&amp;logo=youtube&amp;labelColor=red" style="max-width:10ch;"></a>
 
-**Daily Homepage** is a personal start page that puts your whole morning on one screen: Google search, the sites you mean to revisit (they turn red when overdue), your links, quick notes, spaced-repetition flashcards, weather, stocks, news headlines, a learning log, and habit streaks. Everything is stored locally in your browser with IndexedDB. It runs as a single `index.php` with plain JavaScript and no build step.
+**Daily Homepage** is a personal start page that puts your whole morning on one screen: Google search, the sites you mean to revisit (they turn red when overdue), your links, quick notes, spaced-repetition flashcards, weather, stocks, news headlines, a learning log, and habit streaks. Your data is saved by PHP in files on the server it runs from (a copy stays in your browser for offline use). It runs as a single `index.php` with plain JavaScript and no build step.
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
@@ -168,22 +168,30 @@ Until then, the app falls back to tracking clicks on links in Status Checkers pl
 - **Habits:** opens to this week (Monday–Sunday). Each bubble shows its weekday and date. Use the chevrons to browse past weeks and return toward this week, or **Back to this week** to jump home. Tick today's box or click a past date to check in. One completion covers the habit's whole interval, including intervals that cross weeks. Green means done, amber means the current interval is due, and a missed interval turns brick red after its last day ends. Future dates and dates before the habit started are inactive. Use **Edit** to rename a habit, change its interval, or delete it.
 - **Layout:** **Customize** → ↑ ↓ / Wide / Hide, re-add hidden modules from the bar, or **Reset layout**.
 
-Data lives in this browser's IndexedDB (`dailyhomepage` database). Clearing site data resets the app to its first-run defaults.
+### File storage
+
+Data is saved by PHP in `data/<store>.json.php` (one file per kind of data: settings, links, sites, notes, decks, cards, learning, habits, habitLogs) through `api/store.php`, so it is the same in every browser and other apps can read it. Each file starts with a line that exits, so a web request for it shows nothing even on servers that ignore `.htaccess`. `data/` is gitignored.
+
+- **First run:** the first browser to connect copies its IndexedDB data into the empty files. Another browser that connects later adds only what the files don't have yet; the files win when both have the same item.
+- **Browser copy:** IndexedDB keeps a copy of the files. When file storage can't be reached, the app keeps working from that copy, queues your changes, and sends them the next time it connects. A small button at the top right says when this is happening.
+- **Access:** on your Mac (localhost) no token is needed. On a server, set `DATA_TOKEN` in `.env` (for example `openssl rand -hex 24`), then click **Connect file storage** at the top right and paste it once per browser. With no `DATA_TOKEN`, the server refuses file storage from anywhere but localhost and the app stays in the browser.
+- `DATA_DIR` in `.env` moves the folder. The smoke test and screenshot script use their own folder (`data/ns-smoke`, `data/ns-screenshot`, via `?ns=`, which only works on localhost), so they never touch your data.
 
 ## Project structure
 
 ```
 index.php              App shell (the only page)
-api/                   JSON endpoints: history.php, weather.php, stocks.php, news.php, calendar.php, status-checkers-seed.php
-server/                PHP helpers (.env config, HTTP + cache, Chrome history, calendar ICS, providers)
+api/                   JSON endpoints: store.php (file storage), history.php, weather.php, stocks.php, news.php, calendar.php, status-checkers-seed.php
+server/                PHP helpers (.env config, file storage + token check, HTTP + cache, Chrome history, calendar ICS, providers)
 assets/js/app.js       Bootstrap, layout + customize
 assets/js/shell.js     Module cards with loading / error states
-assets/js/db.js        IndexedDB data layer
+assets/js/db.js        Data layer: file storage, with an IndexedDB copy for offline
 assets/js/lib/         Pure logic (SM-2, visit rhythm, streaks, notes, layout…), unit-tested in Node
 assets/js/modules/     One file per dashboard module
 .example.env           Copy to .env for API keys / paths
 private/               Gitignored private data; status-checkers.example.json is the committed template
-.htaccess              Denies web access to dotfiles (.env, .git) and server/, tests/, scripts/, private/
+data/                  Gitignored file storage (the app's data)
+.htaccess              Denies web access to dotfiles (.env, .git) and server/, tests/, scripts/, private/, data/
 docs/product/          Product plan, epics, milestones
 docs/prompts/          Graph + loop prompts used to build the MVP
 .agents/state.json     Milestone status

@@ -69,6 +69,9 @@ if [ -f private/status-checkers.json ] && ! git check-ignore -q private/status-c
 priv_code=$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}private/status-checkers.example.json")
 case "$priv_code" in 403|404) ;; *) echo "served ${BASE_URL}private/ -> $priv_code (expected 403/404)"; sec_ok=0 ;; esac
 if git ls-files | grep -Eq '(^|/)config(\.example)?\.php$'; then echo "config.php / config.example.php still tracked"; sec_ok=0; fi
+data_code=$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}data/settings.json.php")
+case "$data_code" in 403|404) ;; *) echo "served ${BASE_URL}data/ -> $data_code (expected 403/404)"; sec_ok=0 ;; esac
+if git ls-files | grep -q '^data/'; then echo "data/ is tracked by git"; sec_ok=0; fi
 env_code=$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL.env")
 case "$env_code" in 403|404) ;; *) echo "served $BASE_URL.env -> $env_code (expected 403/404)"; sec_ok=0 ;; esac
 if [ -f .env ]; then
@@ -81,7 +84,7 @@ if [ -f .env ]; then
     if find . -path ./.git -prune -o -name .env -prune -o -type f -exec grep -qF -- "$key" {} + 2>/dev/null; then echo "FINNHUB_KEY found in a repo file other than .env"; sec_ok=0; fi
   fi
 fi
-[ $sec_ok = 1 ] && pass "secrets (.env + private/ untracked + gitignored, /.env $env_code, /private $priv_code, key not served)" || failed secrets
+[ $sec_ok = 1 ] && pass "secrets (.env + private/ + data/ untracked + gitignored, /.env $env_code, /private $priv_code, /data $data_code, key not served)" || failed secrets
 
 echo "== docs"
 if [ -e README.md ]; then

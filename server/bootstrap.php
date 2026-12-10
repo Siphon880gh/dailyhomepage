@@ -18,6 +18,9 @@ function dh_config_defaults()
         'news_gl' => 'US',
         'news_ceid' => 'US:en',
         'google_calendar_ics_url' => '',
+        'data_token' => '',
+        'data_dir' => '',
+        'learning_dashboard_url' => '../learning-dashboard/',
     );
 }
 
@@ -44,6 +47,9 @@ function dh_env_to_config($env)
         'NEWS_GL' => 'news_gl',
         'NEWS_CEID' => 'news_ceid',
         'GOOGLE_CALENDAR_ICS_URL' => 'google_calendar_ics_url',
+        'DATA_TOKEN' => 'data_token',
+        'DATA_DIR' => 'data_dir',
+        'LEARNING_DASHBOARD_URL' => 'learning_dashboard_url',
     );
     $out = array();
     foreach ($map as $envKey => $cfgKey) {

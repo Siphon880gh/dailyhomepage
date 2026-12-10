@@ -1,6 +1,6 @@
 // Headless smoke test: loads the app in a fresh Chrome profile, asserts no console
 // errors, and runs DOM checks for each milestone. Usage: node tests/smoke/smoke.mjs
-import { launch, BASE_URL } from './cdp.mjs';
+import { launch, BASE_URL, testUrl } from './cdp.mjs';
 
 const checks = [];
 const check = (name, fn) => checks.push([name, fn]);
@@ -1259,7 +1259,7 @@ check('Habits show dated weeks, missed intervals, and backfilled history', async
 const p = await launch();
 let fail = 0;
 try {
-  await p.goto(BASE_URL);
+  await p.goto(testUrl('smoke'));
   for (const [name, fn] of checks) {
     try {
       const r = await fn(p);

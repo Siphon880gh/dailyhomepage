@@ -1,7 +1,7 @@
 // Captures README screenshots of the running app into docs/screenshots/.
 // Uses a fresh headless Chrome profile with demo data. Usage: node tests/smoke/screenshot.mjs
 import { writeFileSync, mkdirSync } from 'node:fs';
-import { launch, BASE_URL } from './cdp.mjs';
+import { launch, BASE_URL, testUrl } from './cdp.mjs';
 
 const out = new URL('../../docs/screenshots/', import.meta.url);
 mkdirSync(out, { recursive: true });
@@ -31,7 +31,7 @@ async function shoot(name, fullPage = true) {
 }
 
 try {
-  await p.goto(BASE_URL);
+  await p.goto(testUrl('screenshot'));
   // Let Status Checkers finish importing the (example) seed before editing its records.
   await p.waitFor(`document.querySelector('[data-module="sites"]')?.dataset.state === 'ready'`, 20000);
   await p.evaluate(`(async () => {

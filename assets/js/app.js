@@ -1,5 +1,6 @@
 // Daily Homepage bootstrap.
 import { db, openDB } from './db.js';
+import { mountStorageStatus } from './storageStatus.js';
 import { greeting } from './lib/util.js';
 import { normalizeLayout, defaultLayout, reorderVisible, toggleHidden, toggleWide, toggleExpanded, hiddenItems } from './lib/layout.js';
 import { enableDragSort, flipCards } from './dragsort.js';
@@ -97,6 +98,7 @@ async function getChromeHistory(sites) {
 async function main() {
   renderHeader();
   renderThemeSwitch();
+  mountStorageStatus(document.querySelector('.topbar-actions'));
   await openDB();
   await runSeeds(db);
 
@@ -237,7 +239,7 @@ async function main() {
 main().catch((err) => {
   const grid = document.getElementById('grid');
   grid.classList.remove('is-entering');
-  grid.innerHTML = '<p class="state-error">Couldn\'t open local storage: ' + String(err && err.message) + '. Check that this browser allows IndexedDB for this site, then reload.</p>';
+  grid.innerHTML = '<p class="state-error">Couldn\'t open storage: ' + String(err && err.message) + '. Check that this browser allows IndexedDB for this site, then reload.</p>';
   window.dh.ready = true;
   throw err;
 });

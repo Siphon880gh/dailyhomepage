@@ -1466,3 +1466,14 @@ body.has-modal { overflow: hidden; }
   .tiles-modal { width: calc(100vw - 16px); max-height: 92vh; }
   .tiles-modal-panel { max-height: 92vh; }
 }
+
+/* File storage status (topbar): shown only when the app is not saving to its files. */
+.storage-status:empty { display: none; }
+.storage-btn { gap: 6px; color: var(--brick-ink); }
+.storage-btn[data-reason="offline"] { color: var(--muted); }
+.storage-btn svg { width: 14px; height: 14px; }
+.storage-popover { width: min(340px, calc(100vw - 16px)); max-width: min(340px, calc(100vw - 16px)); }
+.storage-panel { display: grid; gap: 10px; padding: 4px; font-size: 13px; }
+.storage-panel p { margin: 0; }
+.storage-panel .row input { flex: 1; min-width: 0; }
+.storage-msg:empty { display: none; }
