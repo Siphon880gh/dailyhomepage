@@ -1,5 +1,5 @@
 // Habit streaks. A habit's completions are a set of 'YYYY-MM-DD' keys.
-import { addDays } from './util.js';
+import { addDays, parseDateKey } from './util.js';
 
 export const logId = (habitId, key) => habitId + '|' + key;
 
@@ -18,6 +18,15 @@ export function streak(doneDates, todayKey) {
 
 export function lastNDays(todayKey, n) {
   return Array.from({ length: n }, (_, i) => addDays(todayKey, i - n + 1));
+}
+
+export function weekStart(key) {
+  return addDays(key, -((parseDateKey(key).getDay() + 6) % 7));
+}
+
+export function weekDays(key) {
+  const start = weekStart(key);
+  return Array.from({ length: 7 }, (_, i) => addDays(start, i));
 }
 
 export function datesByHabit(logs) {
@@ -75,6 +84,22 @@ export function doneFrames(doneDates, anchorKey, n) {
     map.get(idx).push(k);
   }
   return map;
+}
+
+// Keep interval boundaries anchored to the habit, including across week boundaries.
+// A missed interval becomes overdue only after its last day has ended.
+export function weekFrames(days, doneDates, anchorKey, n, todayKey) {
+  const completed = doneFrames([...doneDates].filter((k) => k <= todayKey), anchorKey, n);
+  return frameRuns(days, anchorKey, n).map((run) => {
+    const firstDate = addDays(anchorKey, run.index * n);
+    const lastDate = addDays(firstDate, n - 1);
+    const status = run.index < 0 ? 'inactive'
+      : firstDate > todayKey ? 'future'
+        : completed.has(run.index) ? 'done'
+          : lastDate < todayKey ? 'overdue' : 'due';
+    return { ...run, firstDate, lastDate, status,
+      openStart: firstDate < days[0], openEnd: lastDate > days[days.length - 1] };
+  });
 }
 
 // Consecutive frames done, counting back from the current frame; like daily streaks,

@@ -1217,6 +1217,43 @@ check('Calendar auto-refresh updates cached month data after five minutes and pr
   }
 });
 
+check('Habits show dated weeks, missed intervals, and backfilled history', async (p) => {
+  await p.reload();
+  const expected = await p.evaluate(`(async () => {
+    const { dateKey, addDays } = await import('./assets/js/lib/util.js');
+    const { weekDays } = await import('./assets/js/lib/habits.js');
+    const today = dateKey(), week = weekDays(today);
+    await window.dh.db.put('habits', { id: 'smoke-habit-two', name: 'Review flashcards test', intervalDays: 2, anchorDate: addDays(week[0], -14), order: 99, createdAt: Date.now() });
+    await window.dh.shell.refresh('habits');
+    return { today, week, previous: weekDays(addDays(week[0], -7)) };
+  })()`);
+  const row = '[data-module="habits"] li[data-id="smoke-habit-two"]';
+  const dates = () => p.evaluate(`[...document.querySelectorAll('${row} .dot')].map(b => b.dataset.date)`);
+  if (JSON.stringify(await dates()) !== JSON.stringify(expected.week)) throw new Error('not the current Monday–Sunday week');
+  if (!await p.evaluate(`document.querySelector('.habit-week-next').disabled`)) throw new Error('can browse beyond current week');
+  const futureEnabled = await p.evaluate(`[...document.querySelectorAll('${row} .dot')].some(b => b.dataset.date > '${expected.today}' && !b.disabled)`);
+  if (futureEnabled) throw new Error('future check-in enabled');
+  await p.evaluate(`document.querySelector('.habit-week-prev').click(), true`);
+  if (JSON.stringify(await dates()) !== JSON.stringify(expected.previous)) throw new Error('previous week mismatch');
+  if (await p.evaluate(`document.querySelector('.habit-week-next').disabled`)) throw new Error('cannot return to current week');
+  const before = await p.evaluate(`document.querySelectorAll('${row} .dot-frame.is-overdue').length`);
+  if (before < 3) throw new Error('missed intervals not highlighted');
+  await p.evaluate(`document.querySelectorAll('${row} .dot')[1].click(), true`);
+  await p.waitFor(`document.querySelectorAll('${row} .dot')[1]?.classList.contains('on')`);
+  if (JSON.stringify(await dates()) !== JSON.stringify(expected.previous)) throw new Error('check-in lost browsed week');
+  const after = await p.evaluate(`({ missed: document.querySelectorAll('${row} .dot-frame.is-overdue').length, covered: document.querySelectorAll('${row} .dot')[2].classList.contains('is-covered'), label: document.querySelectorAll('${row} .dot')[1].getAttribute('aria-label'), date: document.querySelectorAll('${row} .dot-bubble')[1].textContent })`);
+  if (after.missed !== before - 1 || !after.covered || !after.label.includes('Completed') || after.date !== String(Number(expected.previous[1].slice(-2)))) throw new Error('interval not updated: ' + JSON.stringify(after));
+  await p.evaluate(`document.querySelector('.habit-week-next').click(), true`);
+  if (JSON.stringify(await dates()) !== JSON.stringify(expected.week)) throw new Error('next week mismatch');
+  await p.evaluate(`document.querySelector('.habit-week-prev').click(), true`);
+  await p.reload();
+  if (JSON.stringify(await dates()) !== JSON.stringify(expected.week)) throw new Error('reload did not return to this week');
+  const stored = await p.evaluate(`window.dh.db.get('habitLogs', 'smoke-habit-two|${expected.previous[1]}')`);
+  if (!stored) throw new Error('check-in did not persist');
+  await p.evaluate(`(async () => { await window.dh.db.delete('habitLogs', 'smoke-habit-two|${expected.previous[1]}'); await window.dh.db.delete('habits', 'smoke-habit-two'); await window.dh.shell.refresh('habits'); })()`);
+  return true;
+});
+
 // @checks-end
 
 const p = await launch();
