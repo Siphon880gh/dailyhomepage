@@ -295,6 +295,25 @@ check('logging a learning session updates this-week total', async (p) => {
   await p.waitFor(`(document.getElementById('learning-week-total') || {}).textContent === 'This week: 25m'`);
   return true;
 });
+check('learning sessions show day by day, older days on request', async (p) => {
+  await p.evaluate(`(async () => {
+    const day = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    for (let n = 1; n <= 9; n++) await window.dh.db.put('learning', { id: 'smoke-day-' + n, topic: 'Day ' + n, minutes: 10, date: day(n), note: '', createdAt: Date.now() - n });
+    await window.dh.shell.refresh('learning');
+    return true;
+  })()`);
+  const r = await p.evaluate(`(() => { const c = document.querySelector('[data-module="learning"]'); return { days: c.querySelectorAll('.learning-day').length, first: c.querySelector('.learning-day-label').textContent, second: c.querySelectorAll('.learning-day-label')[1].textContent, more: [...c.querySelectorAll('.learning-more button')].map((b) => b.textContent.trim()) }; })()`);
+  if (r.days !== 7 || r.first !== 'Today' || r.second !== 'Yesterday' || !r.more.includes('Show older days')) throw new Error(JSON.stringify(r));
+  await p.evaluate(`[...document.querySelectorAll('[data-module="learning"] .learning-more button')].find((b) => /older/.test(b.textContent)).click(), true`);
+  await p.waitFor(`document.querySelectorAll('[data-module="learning"] .learning-day').length === 10`);
+  return true;
+});
+check('learning apps section shows dashboard stats or a clear state', async (p) => {
+  await p.waitFor(`!!document.querySelector('[data-module="learning"] .learn-apps')`);
+  const s = await p.evaluate(`document.querySelector('[data-module="learning"] .learn-apps').dataset.state`);
+  if (!['ready', 'empty'].includes(s)) throw new Error('state ' + s);
+  return true;
+});
 
 // E9.M1: habits
 check('checking a habit marks today done and starts a streak', async (p) => {

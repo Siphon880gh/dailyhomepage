@@ -5,6 +5,7 @@ $cfg = dh_config();
 $clientConfig = array(
     'user' => 'Weng',
     'hasFinnhubKey' => $cfg['finnhub_key'] !== '',
+    'learningDashboardUrl' => $cfg['learning_dashboard_url'],
 );
 $v = max(@filemtime(__DIR__ . '/assets/js/app.js') ?: 1, @filemtime(__DIR__ . '/assets/css/app.css') ?: 1);
 ?><!DOCTYPE html>
