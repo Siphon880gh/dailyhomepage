@@ -1,18 +1,22 @@
 // Status Checkers categories and the private seed file (RDH-6).
-// Categories live in the 'sites.categories' setting as [{ id, name }]; Default is always first
-// and can't be renamed or deleted. Each checker carries a categoryId (missing/unknown = Default).
+// Archived and Default are fixed at the top. Empty groups are hidden.
+// Each checker carries a categoryId (missing/unknown = Default).
 import { uid } from './util.js';
 import { normalizeInterval, classifyTarget, normalizeStartDate } from './visits.js';
 
 export const DEFAULT_CATEGORY_ID = 'default';
 export const DEFAULT_CATEGORY = Object.freeze({ id: DEFAULT_CATEGORY_ID, name: 'Default' });
+export const ARCHIVED_CATEGORY = Object.freeze({ id: 'archived', name: 'Archived' });
+export const isArchivedCategory = (c) => c.id === ARCHIVED_CATEGORY.id || cleanName(c.name).toLowerCase() === 'archived';
+export const isFixedCategory = (c) => c.id === DEFAULT_CATEGORY_ID || isArchivedCategory(c);
 
 const cleanName = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
 
-// Default first, then the rest in order; drops blanks and duplicate ids.
+// Retain an existing Archived id so its checkers keep their membership.
 export function normalizeCategories(list) {
-  const out = [{ ...DEFAULT_CATEGORY }];
-  const seen = new Set([DEFAULT_CATEGORY_ID]);
+  const archived = (Array.isArray(list) ? list : []).find((c) => c && c.id && c.id !== DEFAULT_CATEGORY_ID && isArchivedCategory(c));
+  const out = [{ ...ARCHIVED_CATEGORY, id: archived?.id || ARCHIVED_CATEGORY.id }, { ...DEFAULT_CATEGORY }];
+  const seen = new Set(out.map((c) => c.id));
   for (const c of Array.isArray(list) ? list : []) {
     const name = cleanName(c && c.name);
     if (!c || !c.id || seen.has(c.id) || !name) continue;
@@ -51,7 +55,7 @@ export function addCategory(categories, name, makeId = () => 'cat-' + uid()) {
 export function renameCategory(categories, id, name) {
   const cats = normalizeCategories(categories);
   const clean = cleanName(name);
-  if (id === DEFAULT_CATEGORY_ID || !clean) return cats;
+  if (cats.some((c) => c.id === id && isFixedCategory(c)) || !clean) return cats;
   const clash = findByName(cats, clean);
   if (clash && clash.id !== id) return cats;
   return cats.map((c) => (c.id === id ? { ...c, name: clean } : c));
@@ -60,7 +64,7 @@ export function renameCategory(categories, id, name) {
 // Removes a category; its checkers move to Default. -> { categories, moved: [changed site records] }
 export function deleteCategory(categories, sites, id) {
   const cats = normalizeCategories(categories);
-  if (id === DEFAULT_CATEGORY_ID) return { categories: cats, moved: [] };
+  if (cats.some((c) => c.id === id && isFixedCategory(c))) return { categories: cats, moved: [] };
   const moved = sites.filter((s) => s.categoryId === id).map((s) => ({ ...s, categoryId: DEFAULT_CATEGORY_ID }));
   return { categories: cats.filter((c) => c.id !== id), moved };
 }
@@ -74,7 +78,7 @@ export const urlKey = (u) => String(u ?? '').trim().replace(/\/+$/, '').toLowerC
 // checkers whose URL matches. -> { categories, sites }
 export function applySeed(seed, existing = [], now = Date.now(), makeId = uid) {
   const items = seed && Array.isArray(seed.items) ? seed.items : [];
-  let cats = [{ ...DEFAULT_CATEGORY }];
+  let cats = normalizeCategories([]);
   const idForName = (raw) => {
     const name = cleanName(raw);
     if (!name || name.toLowerCase() === DEFAULT_CATEGORY.name.toLowerCase()) return DEFAULT_CATEGORY_ID;

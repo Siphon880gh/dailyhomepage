@@ -8,7 +8,9 @@ import {
 import {
   DEFAULT_CATEGORY_ID, normalizeCategories, categoryIdOf, groupByCategory, addCategory,
   renameCategory, deleteCategory, applySeed, normalizeCollapsed, isCollapsed, toggleCollapsed,
+  isArchivedCategory, isFixedCategory,
 } from '../lib/checkerCategories.js';
+import { moveForm } from '../lib/moveForm.js';
 
 const CATS_KEY = 'sites.categories';
 const SEED_HASH_KEY = 'sites.seedHash';
@@ -176,6 +178,7 @@ export default {
     for (const s of sites) last[s.id] = lastVisitOf(s, history.results[s.id] ?? null);
 
     let editing = null;
+    let moving = null;
     let logsFor = null;
     let noteFor = null;
     let closeMenu = null;
@@ -266,7 +269,8 @@ export default {
 
       const lv = last[s.id];
       const left = dueIn(s, lv, now);
-      const overdue = isOverdue(s, lv, now);
+      const archived = isArchivedCategory(categories.find((c) => c.id === categoryIdOf(s, categories)));
+      const overdue = !archived && isOverdue(s, lv, now);
       const logs = logsOf(s);
       const chromeMs = history.results[s.id] ?? null;
 
@@ -274,7 +278,7 @@ export default {
         ? Object.assign(button('Visited', () => logClick(s, 'manual'), 'btn small primary visited-btn', 'check'), { title: 'Mark as visited now' })
         : null;
 
-      const nextInner = overdue && visitedBtn
+      const nextInner = archived ? h('span', { class: 'meta' }, 'Archived') : overdue && visitedBtn
         ? h('span', { class: 'checker-next-wrap' },
           h('span', { class: 'checker-next-text' }, duration(left) + ' late'),
           visitedBtn)
@@ -296,6 +300,7 @@ export default {
           onclick: () => { logsFor = s.id; noteFor = null; draw(); },
         });
         items.push({ label: 'Edit', onclick: () => { editing = s.id; draw(); } });
+        items.push({ label: 'Move to category…', onclick: () => { moving = s.id; closeMenu = null; draw(); } });
         items.push({ label: 'Delete', danger: true, onclick: async () => { await ctx.db.delete('sites', s.id); ctx.refresh(); } });
         closeMenu = openPopoverMenu(e.currentTarget, items);
       }, 'small checker-more');
@@ -311,6 +316,16 @@ export default {
             nextInner),
           h('td', { class: 'checker-col-menu' }, menuBtn)),
       ];
+
+      if (moving === s.id) {
+        rows.push(h('tr', { class: 'checker-move' }, h('td', { colspan: '5' },
+          moveForm(categories, categoryIdOf(s, categories), 'Move to category', async (categoryId) => {
+            await ctx.db.setSetting(CATS_KEY, categories);
+            await ctx.db.put('sites', { ...s, categoryId });
+            moving = null;
+            ctx.refresh();
+          }, () => { moving = null; draw(); }))));
+      }
 
       if (noteFor === s.id) {
         const ta = h('textarea', { rows: '3' }, s.note || '');
@@ -374,7 +389,8 @@ export default {
             button('Add checker', () => { editing = 'new'; draw(); }, 'btn primary small', 'plus')));
         }
       } else {
-        const late = sortSites(sites, last, now).filter((s) => isOverdue(s, last[s.id], now));
+        const late = sortSites(sites, last, now).filter((s) =>
+          !isArchivedCategory(categories.find((c) => c.id === categoryIdOf(s, categories))) && isOverdue(s, last[s.id], now));
         el.append(late.length
           ? h('p', { class: 'checkers-summary is-late', role: 'status' }, icon('alert'),
             h('span', {}, h('strong', {}, late.length + ' overdue'), ': ' + late.map(checkerDisplayName).join(', ')))
@@ -392,7 +408,7 @@ export default {
                 h('th', { scope: 'col', class: 'checker-col-menu' }, ''))),
             h('tbody', {}, ...sortSites(group.sites, last, now).flatMap(row)));
           const wrap = h('div', { class: 'checkers-wrap', id: headingId + '-table', hidden: isShut }, table);
-          el.append(h('section', { class: 'checkers-group' + (isShut ? ' is-collapsed' : ''), dataset: { category: group.category.id } },
+          el.append(h('section', { class: 'checkers-group' + (isShut ? ' is-collapsed' : '') + (isArchivedCategory(group.category) ? ' is-archived' : ''), dataset: { category: group.category.id } },
             h('h3', { class: 'checkers-heading', id: headingId },
               h('button', {
                 type: 'button', class: 'checkers-heading-btn', 'aria-expanded': String(!isShut), 'aria-controls': headingId + '-table',
@@ -431,7 +447,7 @@ export default {
       const rows = categories.map((c) => {
         const n = counts[c.id] || 0;
         const countLabel = h('span', { class: 'meta' }, n + (n === 1 ? ' checker' : ' checkers'));
-        if (c.id === DEFAULT_CATEGORY_ID) {
+        if (isFixedCategory(c)) {
           return h('li', { class: 'cat-row', dataset: { id: c.id } }, h('span', { class: 'cat-name' }, c.name), countLabel, h('span', { class: 'meta cat-fixed' }, 'Always kept'));
         }
         if (renamingCat === c.id) {

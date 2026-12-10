@@ -515,6 +515,13 @@ body:not(.is-customizing) .card[data-module='search'] .card-head { position: abs
 /* Status Checkers categories */
 /* Status Checkers category headings: centered section headers with a divider line on each side. */
 .checkers-group + .checkers-group { margin-top: 20px; }
+.checkers-group.is-archived { color: var(--ink-3); }
+.checkers-group.is-archived .checkers-heading,
+.checkers-group.is-archived .checker-link,
+.checkers-group.is-archived .checker-text { color: var(--ink-3); font-weight: 400; }
+.checkers-group.is-archived .checkers-heading-btn::before,
+.checkers-group.is-archived .checkers-heading-btn::after { background: var(--line); }
+.move-form { width: 100%; margin: 8px 0; }
 .checkers-heading {
   margin: 6px 0 4px; font-size: var(--text-xs); font-weight: 750; letter-spacing: .08em;
   text-transform: uppercase; color: var(--ink-2);
@@ -696,6 +703,8 @@ li.note { align-items: flex-start; }
 
 /* Deck rows open a menu: Review / Quiz me / Manage cards / Delete deck. */
 .deck-list > li.deck-row { padding: 0; }
+.deck-row.is-archived .deck-link,
+.deck-row.is-archived .deck-link .icon { color: var(--ink-3); font-weight: 400; }
 .deck-row-btn {
   display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0;
   padding: 10px 6px; border: none; border-radius: 10px; background: transparent;

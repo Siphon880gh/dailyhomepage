@@ -9,6 +9,8 @@ import {
   deckDueQueue, quizQueue, scoreQuiz, allSessionTiles,
 } from '../lib/flashcardReview.js';
 import { flashActionButton, appendFlashKeyChrome, syncFlashcardCardChrome, wireFlashcardKeys } from '../lib/flashcardKeys.js';
+import { ensureArchivedDeck, isArchivedDeck, visibleDecks } from '../lib/flashcardDecks.js';
+import { moveForm } from '../lib/moveForm.js';
 
 const DISPLAY_OPTIONS = [
   { value: 'single', label: '1 by 1 in the card' },
@@ -41,6 +43,7 @@ const view = {
   manageDeckId: null,
   managePage: 0,
   editingCardId: null,
+  movingCardId: null,
   // "Open all (N)" modal listing every tile of the tile-mode session.
   allOpen: false,
 };
@@ -182,6 +185,7 @@ function sessionReset() {
     manageDeckId: null,
     managePage: 0,
     editingCardId: null,
+    movingCardId: null,
     allOpen: false,
   };
 }
@@ -343,14 +347,14 @@ function renderTileReview(el, ctx, decks, go, gradeCard, endSession) {
 }
 
 // Manage one deck: rename, add cards, edit or delete existing ones.
-function renderManage(el, ctx, deck, deckCards, now, go, deleteDeck) {
+function renderManage(el, ctx, deck, deckCards, decks, now, go, deleteDeck) {
   const back = () => go({ mode: 'home', manageDeckId: null, managePage: 0, editingCardId: null });
 
   const nameInput = h('input', { type: 'text', value: deck.name, 'aria-label': 'Deck name' });
   const renameForm = h('form', { class: 'manage-rename', onsubmit: async (e) => {
     e.preventDefault();
     const name = nameInput.value.trim();
-    if (!name || name === deck.name) return;
+    if (!name || name === deck.name || decks.some((d) => d.id !== deck.id && d.name.toLowerCase() === name.toLowerCase())) return;
     await ctx.db.put('decks', { ...deck, name });
     ctx.refresh();
   } }, nameInput, h('button', { type: 'submit', class: 'btn small' }, 'Rename'));
@@ -374,6 +378,14 @@ function renderManage(el, ctx, deck, deckCards, now, go, deleteDeck) {
   const shown = [...deckCards].sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0)).slice(page * MANAGE_PAGE_SIZE, (page + 1) * MANAGE_PAGE_SIZE);
 
   const cardRow = (c) => {
+    if (view.movingCardId === c.id) {
+      return h('li', { class: 'manage-card is-moving' },
+        h('div', { class: 'grow' }, h('div', { class: 'card-q' }, c.front),
+          moveForm([...decks].sort((a, b) => Number(isArchivedDeck(b)) - Number(isArchivedDeck(a))), c.deckId, 'Move to deck', async (deckId) => {
+            await ctx.db.put('cards', { ...c, deckId });
+            go({ movingCardId: null });
+          }, () => go({ movingCardId: null }))));
+    }
     if (view.editingCardId === c.id) {
       const f = h('input', { type: 'text', value: c.front, 'aria-label': 'Question' });
       const b = h('textarea', { rows: '2', 'aria-label': 'Answer' }, c.back);
@@ -393,6 +405,7 @@ function renderManage(el, ctx, deck, deckCards, now, go, deleteDeck) {
         h('div', { class: 'meta card-a' }, c.back)),
       h('span', { class: 'meta card-due' + (isDue ? ' is-due' : '') }, isDue ? 'Due' : 'In ' + timeUntil(c.due - now)),
       h('div', { class: 'row-actions' },
+        iconButton('folder', 'Move card to deck', () => go({ movingCardId: c.id, editingCardId: null }), 'small move-card'),
         iconButton('pencil', 'Edit card', () => go({ editingCardId: c.id, focus: '.manage-card.is-editing input' }), 'small'),
         iconButton('trash', 'Delete card', async () => { await ctx.db.delete('cards', c.id); ctx.refresh(); }, 'small danger')));
   };
@@ -401,7 +414,7 @@ function renderManage(el, ctx, deck, deckCards, now, go, deleteDeck) {
     h('div', { class: 'manage-head' },
       button('Decks', back, 'btn small link manage-back', 'chevronLeft'),
       h('span', { class: 'manage-count meta' }, deckCards.length + (deckCards.length === 1 ? ' card' : ' cards'))),
-    renameForm,
+    isArchivedDeck(deck) ? h('h3', { class: 'deck-title meta' }, 'Archived') : renameForm,
     addForm,
     deckCards.length
       ? h('ul', { class: 'list cards-list manage-list' }, ...shown.map(cardRow))
@@ -412,7 +425,7 @@ function renderManage(el, ctx, deck, deckCards, now, go, deleteDeck) {
         h('span', { class: 'page-info' }, (page + 1) + ' / ' + pages),
         iconButton('chevronRight', 'Next page', () => go({ managePage: page + 1 }), 'small', page >= pages - 1 ? { disabled: true } : {}))
       : '',
-    h('div', { class: 'manage-foot' },
+    isArchivedDeck(deck) ? null : h('div', { class: 'manage-foot' },
       button('Delete deck…', () => deleteDeck(deck, deckCards), 'btn small link danger')));
   if (view.focus) { focusLater(el, view.focus); view.focus = null; }
 }
@@ -428,8 +441,12 @@ export default {
   },
   async render(el, ctx) {
     const [decks, cards] = await Promise.all([ctx.db.getAll('decks'), ctx.db.getAll('cards')]);
+    const archived = await ensureArchivedDeck(ctx.db, decks);
+    const activeDecks = decks.filter((d) => !isArchivedDeck(d));
+    const listedDecks = visibleDecks(decks, cards);
     const now = Date.now();
-    const due = dueCards(cards, now);
+    const allDue = dueCards(cards, now);
+    const due = allDue.filter((c) => c.deckId !== archived.id);
     const go = patch => {
       if (view.allOpen && patch && patch.focus) modalFocus = patch.focus;
       Object.assign(view, patch);
@@ -439,7 +456,7 @@ export default {
     view.displayPref = normalizeReviewDisplay(await ctx.db.getSetting('flashcards.reviewDisplay', 'single'));
 
     let weights = await ctx.db.getSetting('flashcards.weights', null);
-    const deckIds = decks.map(d => d.id);
+    const deckIds = activeDecks.map(d => d.id);
     const savedIds = weights ? Object.keys(weights) : [];
     const needsInit = !weights
       || deckIds.some(id => !(id in weights))
@@ -483,8 +500,8 @@ export default {
     if (view.mode === 'review') {
       if (!view.queue) {
         view.queue = view.sessionKind === 'quiz' ? quizQueue(cards, view.sessionDeckId)
-          : view.sessionKind === 'deck' ? deckDueQueue(due, view.sessionDeckId)
-            : buildWeightedQueue(due, decks, weights);
+          : view.sessionKind === 'deck' ? deckDueQueue(allDue, view.sessionDeckId)
+            : buildWeightedQueue(due, activeDecks, weights);
         view.quizTotal = view.queue.length;
         view.sessionStartedAt = view.sessionStartedAt || Date.now();
         if (!view.sessionDisplay) view.sessionDisplay = view.displayPref;
@@ -641,6 +658,7 @@ export default {
 
     let closeDeckMenu = null;
     const deleteDeck = async (deck, deckCards) => {
+      if (isArchivedDeck(deck)) return;
       const n = deckCards.length;
       if (!confirm(`Delete "${deck.name}" and its ${n} card${n === 1 ? '' : 's'}? This can't be undone.`)) return;
       for (const c of deckCards) await ctx.db.delete('cards', c.id);
@@ -651,7 +669,7 @@ export default {
     if (view.mode === 'manage') {
       const deck = decks.find((d) => d.id === view.manageDeckId);
       if (!deck) { go(sessionReset()); return; }
-      renderManage(el, ctx, deck, cards.filter((c) => c.deckId === deck.id), now, go, deleteDeck);
+      renderManage(el, ctx, deck, cards.filter((c) => c.deckId === deck.id), decks, now, go, deleteDeck);
       ctx.setTools(badge);
       syncFlashcardCardChrome(el, false);
       return;
@@ -663,6 +681,8 @@ export default {
         e.preventDefault();
         const name = nameInput.value.trim();
         if (!name) return;
+        const existing = decks.find((d) => d.name.toLowerCase() === name.toLowerCase());
+        if (existing) { go({ ...sessionReset(), mode: 'manage', manageDeckId: existing.id }); return; }
         const id = uid();
         await ctx.db.put('decks', { id, name, createdAt: Date.now() });
         // Straight to Manage so the new deck can get its first cards.
@@ -676,7 +696,7 @@ export default {
 
     function buildSliderRows() {
       sliderEls.clear();
-      return decks.map(d => {
+      return activeDecks.map(d => {
         const w = weights[d.id] ?? 0;
         const disabled = w === 0;
         const pctEl = h('span', { class: 'weight-pct' + (disabled ? ' is-off' : '') }, w + '%');
@@ -733,7 +753,7 @@ export default {
       shortcutsBlocked: () => view.displayMenuOpen,
     });
 
-    if (!decks.length) {
+    if (!listedDecks.length) {
       el.append(addDeckForm, emptyState(
         'Create your first deck, then click it to add cards, review or quiz yourself.',
         'layers'));
@@ -745,13 +765,13 @@ export default {
       weightsPanel,
       renderReviewDisplayCta(el, ctx, due, () => startReview(), view.displayPref, go)
         ?? (() => {
-          const nextDueAt = cards.reduce((min, c) => (c.due ?? 0) > now ? Math.min(min, c.due) : min, Infinity);
+          const nextDueAt = cards.filter((c) => c.deckId !== archived.id).reduce((min, c) => (c.due ?? 0) > now ? Math.min(min, c.due) : min, Infinity);
           return h('p', { class: 'caught-up' }, icon('check'),
             Number.isFinite(nextDueAt) ? 'All caught up! Next review in ' + timeUntil(nextDueAt - now) + '.' : 'All caught up across all decks.');
         })(),
-      h('ul', { class: 'list deck-list' }, ...decks.map(d => {
+      h('ul', { class: 'list deck-list' }, ...listedDecks.map(d => {
         const dc = cards.filter(c => c.deckId === d.id);
-        const dd = due.filter(c => c.deckId === d.id).length;
+        const dd = allDue.filter(c => c.deckId === d.id).length;
         const w = weights[d.id] ?? 0;
         const openDeckMenu = (e) => {
           if (closeDeckMenu) { closeDeckMenu(); closeDeckMenu = null; return; }
@@ -760,13 +780,13 @@ export default {
             { label: dd ? `Review · ${dd} due` : 'Review · nothing due', disabled: !dd, onclick: () => startReview('deck', d.id) },
             { label: dc.length ? `Quiz me · ${dc.length} card${dc.length === 1 ? '' : 's'}` : 'Quiz me · no cards yet', disabled: !dc.length, onclick: () => startReview('quiz', d.id) },
             { label: 'Manage cards', onclick: () => go({ ...sessionReset(), mode: 'manage', manageDeckId: d.id }) },
-            { label: 'Delete deck…', danger: true, onclick: () => deleteDeck(d, dc) },
+            ...(!isArchivedDeck(d) ? [{ label: 'Delete deck…', danger: true, onclick: () => deleteDeck(d, dc) }] : []),
           ].map((item) => ({ ...item, onclick: () => { closeDeckMenu = null; item.onclick(); } })));
           // Outside click / Esc close it inside openPopoverMenu; forget the handle then.
           const forget = () => { closeDeckMenu = null; };
           setTimeout(() => document.addEventListener('click', forget, { once: true, capture: true }), 0);
         };
-        return h('li', { class: 'deck-row' },
+        return h('li', { class: 'deck-row' + (isArchivedDeck(d) ? ' is-archived' : ''), dataset: { deckId: d.id } },
           h('button', {
             type: 'button', class: 'deck-row-btn', 'aria-haspopup': 'menu',
             'aria-label': `${d.name}: ${dc.length} cards, ${dd} due. Open deck menu`,
@@ -775,8 +795,8 @@ export default {
           h('span', { class: 'grow deck-link' }, icon('layers'), h('span', {}, d.name)),
           h('span', { class: 'meta deck-list-meta' },
             dc.length + (dc.length === 1 ? ' card' : ' cards'),
-            dd ? h('span', { class: 'deck-due-pill' }, dd + ' due') : null),
-          h('span', { class: 'deck-weight-badge' + (w === 0 ? ' is-off' : '') }, w === 0 ? 'off' : w + '%'),
+            dd && !isArchivedDeck(d) ? h('span', { class: 'deck-due-pill' }, dd + ' due') : null),
+          h('span', { class: 'deck-weight-badge' + (w === 0 ? ' is-off' : '') }, isArchivedDeck(d) ? 'Archived' : w === 0 ? 'off' : w + '%'),
           h('span', { class: 'deck-row-more', 'aria-hidden': 'true' }, icon('more'))));
       })));
     appendFlashKeyChrome(el);

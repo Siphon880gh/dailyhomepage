@@ -5,10 +5,10 @@ import {
   deleteCategory, applySeed, normalizeCollapsed, isCollapsed, toggleCollapsed,
 } from '../../assets/js/lib/checkerCategories.js';
 
-test('Default category always exists, first, and survives bad input', () => {
-  assert.deepEqual(normalizeCategories(null), [{ id: 'default', name: 'Default' }]);
+test('Archived and Default always exist in order and survive bad input', () => {
+  assert.deepEqual(normalizeCategories(null), [{ id: 'archived', name: 'Archived' }, { id: 'default', name: 'Default' }]);
   const cats = normalizeCategories([{ id: 'a', name: ' A ' }, { id: 'default', name: 'X' }, { id: 'a', name: 'dup' }, { id: 'b', name: '' }]);
-  assert.deepEqual(cats, [{ id: 'default', name: 'Default' }, { id: 'a', name: 'A' }]);
+  assert.deepEqual(cats, [{ id: 'archived', name: 'Archived' }, { id: 'default', name: 'Default' }, { id: 'a', name: 'A' }]);
 });
 
 test('groupByCategory: category order, unknown ids fall to Default, empty groups hidden', () => {
@@ -19,18 +19,29 @@ test('groupByCategory: category order, unknown ids fall to Default, empty groups
   assert.deepEqual(groupByCategory([{ id: '1', categoryId: 'b' }], cats).map((g) => g.category.id), ['b']);
 });
 
+test('Archived stays first, is protected, and keeps an existing category id', () => {
+  const cats = normalizeCategories([{ id: 'family', name: 'Family' }, { id: 'old-archive', name: 'Archived' }]);
+  assert.deepEqual(cats.map((c) => c.name), ['Archived', 'Default', 'Family']);
+  assert.deepEqual(renameCategory(cats, 'old-archive', 'Nope'), cats);
+  assert.deepEqual(deleteCategory(cats, [], 'old-archive'), { categories: cats, moved: [] });
+  assert.equal(addCategory(cats, 'archived').id, 'old-archive');
+  const sites = [{ id: 'f', categoryId: 'family' }, { id: 'd' }, { id: 'a', categoryId: 'old-archive' }];
+  assert.deepEqual(groupByCategory(sites, cats).map((g) => g.category.name), ['Archived', 'Default', 'Family']);
+  assert.deepEqual(groupByCategory([], cats), []);
+});
+
 test('add, rename and delete categories; Default is protected', () => {
   let r = addCategory([], 'Parents', () => 'cat-p');
   assert.equal(r.id, 'cat-p');
   assert.equal(addCategory(r.categories, 'parents').id, 'cat-p', 'same name reuses the category');
   let cats = renameCategory(r.categories, 'cat-p', 'Family');
-  assert.equal(cats[1].name, 'Family');
-  assert.equal(renameCategory(cats, DEFAULT_CATEGORY_ID, 'Nope')[0].name, 'Default');
+  assert.equal(cats[2].name, 'Family');
+  assert.equal(renameCategory(cats, DEFAULT_CATEGORY_ID, 'Nope')[1].name, 'Default');
   const sites = [{ id: '1', categoryId: 'cat-p' }, { id: '2' }];
   const del = deleteCategory(cats, sites, 'cat-p');
-  assert.deepEqual(del.categories.map((c) => c.id), ['default']);
+  assert.deepEqual(del.categories.map((c) => c.id), ['archived', 'default']);
   assert.deepEqual(del.moved, [{ id: '1', categoryId: 'default' }]);
-  assert.equal(deleteCategory(cats, sites, DEFAULT_CATEGORY_ID).categories.length, 2);
+  assert.equal(deleteCategory(cats, sites, DEFAULT_CATEGORY_ID).categories.length, 3);
 });
 
 test('applySeed builds categories and checkers, keeping visits for matching URLs', () => {
@@ -49,24 +60,24 @@ test('applySeed builds categories and checkers, keeping visits for matching URLs
   ];
   let n = 0;
   const r = applySeed(seed, existing, 1000, () => 'new-' + (++n));
-  assert.deepEqual(r.categories.map((c) => c.name), ['Default', 'Family', 'Errands']);
+  assert.deepEqual(r.categories.map((c) => c.name), ['Archived', 'Default', 'Family', 'Errands']);
   assert.equal(r.sites.length, 3);
   const [news, portal, shop] = r.sites;
   assert.equal(news.id, 'old-news');
   assert.equal(news.createdAt, 5);
   assert.deepEqual(news.logs, [{ id: 'l1', at: 99, source: 'click' }]);
   assert.equal(news.categoryId, DEFAULT_CATEGORY_ID);
-  assert.equal(portal.categoryId, r.categories[1].id);
+  assert.equal(portal.categoryId, r.categories[2].id);
   assert.equal(portal.note, 'n1');
   assert.deepEqual(portal.interval, { n: 2, unit: 'weeks' });
   assert.equal(portal.createdAt, 1000);
-  assert.equal(shop.categoryId, r.categories[2].id);
+  assert.equal(shop.categoryId, r.categories[3].id);
   assert.equal(shop.interval, null);
   assert.ok(!r.sites.some((s) => s.id === 'old-gone'));
 });
 
-test('applySeed with no items yields only Default', () => {
-  assert.deepEqual(applySeed(null, []), { categories: [{ id: 'default', name: 'Default' }], sites: [] });
+test('applySeed with no items keeps fixed categories', () => {
+  assert.deepEqual(applySeed(null, []), { categories: [{ id: 'archived', name: 'Archived' }, { id: 'default', name: 'Default' }], sites: [] });
 });
 
 test('collapse state: expanded by default, toggle per category, stored list is cleaned', () => {

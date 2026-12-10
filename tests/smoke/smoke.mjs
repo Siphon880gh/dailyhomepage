@@ -1056,6 +1056,63 @@ check('flashcards tiles: "Open all (N)" opens a scrollable modal with every tile
   return true;
 });
 
+check('Archived groups and moving cards/checkers preserve data across reload', async (p) => {
+  await p.reload();
+  await p.waitFor(`!!document.querySelector('[data-module="flashcards"] .deck-list')`);
+  const ids = await p.evaluate(`(async () => {
+    const db = window.dh.db;
+    const decks = await db.getAll('decks');
+    const archive = decks.find(d => d.name === 'Archived');
+    await db.put('decks', { id: 'smoke-move-deck', name: 'Move test' });
+    await db.put('cards', { id: 'smoke-move-card', deckId: 'smoke-move-deck', front: 'Move me', back: 'Preserve me', reps: 4, due: 123, interval: 6, ease: 2.7 });
+    await db.put('sites', { id: 'smoke-move-site', title: 'Move checker', kind: 'text', text: 'Move checker', categoryId: 'default', interval: { n: 1, unit: 'days' }, createdAt: 1, logs: [{ id: 'kept', at: 2, source: 'manual' }] });
+    await window.dh.shell.refresh('flashcards');
+    await window.dh.shell.refresh('sites');
+    return { archive: archive.id };
+  })()`);
+  await p.waitFor(`!!document.querySelector('.deck-row[data-deck-id="smoke-move-deck"]')`);
+  await p.evaluate(`document.querySelector('.deck-row[data-deck-id="smoke-move-deck"] button').click(), true`);
+  await p.evaluate(`[...document.querySelectorAll('[role="menuitem"]')].find(b => b.textContent === 'Manage cards').click(), true`);
+  await p.waitFor(`!!document.querySelector('.move-card')`);
+  await p.evaluate(`document.querySelector('.move-card').click(), true`);
+  await p.waitFor(`!!document.querySelector('[data-module="flashcards"] .move-form')`);
+  await p.evaluate(`(() => { const f = document.querySelector('[data-module="flashcards"] .move-form'); f.elements.destination.value = ${JSON.stringify(ids.archive)}; f.requestSubmit(); return true; })()`);
+  await p.waitFor(`!!document.querySelector('[data-module="flashcards"] .manage-empty')`);
+  await p.evaluate(`document.querySelector('tr[data-id="smoke-move-site"] .checker-more').click(), true`);
+  await p.evaluate(`[...document.querySelectorAll('[role="menuitem"]')].find(b => b.textContent === 'Move to category…').click(), true`);
+  await p.waitFor(`!!document.querySelector('.checker-move .move-form')`);
+  await p.evaluate(`(() => { const f = document.querySelector('.checker-move .move-form'); f.elements.destination.value = 'archived'; f.requestSubmit(); return true; })()`);
+  await p.waitFor(`!!document.querySelector('.checkers-group.is-archived tr[data-id="smoke-move-site"]')`);
+  await p.reload();
+  await p.waitFor(`!!document.querySelector('.checkers-group.is-archived') && !!document.querySelector('.deck-row.is-archived')`);
+  const result = await p.evaluate(`(async () => ({
+    card: await window.dh.db.get('cards', 'smoke-move-card'),
+    site: await window.dh.db.get('sites', 'smoke-move-site'),
+    firstDeck: document.querySelector('.deck-row').classList.contains('is-archived'),
+    groups: [...document.querySelectorAll('.checkers-group')].map(g => g.dataset.category),
+    late: document.querySelector('.checkers-summary').textContent.includes('Move checker'),
+    cardWeight: (await window.dh.db.getSetting('flashcards.weights', {}))[${JSON.stringify(ids.archive)}],
+  }))()`);
+  if (result.card.deckId !== ids.archive || result.card.reps !== 4 || result.card.due !== 123 || result.card.ease !== 2.7) throw new Error('card progress lost');
+  if (result.site.categoryId !== 'archived' || result.site.logs[0].id !== 'kept' || result.site.interval.n !== 1) throw new Error('checker history lost');
+  if (!result.firstDeck || result.groups[0] !== 'archived' || result.groups[1] !== 'default' || result.late || result.cardWeight) throw new Error('archive display/review: ' + JSON.stringify(result));
+  // Restore through the same controls, proving moves also work out of Archived.
+  await p.evaluate(`document.querySelector('.deck-row.is-archived button').click(), true`);
+  await p.evaluate(`[...document.querySelectorAll('[role="menuitem"]')].find(b => b.textContent === 'Manage cards').click(), true`);
+  await p.waitFor(`!!document.querySelector('.move-card')`);
+  await p.evaluate(`[...document.querySelectorAll('.manage-card')].find(r => r.textContent.includes('Move me')).querySelector('.move-card').click(), true`);
+  await p.waitFor(`!!document.querySelector('[data-module="flashcards"] .move-form')`);
+  await p.evaluate(`(() => { const f = document.querySelector('[data-module="flashcards"] .move-form'); f.elements.destination.value = 'smoke-move-deck'; f.requestSubmit(); return true; })()`);
+  await p.waitFor(`![...document.querySelectorAll('.manage-card')].some(r => r.textContent.includes('Move me'))`);
+  await p.evaluate(`(async () => {
+    await window.dh.db.delete('cards', 'smoke-move-card');
+    await window.dh.db.delete('decks', 'smoke-move-deck');
+    await window.dh.db.delete('sites', 'smoke-move-site');
+    return true;
+  })()`);
+  return true;
+});
+
 // @checks-end
 
 const p = await launch();

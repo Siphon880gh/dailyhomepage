@@ -1,5 +1,16 @@
 // First-run defaults so every module has something to show. Each domain seeds once.
 import { uid } from './lib/util.js';
+import { newCard } from './lib/sm2.js';
+import { ensureArchivedDeck } from './lib/flashcardDecks.js';
+
+const SARWARI_CALL = {
+  front: 'Sarwari Office calls you to confirm labs done window frame',
+  back: 'Between 2:30 PM and 3:30 PM on weekdays',
+};
+const MOM_PHARMACY = {
+  front: "Mom's Pharmacy for Keytruda (they call me)",
+  back: 'Preveon Specialty Pharmacy',
+};
 
 const SEEDS = {
   links: async (db) => {
@@ -27,7 +38,8 @@ const PERSONAL_DECKS = [
   {
     name: 'Logistics',
     cards: [
-      ["Mom's Pharmacy for Keytruda", 'Prevon Specialty'],
+      [MOM_PHARMACY.front, MOM_PHARMACY.back],
+      [SARWARI_CALL.front, SARWARI_CALL.back],
       ['Reward apps at', 'Ralphs, Baskin Robbins'],
       ['Pasadena Whole Foods Amazon Hub Lockers hours end', 'Before 9pm on weekdays, before 7pm on Sat Sun'],
       ['Empty trash on', 'Dump into on Mon night >5pm. If lucky, Tues 7am\nDump into on Wed night >5pm. If lucky, Thurs 7am\nDump into on Fri night >5pm. If lucky, Sat 7am'],
@@ -69,6 +81,31 @@ async function seedPersonalDecks(db) {
 
 SEEDS.flashcards = seedPersonalDecks;
 
+// Apply personal card updates once to existing browsers as well as fresh installs.
+async function addSarwariCall(db) {
+  const decks = await db.getAll('decks');
+  let logistics = decks.find((d) => d.name === 'Logistics');
+  if (!logistics) {
+    logistics = { id: uid(), name: 'Logistics', createdAt: Date.now() };
+    await db.put('decks', logistics);
+  }
+  const cards = await db.getAll('cards');
+  if (!cards.some((c) => c.deckId === logistics.id && c.front === SARWARI_CALL.front)) {
+    await db.put('cards', newCard({ id: uid(), deckId: logistics.id, ...SARWARI_CALL, createdAt: Date.now() }));
+  }
+}
+
+async function archiveWholeFoodsCard(db) {
+  const decks = await db.getAll('decks');
+  const archived = await ensureArchivedDeck(db, decks);
+  const logisticsIds = new Set(decks.filter((d) => d.name === 'Logistics').map((d) => d.id));
+  for (const card of await db.getAll('cards')) {
+    if (logisticsIds.has(card.deckId) && card.front === 'Pasadena Whole Foods Amazon Hub Lockers hours end') {
+      await db.put('cards', { ...card, deckId: archived.id });
+    }
+  }
+}
+
 /** Replace legacy “Must know” starter deck on existing installs. */
 async function migrateLegacyMustKnowDeck(db, done) {
   if (done.flashcardsPersonal) return;
@@ -102,6 +139,25 @@ export async function runSeeds(db) {
   }
   if (!done.flashcardsPersonal) {
     await migrateLegacyMustKnowDeck(db, done);
+    changed = true;
+  }
+  if (!done.flashcardsSarwariCall) {
+    await addSarwariCall(db);
+    done.flashcardsSarwariCall = true;
+    changed = true;
+  }
+  if (!done.flashcardsArchived) {
+    await archiveWholeFoodsCard(db);
+    done.flashcardsArchived = true;
+    changed = true;
+  }
+  if (!done.flashcardsPreveonPharmacy) {
+    for (const card of await db.getAll('cards')) {
+      if (card.front === "Mom's Pharmacy for Keytruda" || card.front === MOM_PHARMACY.front) {
+        await db.put('cards', { ...card, ...MOM_PHARMACY });
+      }
+    }
+    done.flashcardsPreveonPharmacy = true;
     changed = true;
   }
   if (changed) await db.setSetting('seeded', done);
