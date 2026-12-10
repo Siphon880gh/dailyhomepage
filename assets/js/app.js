@@ -8,6 +8,7 @@ import { MODULES } from './modules/registry.js';
 import { createShell, applyFeatured } from './shell.js';
 import { enableMasonry } from './masonry.js';
 import { runSeeds } from './seed.js';
+import { startAutoRefresh } from './lib/autoRefresh.js';
 
 const config = window.DH_CONFIG || {};
 window.dh = { ready: false, db, config, modules: MODULES };
@@ -108,6 +109,20 @@ async function main() {
     grid,
     modules: allModules,
     makeCtx: (mod, extra) => ({ db, config, api, getChromeHistory, notify: (id) => shell.refresh(id), ...extra }),
+  });
+  const calendar = allModules.find((mod) => mod.id === 'calendar');
+  if (calendar) startAutoRefresh({
+    intervalMs: calendar.autoRefreshMs,
+    canRefresh: () => {
+      const card = shell.cards.get('calendar');
+      if (!card?.isConnected || card._rendering) return false;
+      if (card.querySelector('[data-calendar="not-configured"], .cal-none-enabled, .calendar-manage:not([hidden])')) return false;
+      return !card.querySelector('input:focus, textarea:focus, select:focus, [contenteditable="true"]:focus');
+    },
+    refresh: () => {
+      calendar.beforeAutoRefresh();
+      return shell.refresh('calendar');
+    },
   });
   let layout = normalizeLayout(await db.getSetting('layout', null), allModules);
   let customizing = false;

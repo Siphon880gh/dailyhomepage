@@ -489,6 +489,8 @@ function monthView(ctx, r, view = 'month', colorOf = () => null) {
 
 export default {
   id: 'calendar',
+  autoRefreshMs: 5 * 60 * 1000,
+  beforeAutoRefresh() { rangeCache.clear(); },
   hasExpandedView: true, // distinct full-row layout; shows the expand toggle outside Customize
   title: 'Calendar',
   async render(el, ctx) {

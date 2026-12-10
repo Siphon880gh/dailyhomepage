@@ -1178,6 +1178,45 @@ check('Notes organizers have separate links and inline information popovers', as
   return true;
 });
 
+check('Calendar auto-refresh updates cached month data after five minutes and protects settings edits', async (p) => {
+  await p.reload();
+  await p.evaluate(`(async () => {
+    window.__autoCalFetch = window.fetch;
+    window.__autoCalNow = Date.now;
+    window.__autoCalOffset = 0;
+    window.__autoCalCount = 0;
+    Date.now = () => window.__autoCalNow() + window.__autoCalOffset;
+    window.fetch = (u, o) => {
+      if (!String(u).includes('api/calendar.php')) return window.__autoCalFetch(u, o);
+      const body = JSON.parse(o?.body || '{}');
+      const count = ++window.__autoCalCount;
+      const date = body.start || new Date().toISOString().slice(0, 10);
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, configured: true, days: [{ date, label: 'Today', weekday: 'Thu', events: [{ title: 'Auto sync ' + count, allDay: true, start: null, end: null }] }] }), { status: 200 }));
+    };
+    await window.dh.db.setSetting('calendar.expandedView', 'month');
+    await window.dh.db.setSetting('calendar.calendars', [{ id: 'auto', name: 'Auto test', url: 'https://example.com/auto.ics', enabled: true, color: '#00aa88' }]);
+    window.dh.shell.setExpanded('calendar', true);
+    return true;
+  })()`);
+  try {
+    await p.waitFor(`document.querySelector('[data-module="calendar"] .card-inner')?.dataset.view === 'month' && !window.dh.shell.cards.get('calendar')._rendering`);
+    const initial = await p.evaluate('window.__autoCalCount');
+    await p.evaluate(`window.dh.shell.refresh('calendar')`);
+    if (await p.evaluate('window.__autoCalCount') !== initial) throw new Error('month cache not used before interval');
+    await p.evaluate(`window.__autoCalOffset = 300001; document.dispatchEvent(new Event('visibilitychange')); true`);
+    await p.waitFor(`window.__autoCalCount === ${initial + 1} && !window.dh.shell.cards.get('calendar')._rendering`);
+    if (!await p.evaluate(`document.querySelector('.cal-month').textContent.includes('Auto sync ${initial + 1}')`)) throw new Error('cached month data did not update');
+    await p.evaluate(`document.querySelector('.calendar-gear').click(); document.querySelector('[name="calendar-name"]').value = 'Unsaved draft'; window.__autoCalOffset += 300001; document.dispatchEvent(new Event('visibilitychange')); true`);
+    if (await p.evaluate('window.__autoCalCount') !== initial + 1) throw new Error('refreshed while editing settings');
+    if (await p.evaluate(`document.querySelector('[name="calendar-name"]').value`) !== 'Unsaved draft') throw new Error('draft lost');
+    await p.evaluate(`document.querySelector('.calendar-gear').click(); document.dispatchEvent(new Event('visibilitychange')); true`);
+    await p.waitFor(`window.__autoCalCount === ${initial + 2}`);
+    return true;
+  } finally {
+    await p.evaluate(`window.fetch = window.__autoCalFetch; Date.now = window.__autoCalNow; true`);
+  }
+});
+
 // @checks-end
 
 const p = await launch();

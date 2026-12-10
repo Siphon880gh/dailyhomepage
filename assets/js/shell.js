@@ -34,6 +34,7 @@ export function createShell({ grid, modules, makeCtx }) {
     const tools = card.querySelector('.card-tools');
     const token = Symbol('render');
     card._token = token;
+    card._rendering = true;
     if (!quiet) {
       card.dataset.state = 'loading';
       body.replaceChildren(skeleton());
@@ -59,6 +60,8 @@ export function createShell({ grid, modules, makeCtx }) {
         h('div', { class: 'state-error-body' },
           h('p', {}, `Couldn't load ${mod.title.toLowerCase()}: ` + (err && err.message ? err.message : String(err))),
           button('Retry', () => mount(card, mod), 'btn small', 'refresh'))));
+    } finally {
+      if (card._token === token) card._rendering = false;
     }
   }
 
