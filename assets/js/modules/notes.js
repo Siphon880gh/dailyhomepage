@@ -1,9 +1,52 @@
-import { h, emptyState, button, iconButton, field, icon, panelToggle } from '../dom.js';
+import { h, button, iconButton, field, icon, panelToggle, openPopover } from '../dom.js';
 import { uid } from '../lib/util.js';
 import { parseTags, splitTags, filterNotes, sortNotes, collectFolders, collectTags } from '../lib/notes.js';
 
 // Filter state survives module re-renders within the session.
 const view = { query: '', folder: '', tag: '', filtersOpen: false };
+
+const NOTE_APPS = [
+  { name: 'Evernote', href: 'evernote://', image: 'assets/images/apps/evernote.png' },
+  { name: 'UpNote', href: 'upnote://x-callback-url/view?mode=all_notes', image: 'assets/images/apps/upnote.png' },
+];
+
+const ORGANIZER_APPS = [
+  {
+    name: 'Scatter Notes', href: 'http://localhost:8888/weng/app/adhd/scattered-notes/', newTab: true, icon: 'layers', tone: 'scatter',
+    description: 'Brain-dump the notes you capture on the fly—in the bathroom, while jogging, or around town. AI organizes them into categories and brings related notes together.',
+  },
+  {
+    name: 'Mosaic Notes', href: 'http://localhost:8888/weng/app/mosaic-notes/', newTab: true, icon: 'layout', tone: 'mosaic',
+    description: 'A visual drawing board for your notes. Drag and drop notes as sticky notes, use colors, and move them into different columns to organize your information visually.',
+  },
+];
+
+function appShortcuts(apps, label) {
+  return h('nav', { class: 'note-apps', 'aria-label': label },
+    ...apps.map((app) => {
+      const link = h('a', { class: 'note-app-shortcut', href: app.href, title: 'Open ' + app.name + (app.newTab ? ' in a new tab' : ''),
+        ...(app.newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {}) },
+        app.image ? h('img', { src: app.image, alt: '', width: '32', height: '32' })
+          : h('span', { class: 'note-app-glyph ' + app.tone }, icon(app.icon)),
+        h('span', {}, app.name));
+      if (!app.description) return link;
+      return h('div', { class: 'note-app-group', role: 'group', 'aria-label': app.name }, link,
+        iconButton('info', 'About ' + app.name, (e) => {
+          openPopover(e.currentTarget, [
+            h('p', { class: 'note-popover-title' }, app.name),
+            h('p', { class: 'note-popover-text' }, app.description),
+          ], { label: 'About ' + app.name, className: 'note-popover note-app-popover' });
+        }, 'note-app-info', { 'aria-haspopup': 'dialog', 'aria-expanded': 'false' }));
+    }));
+}
+
+function noteSection({ id, title, description, action = null }, ...children) {
+  return h('section', { class: 'notes-section', 'aria-labelledby': id },
+    h('header', { class: 'notes-section-head' },
+      h('div', { class: 'notes-section-heading' }, h('h3', { id }, title), action),
+      h('p', { class: 'notes-section-description' }, description)),
+    ...children);
+}
 
 export default {
   id: 'notes',
@@ -12,7 +55,7 @@ export default {
     const notes = await ctx.db.getAll('notes');
     let editing = null;
 
-    const quick = h('textarea', { name: 'quick-note', rows: '1', placeholder: 'Jot something down…', 'aria-label': 'Quick note. The first line becomes the title; #tags organize it.' });
+    const quick = h('textarea', { name: 'quick-note', rows: '1', placeholder: 'Jot a reminder for this homepage…', 'aria-label': 'Quick note for Daily Homepage. The first line becomes the title; #tags organize it.' });
     const add = async () => {
       const text = quick.value.trim();
       if (!text) { quick.focus(); return; }
@@ -82,14 +125,24 @@ export default {
     quick.addEventListener('blur', () => setTimeout(setActive, 150));
 
     function draw() {
-      el.replaceChildren(quickWrap);
-      if (!notes.length) { ctx.setTools(); el.append(emptyState('Your notes land here. Pin the ones you need every day.', 'note')); return; }
-      // Search, folder and tag filters live behind the filter button; they stay open while a filter is on.
+      ctx.setTools();
+      // Filters belong to the homepage notes section, not to the app shortcuts.
       const filtering = !!(view.query || view.folder || view.tag);
       const tools = toolbar();
       tools.hidden = !(view.filtersOpen || filtering);
-      ctx.setTools(panelToggle('filter', filtering ? 'Filters (on)' : 'Search and filter notes', tools, (open) => { view.filtersOpen = open; }, filtering ? 'has-dot' : ''));
-      el.append(tools, listEl);
+      const filterButton = notes.length
+        ? panelToggle('filter', filtering ? 'Quick note filters (on)' : 'Search and filter quick notes', tools,
+          (open) => { view.filtersOpen = open; }, 'notes-filter-toggle' + (filtering ? ' has-dot' : ''))
+        : null;
+      el.replaceChildren(
+        noteSection({ id: 'notes-apps-title', title: 'Note-taking apps', description: 'Open your notebooks.' },
+          appShortcuts(NOTE_APPS, 'Note-taking apps')),
+        noteSection({ id: 'notes-organizers-title', title: 'Organize your notes', description: 'Sort captured ideas with AI or a visual board.' },
+          appShortcuts(ORGANIZER_APPS, 'Note-organizing apps')),
+        noteSection({ id: 'notes-quick-title', title: 'Quick notes', description: 'Reminders saved only to Daily Homepage.', action: filterButton },
+          quickWrap,
+          notes.length ? tools : null,
+          notes.length ? listEl : h('p', { class: 'notes-empty' }, 'Add a reminder above, then pin it to keep it handy.')));
       drawList();
     }
     draw();

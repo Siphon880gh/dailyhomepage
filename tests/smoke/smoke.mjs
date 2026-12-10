@@ -1140,6 +1140,44 @@ check('rollback done time persists, keeps history, and resumes on new completion
   return true;
 });
 
+check('Notes app shortcuts display icons and preserve quick capture', async (p) => {
+  const result = await p.evaluate(`(() => {
+    const root = document.querySelector('[data-module="notes"]');
+    const apps = [...root.querySelectorAll('.note-app-shortcut')];
+    return { apps: apps.map(a => ({ name: a.textContent, href: a.getAttribute('href'), target: a.getAttribute('target'), image: a.querySelector('img')?.naturalWidth })), quick: !!root.querySelector('[name="quick-note"]') };
+  })()`);
+  if (!result.quick || result.apps.length < 2) throw new Error('shortcuts or quick capture missing');
+  for (const [name, scheme] of [['Evernote', 'evernote:'], ['UpNote', 'upnote:']]) {
+    const app = result.apps.find(a => a.name === name);
+    if (!app || !app.href.startsWith(scheme) || app.target || !app.image) throw new Error('invalid app shortcut: ' + name);
+  }
+  return true;
+});
+
+check('Notes organizers have separate links and inline information popovers', async (p) => {
+  for (const [name, href, phrase] of [
+    ['Scatter Notes', 'http://localhost:8888/weng/app/adhd/scattered-notes/', 'AI organizes'],
+    ['Mosaic Notes', 'http://localhost:8888/weng/app/mosaic-notes/', 'sticky notes'],
+  ]) {
+    const selector = '.note-app-group[aria-label="' + name + '"]';
+    const before = await p.evaluate('location.href');
+    const info = await p.evaluate(`(() => {
+      const group = document.querySelector(${JSON.stringify(selector)});
+      const link = group.querySelector('a');
+      const button = group.querySelector('button');
+      return { href: link.href, separate: !link.contains(button), divider: getComputedStyle(button).borderLeftWidth, icon: !!link.querySelector('svg') };
+    })()`);
+    if (info.href !== href || !info.separate || info.divider !== '1px' || !info.icon) throw new Error('invalid split shortcut: ' + name);
+    await p.evaluate(`document.querySelector(${JSON.stringify(selector + ' button')}).click(), true`);
+    await p.waitFor(`!!document.querySelector('.note-app-popover')`);
+    if (!await p.evaluate(`document.querySelector('.note-app-popover').textContent.includes(${JSON.stringify(phrase)})`)) throw new Error('description missing');
+    if (await p.evaluate('location.href') !== before) throw new Error('info button navigated');
+    await p.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`);
+    await p.waitFor(`!document.querySelector('.note-app-popover')`);
+  }
+  return true;
+});
+
 // @checks-end
 
 const p = await launch();

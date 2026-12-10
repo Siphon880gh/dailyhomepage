@@ -34,6 +34,10 @@ Every module is on by default. Each one has its own loading, empty, and error st
 
 ![Flashcard review](docs/screenshots/flashcards-review.png)
 
+### Notes app shortcuts
+
+The Notes module has three labeled sections separated by spacing and dividers: **Note-taking apps**, **Organize your notes**, and **Quick notes**. Evernote and UpNote shortcuts appear in Note-taking apps with their app icons. These links open the installed desktop/mobile apps; UpNote opens All Notes. Scatter Notes and Mosaic Notes open the local organizing apps in new tabs, keeping Daily Homepage open. Each has a separate information button beside its link, divided by a vertical line: Scatter Notes explains AI grouping of captured thoughts, and Mosaic Notes explains visual organization with colored sticky notes and columns. The Quick notes section is explicitly scoped to Daily Homepage and contains quick capture, saved reminders, and their search, folder, and tag filters.
+
 ### Flashcards: Open all tiles
 
 **Archived cards.** Archived is a fixed, muted deck at the top of the deck list, hidden when empty. Its cards are excluded from global review and the due badge; you can still review or quiz them from its menu. In **Manage cards**, use the folder button beside a card to **Move to deck**, including Archived. Moving preserves review progress and schedule. Flashcards has no built-in Default deck.
