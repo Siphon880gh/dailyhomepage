@@ -1508,3 +1508,45 @@ body.has-modal { overflow: hidden; }
 .adhd-item { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
 .adhd-row .link-label { min-width: 0; }
 .adhd-popover { max-width: min(320px, calc(100vw - 16px)); }
+
+/* ---------- Connection lines between cards ---------- */
+.conn-layer { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.conn-layer-back { z-index: 0; }
+.conn-layer-front { z-index: 3; }
+.grid > .card { z-index: 1; }
+.conn-svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.conn-line { fill: none; stroke: var(--pine); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.55; }
+.conn-end { fill: var(--pine); opacity: 0.9; stroke: var(--surface); stroke-width: 1.5; pointer-events: none; }
+.conn-layer.is-customizing .conn-line { opacity: 0.85; stroke-width: 2.5; }
+.conn-layer.is-customizing .conn-end { opacity: 0.9; }
+.conn-hit { fill: none; stroke: transparent; stroke-width: 16; pointer-events: stroke; cursor: pointer; }
+.conn.is-selected .conn-line { stroke-width: 3.5; opacity: 1; }
+.conn-preview { fill: none; stroke: var(--pine); stroke-width: 2.5; stroke-dasharray: 6 5; stroke-linecap: round; opacity: 0.9; }
+.conn-delete {
+  position: absolute; transform: translate(-50%, -50%); pointer-events: auto;
+  width: 24px; height: 24px; padding: 0; border-radius: 50%; display: grid; place-items: center;
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--brick-ink, var(--ink)); cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0,0,0,.15);
+}
+.conn-delete .icon { width: 14px; height: 14px; }
+.conn-delete:hover { background: var(--brick-soft, var(--surface-2)); }
+/* Edge dots: drag from one onto another card to connect. */
+.conn-dots { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.conn-dot {
+  position: absolute; width: 14px; height: 14px; border-radius: 50%; pointer-events: auto; cursor: crosshair;
+  background: var(--surface); border: 2.5px solid var(--pine); touch-action: none;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.conn-dot:hover { background: var(--pine); }
+.conn-dot-top { top: -7px; left: calc(50% - 7px); }
+.conn-dot-bottom { bottom: -7px; left: calc(50% - 7px); }
+.conn-dot-left { left: -7px; top: calc(50% - 7px); }
+.conn-dot-right { right: -7px; top: calc(50% - 7px); }
+.card.conn-target { outline: 3px solid var(--pine); outline-offset: 2px; }
+body.is-connecting { cursor: crosshair; user-select: none; }
+.conn-connect {
+  position: absolute; right: 10px; bottom: 8px; z-index: 4;
+  background: var(--surface); border: 1px solid var(--line-strong); color: var(--pine-ink);
+}
+.conn-connect .icon { width: 14px; height: 14px; }
+.is-customizing .card { padding-bottom: 40px; }
