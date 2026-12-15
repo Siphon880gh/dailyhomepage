@@ -1381,6 +1381,162 @@ check('ADHD Focus Techniques: saved layout without it gets the card right after 
   return true;
 });
 
+check('Connections: drag from a connector dot onto another card in Customize creates a line; saved', async (p) => {
+  await p.evaluate(`(async () => { await window.dh.db.setSetting('layout.connections', []); await window.dh.db.setSetting('layout', null); return true; })()`);
+  await p.reload();
+  await p.waitFor(`[...document.querySelectorAll('[data-module]')].every((c) => c.dataset.state !== 'loading')`);
+  if (await p.evaluate(`document.querySelectorAll('.conn-dot').length`)) throw new Error('dots visible outside Customize');
+  await p.evaluate(`document.getElementById('customize-toggle').click(), true`);
+  await p.waitFor(`document.body.classList.contains('is-customizing') && document.querySelectorAll('.conn-dot').length > 0`);
+  // Cards can still grow as their content loads; wait until their boxes stop changing.
+  let lastSig = ''; let stable = 0;
+  for (let k = 0; k < 60 && stable < 4; k++) {
+    const sig = await p.evaluate(`[...document.querySelectorAll('.grid > .card')].map((c) => { const r = c.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height), Math.round(r.left)].join(','); }).join(' ')`);
+    stable = sig === lastSig ? stable + 1 : 0; lastSig = sig;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  const pts = await p.evaluate(`(() => {
+    const d = document.querySelector('[data-module="sites"] .conn-dot-right'); d.scrollIntoView({ block: 'center' });
+    const a = d.getBoundingClientRect();
+    const t = document.querySelector('[data-module="links"]').getBoundingClientRect();
+    const e0 = document.elementFromPoint(a.left + a.width / 2, a.top + a.height / 2);
+    return { x1: a.left + a.width / 2, y1: a.top + a.height / 2, x2: t.left + t.width / 2, y2: t.top + t.height / 2 };
+  })()`);
+  const mouse = (type, x, y, extra = {}) => p.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', ...extra });
+  await mouse('mouseMoved', pts.x1, pts.y1);
+  await mouse('mousePressed', pts.x1, pts.y1, { clickCount: 1 });
+  for (let i = 1; i <= 6; i++) await mouse('mouseMoved', pts.x1 + (pts.x2 - pts.x1) * i / 6, pts.y1 + (pts.y2 - pts.y1) * i / 6, { button: 'left', buttons: 1 });
+  await new Promise((r) => setTimeout(r, 150));
+  const mid = await p.evaluate(`({ preview: !!document.querySelector('.conn-preview'), target: document.querySelector('.card.conn-target')?.dataset.module || null, dragging: document.body.classList.contains('is-dragging') })`);
+  if (!mid.preview || mid.target !== 'links' || mid.dragging) throw new Error('drag preview: ' + JSON.stringify(mid));
+  await mouse('mouseReleased', pts.x2, pts.y2, { clickCount: 1 });
+  await p.waitFor(`document.querySelectorAll('.conn-layer-back .conn').length === 1`);
+  const line = await p.evaluate(`(() => { const g = document.querySelector('.conn'); return { a: g.dataset.a, b: g.dataset.b, kind: g.dataset.kind }; })()`);
+  if (line.a !== 'links' || line.b !== 'sites') throw new Error('line: ' + JSON.stringify(line));
+  const saved = await p.evaluate(`window.dh.db.getSetting('layout.connections', null)`);
+  if (JSON.stringify(saved) !== JSON.stringify([{ a: 'links', b: 'sites' }])) throw new Error('saved: ' + JSON.stringify(saved));
+  const dot = await p.evaluate(`(() => { const d = document.querySelector('[data-module="notes"] .conn-dot-top'); const a = d.getBoundingClientRect(); return { x: a.left + a.width / 2, y: a.top + a.height / 2 }; })()`);
+  await mouse('mousePressed', dot.x, dot.y, { clickCount: 1 });
+  await mouse('mouseMoved', 3, dot.y, { button: 'left', buttons: 1 });
+  await mouse('mouseReleased', 3, dot.y, { clickCount: 1 });
+  await new Promise((r) => setTimeout(r, 200));
+  if (await p.evaluate(`document.querySelectorAll('.conn-layer-back .conn').length`) !== 1 || await p.evaluate(`!!document.querySelector('.conn-preview')`)) throw new Error('drop on empty space created a line');
+  return line.kind;
+});
+
+check('Connections: keyboard Connect picker adds a connection; lines not clickable and no controls outside Customize', async (p) => {
+  await p.evaluate(`document.querySelector('[data-module="weather"] .conn-connect').click(), true`);
+  await p.waitFor(`!!document.querySelector('.popover-menu')`);
+  const picked = await p.evaluate(`(() => { const b = [...document.querySelectorAll('.popover-menu-item')].find((x) => x.textContent === 'Connect to Calendar'); if (!b) return false; b.click(); return true; })()`);
+  if (!picked) throw new Error('Connect to Calendar item missing');
+  await p.waitFor(`document.querySelectorAll('.conn-layer-back .conn').length === 2`);
+  await p.evaluate(`document.getElementById('customize-toggle').click(), true`);
+  await p.waitFor(`!document.body.classList.contains('is-customizing')`);
+  const out = await p.evaluate(`({ lines: document.querySelectorAll('.conn-layer-back .conn').length, dots: document.querySelectorAll('.conn-dot').length, connect: document.querySelectorAll('.conn-connect').length, hits: document.querySelectorAll('.conn-hit').length, del: document.querySelectorAll('.conn-delete').length })`);
+  if (out.lines !== 2 || out.dots || out.connect || out.hits || out.del) throw new Error('outside customize: ' + JSON.stringify(out));
+  return true;
+});
+
+check('Connections: resizing wide to narrow re-routes the line from horizontal to vertical or elbow', async (p) => {
+  await p.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await p.waitFor(`document.querySelector('.conn[data-a="links"]')?.dataset.kind === 'horizontal'`);
+  await p.send('Emulation.setDeviceMetricsOverride', { width: 420, height: 900, deviceScaleFactor: 1, mobile: false });
+  await p.waitFor(`['vertical', 'elbow'].includes(document.querySelector('.conn[data-a="links"]')?.dataset.kind)`);
+  const narrow = await p.evaluate(`document.querySelector('.conn[data-a="links"]')?.dataset.kind`);
+  await p.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await p.waitFor(`document.querySelector('.conn[data-a="links"]')?.dataset.kind === 'horizontal'`);
+  await p.send('Emulation.clearDeviceMetricsOverride');
+  return narrow;
+});
+
+check('Connections: persists after reload; in Customize clicking a line selects it and x deletes it', async (p) => {
+  await p.reload();
+  await p.waitFor(`document.querySelectorAll('.conn-layer-back .conn').length === 2`);
+  await p.evaluate(`document.getElementById('customize-toggle').click(), true`);
+  await p.waitFor(`document.querySelectorAll('.conn-hit').length === 2`);
+  await p.evaluate(`(() => { const hit = document.querySelector('.conn[data-a="links"] .conn-hit'); hit.dispatchEvent(new MouseEvent('click', { bubbles: true })); return true; })()`);
+  await p.waitFor(`!!document.querySelector('.conn-delete') && !!document.querySelector('.conn.is-selected')`);
+  await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await p.waitFor(`!document.querySelector('.conn-delete')`);
+  if (await p.evaluate(`document.querySelectorAll('.conn-layer-back .conn').length`) !== 2) throw new Error('Esc deleted a line');
+  await p.evaluate(`document.querySelector('.conn[data-a="links"] .conn-hit').dispatchEvent(new MouseEvent('click', { bubbles: true })), true`);
+  await p.waitFor(`!!document.querySelector('.conn-delete')`);
+  await p.evaluate(`document.querySelector('.conn-delete').click(), true`);
+  await p.waitFor(`document.querySelectorAll('.conn-layer-back .conn').length === 1 && !document.querySelector('.conn-delete')`);
+  await p.reload();
+  await p.waitFor(`document.querySelectorAll('.conn-layer-back .conn').length === 1`);
+  const left = await p.evaluate(`(() => { const g = document.querySelector('.conn'); return g.dataset.a + '|' + g.dataset.b; })()`);
+  if (left !== 'calendar|weather') throw new Error('after delete + reload: ' + left);
+  const saved = await p.evaluate(`window.dh.db.getSetting('layout.connections', null)`);
+  if (JSON.stringify(saved) !== JSON.stringify([{ a: 'calendar', b: 'weather' }])) throw new Error('saved: ' + JSON.stringify(saved));
+  await p.evaluate(`(async () => { await window.dh.db.setSetting('layout.connections', []); return true; })()`);
+  await p.reload();
+  return true;
+});
+
+check('Connections: lines route through the gutters and never cross another card (Stocks-News in a 4-column Mosaic layout)', async (p) => {
+  await p.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1100, deviceScaleFactor: 1, mobile: false });
+  const ids = ['weather', 'news', 'stocks', 'sites', 'learning', 'flashcards'];
+  const all = ['search', 'sites', 'links', 'notes', 'adhd', 'flashcards', 'weather', 'stocks', 'news', 'calendar', 'learning', 'habits'];
+  const layout = ids.map((id) => ({ id, hidden: false, wide: id === 'weather' || id === 'news', expanded: false }))
+    .concat(all.filter((id) => !ids.includes(id)).map((id) => ({ id, hidden: true, wide: false, expanded: false })));
+  const conns = [{ a: 'stocks', b: 'news' }, { a: 'weather', b: 'news' }, { a: 'stocks', b: 'flashcards' }, { a: 'sites', b: 'news' }, { a: 'learning', b: 'weather' }, { a: 'stocks', b: 'learning' }];
+  await p.evaluate(`(async () => { await window.dh.db.setSetting('layout', LAYOUT); await window.dh.db.setSetting('layout.mode', 'mosaic'); await window.dh.db.setSetting('layout.connections', CONNS); return true; })()`
+    .replace('LAYOUT', JSON.stringify(layout)).replace('CONNS', JSON.stringify(conns)));
+  await p.reload();
+  await p.waitFor(`[...document.querySelectorAll('.grid > [data-module]')].every((c) => c.dataset.state !== 'loading')`);
+  // News taller than Weather, so in Mosaic the lower row sits beside the bottom of News (Stocks and News overlap vertically).
+  await p.evaluate(`(() => { const n = document.querySelector('[data-module="news"]'); n.style.minHeight = Math.max(760, document.querySelector('[data-module="weather"]').getBoundingClientRect().height + 250) + 'px'; return true; })()`);
+  let lastSig = ''; let stable = 0;
+  for (let k = 0; k < 60 && stable < 4; k++) {
+    const sig = await p.evaluate(`[...document.querySelectorAll('.grid > .card')].map((c) => { const r = c.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height), Math.round(r.left)].join(','); }).join(' ') + '|' + [...document.querySelectorAll('.conn-layer-back .conn')].map((g) => g.dataset.points).join('')`);
+    stable = sig === lastSig ? stable + 1 : 0; lastSig = sig;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  const res = await p.evaluate(`(() => {
+    const rects = [...document.querySelectorAll('.grid > .card[data-module]')].map((c) => { const r = c.getBoundingClientRect(); return { id: c.dataset.module, left: r.left + scrollX, top: r.top + scrollY, right: r.right + scrollX, bottom: r.bottom + scrollY }; });
+    const lr = document.querySelector('.conn-layer-back').getBoundingClientRect();
+    const ox = lr.left + scrollX; const oy = lr.top + scrollY;
+    const inside = (pt, q, r) => {
+      const e = 0.5;
+      if (Math.abs(pt.y - q.y) < e) return pt.y > r.top + e && pt.y < r.bottom - e && Math.max(pt.x, q.x) > r.left + e && Math.min(pt.x, q.x) < r.right - e;
+      if (Math.abs(pt.x - q.x) < e) return pt.x > r.left + e && pt.x < r.right - e && Math.max(pt.y, q.y) > r.top + e && Math.min(pt.y, q.y) < r.bottom - e;
+      return true;
+    };
+    const onBorder = (pt, r) => pt.x >= r.left - 1 && pt.x <= r.right + 1 && pt.y >= r.top - 1 && pt.y <= r.bottom + 1
+      && (Math.abs(pt.x - r.left) < 1 || Math.abs(pt.x - r.right) < 1 || Math.abs(pt.y - r.top) < 1 || Math.abs(pt.y - r.bottom) < 1);
+    const cols = getComputedStyle(document.querySelector('.grid')).gridTemplateColumns.split(' ').length;
+    const by = (id) => rects.find((r) => r.id === id);
+    const overlap = Math.min(by('stocks').bottom, by('news').bottom) - Math.max(by('stocks').top, by('news').top);
+    const routes = [...document.querySelectorAll('.conn-layer-back .conn')].map((g) => {
+      const pts = JSON.parse(g.dataset.points).map((q) => ({ x: q.x + ox, y: q.y + oy }));
+      const A = by(g.dataset.a); const Bc = by(g.dataset.b);
+      const crossed = [];
+      for (const r of rects) if (r !== A && r !== Bc) for (let i = 1; i < pts.length; i++) if (inside(pts[i - 1], pts[i], r)) crossed.push(r.id);
+      const ortho = pts.every((q, i) => !i || Math.abs(q.x - pts[i - 1].x) < 0.5 || Math.abs(q.y - pts[i - 1].y) < 0.5);
+      return { pair: g.dataset.a + '-' + g.dataset.b, kind: g.dataset.kind, crossed, ortho, ends: (onBorder(pts[0], A) && onBorder(pts[pts.length - 1], Bc)) || (onBorder(pts[0], Bc) && onBorder(pts[pts.length - 1], A)) };
+    });
+    const z = (sel) => Number(getComputedStyle(document.querySelector(sel)).zIndex) || 0;
+    return { cols, overlap, routes, zBack: z('.conn-layer-back'), zCard: z('.grid > .card'), zFront: z('.conn-layer-front') };
+  })()`);
+  await p.send('Emulation.clearDeviceMetricsOverride');
+  if (res.cols !== 4) throw new Error('expected 4 columns: ' + res.cols);
+  if (!(res.overlap > 0)) throw new Error('Stocks and News do not overlap vertically: ' + res.overlap);
+  if (res.routes.length !== conns.length) throw new Error('routes: ' + res.routes.length);
+  for (const r of res.routes) {
+    if (r.crossed.length) throw new Error(r.pair + ' crosses ' + r.crossed.join(','));
+    if (!r.ortho) throw new Error(r.pair + ' not orthogonal');
+    if (!r.ends) throw new Error(r.pair + ' endpoints not on card borders');
+  }
+  const sn = res.routes.find((r) => r.pair === 'news-stocks');
+  if (!sn || sn.kind === 'horizontal') throw new Error('Stocks-News still a straight horizontal line: ' + JSON.stringify(sn));
+  if (!(res.zBack < res.zCard && res.zCard < res.zFront)) throw new Error('layering: ' + JSON.stringify(res));
+  await p.evaluate(`(async () => { await window.dh.db.setSetting('layout.connections', []); await window.dh.db.setSetting('layout', null); await window.dh.db.setSetting('layout.mode', 'mosaic'); return true; })()`);
+  await p.reload();
+  return res.routes.map((r) => r.pair + ':' + r.kind).join(' ');
+});
+
 // @checks-end
 
 const p = await launch();
