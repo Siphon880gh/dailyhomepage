@@ -162,7 +162,11 @@ export function openPopoverMenu(trigger, items) {
 /** Non-menu popover (e.g. a note) anchored under `trigger`, kept inside the viewport.
  *  Closes on outside click, Escape, or a second click on the trigger; follows it on scroll.
  *  Pass `point` to anchor at a click position inside the trigger. Returns close(). */
+let closeCurrentPopover = null;
+
 export function openPopover(trigger, content, { label = '', className = '', point = null } = {}) {
+  // One popover at a time: opening a new one closes the one already open.
+  if (closeCurrentPopover) closeCurrentPopover(false);
   const pop = h('div', { class: 'popover' + (className ? ' ' + className : ''), role: 'dialog', 'aria-label': label || null, tabindex: '-1' }, content);
   document.body.append(pop);
   // `point` ({ x, y } in viewport px) anchors at a click spot instead of under the whole trigger.
@@ -206,9 +210,12 @@ export function openPopover(trigger, content, { label = '', className = '', poin
   const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
   // Follow the trigger while the page scrolls; close if it leaves the DOM (re-render).
   const onScroll = () => { if (!trigger.isConnected) close(false); else place(); };
-  setTimeout(() => document.addEventListener('click', onDoc, true), 0);
+  // Skip if already closed (e.g. Esc right away), otherwise the stale listener would swallow the next click on the trigger.
+  setTimeout(() => { if (!closed) document.addEventListener('click', onDoc, true); }, 0);
   window.addEventListener('scroll', onScroll, true);
   window.addEventListener('resize', onScroll);
   document.addEventListener('keydown', onKey, true);
-  return close;
+  const wrapped = (refocus = true) => { if (closeCurrentPopover === wrapped) closeCurrentPopover = null; close(refocus); };
+  closeCurrentPopover = wrapped;
+  return wrapped;
 }
