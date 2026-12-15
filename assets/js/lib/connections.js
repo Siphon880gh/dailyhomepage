@@ -89,3 +89,192 @@ export function pathMidpoint(points) {
 }
 
 export const pointsToPath = (points) => points.map((p, i) => (i ? 'L' : 'M') + p.x + ' ' + p.y).join(' ');
+
+// ---- Obstacle-aware orthogonal routing through the gutters ----
+
+const SIDES = ['top', 'right', 'bottom', 'left'];
+const OUT = { top: { x: 0, y: -1 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } };
+
+function portOf(r, side, out) {
+  const cx = (r.left + r.right) / 2; const cy = (r.top + r.bottom) / 2;
+  if (side === 'top') return { x: cx, y: r.top - out };
+  if (side === 'bottom') return { x: cx, y: r.bottom + out };
+  if (side === 'left') return { x: r.left - out, y: cy };
+  return { x: r.right + out, y: cy };
+}
+function anchorOf(r, side) {
+  const cx = (r.left + r.right) / 2; const cy = (r.top + r.bottom) / 2;
+  if (side === 'top') return { x: cx, y: r.top };
+  if (side === 'bottom') return { x: cx, y: r.bottom };
+  if (side === 'left') return { x: r.left, y: cy };
+  return { x: r.right, y: cy };
+}
+
+// Does an axis-aligned segment pass through the interior of rect r (touching an edge is fine)?
+function hitsRect(p, q, r) {
+  const eps = 0.01;
+  if (Math.abs(p.y - q.y) < eps) {
+    if (p.y <= r.top + eps || p.y >= r.bottom - eps) return false;
+    return Math.max(p.x, q.x) > r.left + eps && Math.min(p.x, q.x) < r.right - eps;
+  }
+  if (Math.abs(p.x - q.x) < eps) {
+    if (p.x <= r.left + eps || p.x >= r.right - eps) return false;
+    return Math.max(p.y, q.y) > r.top + eps && Math.min(p.y, q.y) < r.bottom - eps;
+  }
+  return true;
+}
+
+const inflate = (r, m) => ({ left: r.left - m, top: r.top - m, right: r.right + m, bottom: r.bottom + m });
+
+function simplify(points) {
+  const out = [];
+  for (const p of points) {
+    const n = out.length;
+    if (n && Math.abs(out[n - 1].x - p.x) < 0.01 && Math.abs(out[n - 1].y - p.y) < 0.01) continue;
+    if (n >= 2) {
+      const a = out[n - 2]; const b = out[n - 1];
+      if ((Math.abs(a.x - b.x) < 0.01 && Math.abs(b.x - p.x) < 0.01) || (Math.abs(a.y - b.y) < 0.01 && Math.abs(b.y - p.y) < 0.01)) { out[n - 1] = p; continue; }
+    }
+    out.push(p);
+  }
+  return out;
+}
+
+// A* on the orthogonal grid; state = node + direction, cost = length + bend penalty.
+function findPath(nodes, adj, start, goal, bend) {
+  const key = (n, d) => n + ':' + d;
+  const dist = new Map(); const prev = new Map();
+  const open = [{ n: start, d: 'none', g: 0 }];
+  dist.set(key(start, 'none'), 0);
+  const h = (n) => Math.abs(nodes[n].x - nodes[goal].x) + Math.abs(nodes[n].y - nodes[goal].y);
+  while (open.length) {
+    let bi = 0;
+    for (let i = 1; i < open.length; i++) if (open[i].g + h(open[i].n) < open[bi].g + h(open[bi].n)) bi = i;
+    const cur = open.splice(bi, 1)[0];
+    if (cur.g > (dist.get(key(cur.n, cur.d)) ?? Infinity)) continue;
+    if (cur.n === goal) {
+      const path = []; let k = key(cur.n, cur.d);
+      while (k !== undefined) { path.push(Number(k.split(':')[0])); k = prev.get(k); }
+      return { cost: cur.g, nodes: path.reverse() };
+    }
+    for (const e of adj.get(cur.n) || []) {
+      const turn = cur.d !== 'none' && cur.d !== e.d ? bend : 0;
+      const g = cur.g + e.len + turn;
+      const k = key(e.to, e.d);
+      if (g < (dist.get(k) ?? Infinity)) {
+        dist.set(k, g);
+        prev.set(k, key(cur.n, cur.d));
+        open.push({ n: e.to, d: e.d, g });
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Route a connection between cards A and B without crossing any card.
+ * rects: all visible card rects ({ id, left, top, right, bottom }); A and B are two of them.
+ * Returns { kind, points, mid } with points from A's border to B's border.
+ */
+export function routeAround(A, B, rects, { margin = 3, stub = 9, bend = 40 } = {}) {
+  const base = routeConnection(A, B);
+  const others = rects.filter((r) => r !== A && r !== B && r.id !== A.id && r.id !== B.id);
+  const clear = (pts, obstacles) => {
+    for (let i = 1; i < pts.length; i++) for (const o of obstacles) if (hitsRect(pts[i - 1], pts[i], o)) return false;
+    return true;
+  };
+  // Adjacent cards: keep the straight line when nothing is in the way.
+  if (base.kind !== 'elbow' && clear(base.points, others)) return base;
+
+  const obstacles = rects.map((r) => inflate(r, margin));
+  const xs = new Set(); const ys = new Set();
+  for (const o of obstacles) { xs.add(o.left); xs.add(o.right); ys.add(o.top); ys.add(o.bottom); }
+  // Gutter midlines between neighbouring card edges, and lanes outside the grid.
+  const addMid = (set, vals) => {
+    const v = [...vals].sort((a, b) => a - b);
+    for (let i = 1; i < v.length; i++) if (v[i] - v[i - 1] > 1) set.add((v[i] + v[i - 1]) / 2);
+  };
+  const xsAll = new Set(xs); const ysAll = new Set(ys);
+  addMid(xsAll, xs); addMid(ysAll, ys);
+  const minX = Math.min(...xs) - 12; const maxX = Math.max(...xs) + 12;
+  const minY = Math.min(...ys) - 12; const maxY = Math.max(...ys) + 12;
+  xsAll.add(minX); xsAll.add(maxX); ysAll.add(minY); ysAll.add(maxY);
+
+  const ports = [];
+  for (const [card, which] of [[A, 'a'], [B, 'b']]) for (const side of SIDES) {
+    const pt = portOf(card, side, stub);
+    xsAll.add(pt.x); ysAll.add(pt.y);
+    ports.push({ which, side, pt });
+  }
+  const X = [...xsAll].sort((a, b) => a - b); const Y = [...ysAll].sort((a, b) => a - b);
+  const nodes = []; const index = new Map();
+  for (const y of Y) for (const x of X) {
+    const inside = obstacles.some((o) => x > o.left + 0.01 && x < o.right - 0.01 && y > o.top + 0.01 && y < o.bottom - 0.01);
+    index.set(x + ',' + y, inside ? -1 : nodes.length);
+    if (!inside) nodes.push({ x, y });
+  }
+  const idOf = (p) => index.get(p.x + ',' + p.y);
+  const adj = new Map();
+  const link = (i, j, d1, d2) => {
+    const len = Math.hypot(nodes[i].x - nodes[j].x, nodes[i].y - nodes[j].y);
+    if (!adj.has(i)) adj.set(i, []); if (!adj.has(j)) adj.set(j, []);
+    adj.get(i).push({ to: j, d: d1, len });
+    adj.get(j).push({ to: i, d: d2, len });
+  };
+  for (const y of Y) {
+    let prev = -1;
+    for (const x of X) {
+      const id = index.get(x + ',' + y);
+      if (id < 0) { prev = -1; continue; }
+      if (prev >= 0 && !obstacles.some((o) => hitsRect(nodes[prev], nodes[id], o))) link(prev, id, 'h', 'h');
+      prev = id;
+    }
+  }
+  for (const x of X) {
+    let prev = -1;
+    for (const y of Y) {
+      const id = index.get(x + ',' + y);
+      if (id < 0) { prev = -1; continue; }
+      if (prev >= 0 && !obstacles.some((o) => hitsRect(nodes[prev], nodes[id], o))) link(prev, id, 'v', 'v');
+      prev = id;
+    }
+  }
+
+  let best = null;
+  for (const pa of ports.filter((p) => p.which === 'a')) for (const pb of ports.filter((p) => p.which === 'b')) {
+    const s = idOf(pa.pt); const g = idOf(pb.pt);
+    if (s === undefined || g === undefined || s < 0 || g < 0) continue;
+    const res = findPath(nodes, adj, s, g, bend);
+    if (!res) continue;
+    // Prefer leaving from sides that face each other slightly.
+    if (!best || res.cost < best.cost) best = { ...res, pa, pb };
+  }
+  if (!best) return base; // give up: fall back to the simple route
+  const pts = [anchorOf(A, best.pa.side), ...best.nodes.map((n) => ({ ...nodes[n] })), anchorOf(B, best.pb.side)];
+  const points = simplify(pts).map((p) => ({ x: round(p.x), y: round(p.y) }));
+  const bends = points.length - 2;
+  const kind = bends === 0 ? base.kind === 'elbow' ? (points[0].x === points[1].x ? 'vertical' : 'horizontal') : base.kind : 'elbow';
+  return { kind, points, mid: pathMidpoint(points) };
+}
+
+// SVG path through points with rounded corners.
+export function roundedPath(points, radius = 8) {
+  if (points.length < 3) return pointsToPath(points);
+  let d = 'M' + points[0].x + ' ' + points[0].y;
+  for (let i = 1; i < points.length - 1; i++) {
+    const a = points[i - 1]; const b = points[i]; const c = points[i + 1];
+    const l1 = Math.hypot(b.x - a.x, b.y - a.y); const l2 = Math.hypot(c.x - b.x, c.y - b.y);
+    const r = Math.min(radius, l1 / 2, l2 / 2);
+    const p1 = { x: b.x + ((a.x - b.x) / (l1 || 1)) * r, y: b.y + ((a.y - b.y) / (l1 || 1)) * r };
+    const p2 = { x: b.x + ((c.x - b.x) / (l2 || 1)) * r, y: b.y + ((c.y - b.y) / (l2 || 1)) * r };
+    d += ' L' + round(p1.x) + ' ' + round(p1.y) + ' Q' + b.x + ' ' + b.y + ' ' + round(p2.x) + ' ' + round(p2.y);
+  }
+  const last = points[points.length - 1];
+  return d + ' L' + last.x + ' ' + last.y;
+}
+
+// True if any segment of the polyline passes through the interior of rect.
+export function pathHitsRect(points, rect) {
+  for (let i = 1; i < points.length; i++) if (hitsRect(points[i - 1], points[i], rect)) return true;
+  return false;
+}

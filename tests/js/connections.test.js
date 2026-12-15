@@ -41,3 +41,33 @@ test('route: offset -> elbow from upper bottom center to lower top center', () =
   // Halfway along the elbow: 30 down + 320 across + 30 down = 380; half is 190 -> 160 across.
   assert.deepEqual(r.mid, { x: 310, y: 230 });
 });
+
+test('routeAround: adjacent cards keep the straight line', async () => {
+  const { routeAround } = await import('../../assets/js/lib/connections.js');
+  const a = { id: 'a', ...rect(0, 0, 300, 200) }; const b = { id: 'b', ...rect(320, 0, 300, 200) };
+  const r = routeAround(a, b, [a, b]);
+  assert.equal(r.kind, 'horizontal');
+  assert.equal(r.points.length, 2);
+});
+
+test('routeAround: Stocks-News case in a 4-column layout never crosses another card', async () => {
+  const { routeAround, pathHitsRect } = await import('../../assets/js/lib/connections.js');
+  // Weather (2 wide) | News (2 wide) on top; below: Stocks, Status Checkers, Learning, Flashcards.
+  const cards = [
+    { id: 'weather', ...rect(0, 0, 618, 260) }, { id: 'news', ...rect(636, 0, 618, 420) },
+    { id: 'stocks', ...rect(0, 278, 300, 300) }, { id: 'sites', ...rect(318, 278, 300, 520) },
+    { id: 'learning', ...rect(636, 438, 300, 400) }, { id: 'flashcards', ...rect(954, 438, 300, 380) },
+  ];
+  const by = (id) => cards.find((c) => c.id === id);
+  for (const [x, y] of [['stocks', 'news'], ['weather', 'news'], ['stocks', 'flashcards'], ['sites', 'news'], ['weather', 'learning']]) {
+    const A = by(x); const B = by(y);
+    const r = routeAround(A, B, cards);
+    for (const c of cards) if (c !== A && c !== B) assert.equal(pathHitsRect(r.points, c), false, x + '-' + y + ' crosses ' + c.id + ': ' + JSON.stringify(r.points));
+    for (let i = 1; i < r.points.length; i++) assert.ok(r.points[i].x === r.points[i - 1].x || r.points[i].y === r.points[i - 1].y, 'not orthogonal');
+    // Endpoints sit on the border of their cards.
+    const onBorder = (p, c) => p.x >= c.left - 0.1 && p.x <= c.right + 0.1 && p.y >= c.top - 0.1 && p.y <= c.bottom + 0.1
+      && (Math.abs(p.x - c.left) < 0.1 || Math.abs(p.x - c.right) < 0.1 || Math.abs(p.y - c.top) < 0.1 || Math.abs(p.y - c.bottom) < 0.1);
+    assert.ok(onBorder(r.points[0], A), x + ' start not on border');
+    assert.ok(onBorder(r.points[r.points.length - 1], B), y + ' end not on border');
+  }
+});
