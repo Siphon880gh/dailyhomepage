@@ -67,9 +67,19 @@ To add or remove connections, turn on **Customize**:
 
 Outside Customize the lines are shown but can't be clicked, and no dots or buttons appear.
 
-![Connection lines between cards](docs/screenshots/connections.png)
+#### Line colors and legend
 
-![Customize mode: connector dots, Connect… buttons, and a selected line with its × delete button](docs/screenshots/connections-customize.png)
+Each line has a color from a fixed palette of seven: Pine (the default), Blue, Violet, Rose, Amber, Teal, and Slate, each with light and dark theme shades. A connection can store its color as an optional `color`; older saved pairs without one use Pine. Legend names are stored by color in `layout.lineLegend`.
+
+While **Customize** is on and at least one connection exists, the Customize bar shows a **Lines (N)** button. It opens a **Lines** panel that lists each connection as "Card A ↔ Card B" with a row of color swatches; hovering or focusing a row highlights that line on the dashboard. Below the list, a **Legend** section lists the colors in use, each with a text field to name it. Clicking a line to select it also shows a compact swatch picker under the ×, so its color can be changed in place.
+
+Outside Customize, a small legend of swatch and name chips sits right-aligned above the dashboard whenever there are connections. It lists only the colors in use and can't be edited there. A color without a name shows as a muted italic "Untitled". Hovering a legend chip highlights the lines of that color.
+
+**Reset layout** clears the connections, their colors, and the legend names.
+
+![Connection lines between cards, with the legend above the dashboard](docs/screenshots/connections.png)
+
+![Customize mode: connector dots, Connect… buttons, and the Lines panel with color swatches and legend names](docs/screenshots/connections-customize.png)
 
 ### Flashcards: Open all tiles
 
