@@ -3,7 +3,8 @@
 // positions. In Customize, cards show edge dots (drag from one onto another card to connect),
 // a "Connect…" picker for keyboard use, and clicking a line selects it for deletion.
 import { h, icon, openPopoverMenu } from './dom.js';
-import { routeAround, roundedPath, pointsToPath, addConnection, removeConnection, hasConnection } from './lib/connections.js';
+import { routeAround, roundedPath, pointsToPath, addConnection, removeConnection, hasConnection,
+  LINE_COLORS, colorOf, setConnectionColor, legendColorsInUse, setLegendName, LEGEND_NAME_MAX } from './lib/connections.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const SIDES = ['top', 'right', 'bottom', 'left'];
@@ -14,7 +15,7 @@ function svgEl(tag, attrs = {}) {
   return el;
 }
 
-export function createConnections({ grid, getConnections, setConnections, isCustomizing, titleOf }) {
+export function createConnections({ grid, getConnections, setConnections, isCustomizing, titleOf, getLegend = () => ({}), setLegend = () => {} }) {
   // Visible strokes sit behind the cards (cards have opaque backgrounds), so a line can never
   // draw over card content. Hit areas, the preview and the delete button live in a top layer.
   const svg = svgEl('svg', { class: 'conn-svg', 'aria-hidden': 'true' });
@@ -24,6 +25,15 @@ export function createConnections({ grid, getConnections, setConnections, isCust
   document.body.append(layer, hitLayer);
 
   let selected = null; // key 'a|b' of the selected line
+  let highlight = null; // { key } or { color }: emphasize matching lines (hovering a Lines panel row or a legend chip)
+  const bar = document.getElementById('customize-bar');
+  // Legend: swatch + name chips above the grid, right-aligned. Shown whenever connections are drawn.
+  const legendEl = h('div', { class: 'line-legend', role: 'list', 'aria-label': 'Line legend', hidden: true });
+  grid.parentNode.insertBefore(legendEl, grid);
+  // Lines panel (Customize): colors per connection and legend names. Sits right after the Customize bar.
+  const panel = h('section', { class: 'lines-panel', 'aria-label': 'Lines', hidden: true });
+  bar.parentNode.insertBefore(panel, bar.nextSibling);
+  let panelOpen = false;
   let drag = null; // { from, pointerId, x0, y0, preview, target }
   let frame = 0;
   const key = (a, b) => (a < b ? a + '|' + b : b + '|' + a);
@@ -69,13 +79,16 @@ export function createConnections({ grid, getConnections, setConnections, isCust
       const route = routeAround(ra, rb, allRects);
       const k = key(c.a, c.b);
       const d = roundedPath(route.points);
-      const cls = 'conn' + (customizing && selected === k ? ' is-selected' : '');
-      const g = svgEl('g', { class: cls, 'data-a': c.a, 'data-b': c.b, 'data-kind': route.kind, 'data-points': JSON.stringify(route.points) });
-      g.append(svgEl('path', { class: 'conn-line', d }));
+      const color = colorOf(c);
+      const lit = highlight && (highlight.key === k || highlight.color === color);
+      const cls = 'conn' + (customizing && selected === k ? ' is-selected' : '') + (lit ? ' is-highlight' : '') + (highlight && !lit ? ' is-dim' : '');
+      const colorStyle = 'stroke: var(--line-' + color + ')';
+      const g = svgEl('g', { class: cls, 'data-a': c.a, 'data-b': c.b, 'data-kind': route.kind, 'data-color': color, 'data-points': JSON.stringify(route.points) });
+      g.append(svgEl('path', { class: 'conn-line', d, style: colorStyle }));
       frag.append(g);
       // End dots live in the top layer so the cards (above the stroke layer) don't clip them in half.
-      const eg = svgEl('g', { class: 'conn-ends', 'aria-hidden': 'true' });
-      for (const p of [route.points[0], route.points[route.points.length - 1]]) eg.append(svgEl('circle', { class: 'conn-end', cx: p.x, cy: p.y, r: 4 }));
+      const eg = svgEl('g', { class: 'conn-ends' + (lit ? ' is-highlight' : '') + (highlight && !lit ? ' is-dim' : ''), 'data-color': color, 'aria-hidden': 'true' });
+      for (const p of [route.points[0], route.points[route.points.length - 1]]) eg.append(svgEl('circle', { class: 'conn-end', cx: p.x, cy: p.y, r: 4, style: 'fill: var(--line-' + color + ')' }));
       hitFrag.append(eg);
       if (customizing) {
         const hg = svgEl('g', { class: cls, 'data-a': c.a, 'data-b': c.b });
@@ -122,7 +135,26 @@ export function createConnections({ grid, getConnections, setConnections, isCust
       del.setAttribute('aria-label', 'Delete connection between ' + titleOf(a) + ' and ' + titleOf(b));
       del.style.left = selectedMid.x + 'px';
       del.style.top = selectedMid.y + 'px';
+      // Compact color picker beside the x.
+      const selConn = getConnections().find((c) => key(c.a, c.b) === selected);
+      let pick = hitLayer.querySelector('.conn-colorpick');
+      if (selConn) {
+        if (!pick) {
+          pick = h('div', { class: 'conn-colorpick', role: 'group', 'aria-label': 'Line color' });
+          hitLayer.append(pick);
+        }
+        const cur = colorOf(selConn);
+        pick.dataset.key = selected;
+        pick.replaceChildren(...LINE_COLORS.map((lc) => h('button', {
+          type: 'button', class: 'line-swatch' + (lc.id === cur ? ' is-active' : ''), dataset: { color: lc.id },
+          style: '--swatch: var(--line-' + lc.id + ')', 'aria-label': 'Color ' + lc.label, 'aria-pressed': String(lc.id === cur), title: lc.label,
+          onclick: (e) => { e.stopPropagation(); const [x, y] = selected.split('|'); setConnections(setConnectionColor(getConnections(), x, y, lc.id)); },
+        })));
+        pick.style.left = selectedMid.x + 'px';
+        pick.style.top = (selectedMid.y + 18) + 'px';
+      }
     } else if (del) del.remove();
+    if (!selectedMid) hitLayer.querySelector('.conn-colorpick')?.remove();
   }
 
   // Connector dots and the Connect… picker on each card (Customize only).
@@ -215,7 +247,7 @@ export function createConnections({ grid, getConnections, setConnections, isCust
   });
   document.addEventListener('pointerdown', (e) => {
     if (!selected) return;
-    if (e.target.closest('.conn, .conn-delete')) return;
+    if (e.target.closest('.conn, .conn-delete, .conn-colorpick')) return;
     selected = null;
     schedule();
   }, true);
@@ -240,8 +272,96 @@ export function createConnections({ grid, getConnections, setConnections, isCust
   const follow = () => followAnimations(performance.now() + 400);
   grid.addEventListener('animationstart', follow);
 
+  const visibleConnections = () => getConnections().filter((c) => {
+    const a = cardOf(c.a); const b = cardOf(c.b);
+    return a && b;
+  });
+  const setHighlight = (next) => { highlight = next; schedule(); };
+  const pairLabel = (c) => titleOf(c.a) + ' \u2194 ' + titleOf(c.b);
+  const swatch = (id) => h('span', { class: 'line-swatch-dot', style: '--swatch: var(--line-' + id + ')', 'aria-hidden': 'true' });
+
+  function drawLegend() {
+    const entries = legendColorsInUse(visibleConnections(), getLegend());
+    legendEl.hidden = entries.length === 0;
+    legendEl.replaceChildren(...entries.map((e) => {
+      const chip = h('span', { class: 'line-legend-chip' + (e.name ? '' : ' is-unnamed'), role: 'listitem', dataset: { color: e.id } },
+        swatch(e.id), h('span', { class: 'line-legend-name' }, e.name || 'Untitled'));
+      chip.addEventListener('pointerenter', () => setHighlight({ color: e.id }));
+      chip.addEventListener('pointerleave', () => setHighlight(null));
+      return chip;
+    }));
+  }
+
+  function drawBarButton() {
+    bar.querySelector('.lines-toggle')?.remove();
+    const n = getConnections().length;
+    if (!isCustomizing() || !n) { panelOpen = false; return; }
+    const btn = h('button', { type: 'button', class: 'btn small lines-toggle', 'aria-expanded': String(panelOpen), 'aria-controls': 'lines-panel' },
+      icon('link'), h('span', {}, 'Lines (' + n + ')'));
+    btn.addEventListener('click', () => { panelOpen = !panelOpen; drawPanel(); drawBarButton(); });
+    const reset = bar.querySelector('#reset-layout');
+    if (reset) bar.insertBefore(btn, reset); else bar.append(btn);
+  }
+
+  // Panel contents are rebuilt only when needed; typing in a legend name keeps focus.
+  function drawPanel() {
+    const show = isCustomizing() && panelOpen && getConnections().length > 0;
+    panel.hidden = !show;
+    panel.id = 'lines-panel';
+    if (!show) return;
+    const active = document.activeElement;
+    const focusKey = active && panel.contains(active) ? active.dataset.focus : null;
+    const selStart = focusKey && active.selectionStart;
+    const rows = getConnections().map((c) => {
+      const k = key(c.a, c.b);
+      const cur = colorOf(c);
+      const row = h('div', { class: 'lines-row', dataset: { key: k } },
+        h('span', { class: 'lines-row-name' }, swatch(cur), h('span', {}, pairLabel(c))),
+        h('div', { class: 'lines-swatches', role: 'group', 'aria-label': 'Color for ' + pairLabel(c) },
+          LINE_COLORS.map((lc) => h('button', {
+            type: 'button', class: 'line-swatch' + (lc.id === cur ? ' is-active' : ''), dataset: { color: lc.id, focus: 'sw-' + k + '-' + lc.id },
+            style: '--swatch: var(--line-' + lc.id + ')', 'aria-label': lc.label + ' for ' + pairLabel(c), 'aria-pressed': String(lc.id === cur), title: lc.label,
+            onclick: () => setConnections(setConnectionColor(getConnections(), c.a, c.b, lc.id)),
+          }))));
+      row.addEventListener('pointerenter', () => setHighlight({ key: k }));
+      row.addEventListener('pointerleave', () => setHighlight(null));
+      row.addEventListener('focusin', () => setHighlight({ key: k }));
+      row.addEventListener('focusout', () => setHighlight(null));
+      return row;
+    });
+    const legend = normalizeLegendEntries();
+    const legendRows = legend.map((e) => {
+      const input = h('input', { type: 'text', class: 'lines-legend-input', value: e.name, maxlength: String(LEGEND_NAME_MAX), placeholder: 'Name this color',
+        'aria-label': 'Legend name for ' + e.label, dataset: { focus: 'lg-' + e.id, color: e.id } });
+      input.addEventListener('input', () => { setLegend(setLegendName(getLegend(), e.id, input.value)); drawLegend(); });
+      return h('label', { class: 'lines-legend-row' }, swatch(e.id), h('span', { class: 'lines-legend-color' }, e.label), input);
+    });
+    panel.replaceChildren(
+      h('div', { class: 'lines-panel-head' }, h('h2', {}, 'Lines'),
+        h('button', { type: 'button', class: 'btn icon-btn small', 'aria-label': 'Close Lines panel', title: 'Close', dataset: { focus: 'close' }, onclick: () => { panelOpen = false; drawPanel(); drawBarButton(); bar.querySelector('.lines-toggle')?.focus(); } }, icon('x'))),
+      h('div', { class: 'lines-list' }, rows),
+      h('h3', { class: 'lines-legend-title' }, 'Legend'),
+      h('p', { class: 'lines-legend-hint' }, 'Name the colors you use. Named colors appear in the legend above the dashboard.'),
+      h('div', { class: 'lines-legend-list' }, legendRows),
+    );
+    if (focusKey) {
+      const el = panel.querySelector('[data-focus="' + CSS.escape(focusKey) + '"]');
+      if (el) { el.focus(); if (selStart !== null && selStart !== undefined && el.setSelectionRange) el.setSelectionRange(selStart, selStart); }
+    }
+  }
+  function normalizeLegendEntries() {
+    const names = getLegend() || {};
+    const used = new Set(getConnections().map(colorOf));
+    return LINE_COLORS.filter((c) => used.has(c.id)).map((c) => ({ id: c.id, label: c.label, name: typeof names[c.id] === 'string' ? names[c.id] : '' }));
+  }
+
   return {
     update() {
+      if (!isCustomizing()) { selected = null; panelOpen = false; }
+      highlight = null;
+      drawLegend();
+      drawPanel();
+      drawBarButton();
       if (!isCustomizing()) selected = null;
       decorate();
       follow();

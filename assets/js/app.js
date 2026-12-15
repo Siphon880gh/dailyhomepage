@@ -11,7 +11,7 @@ import { enableMasonry } from './masonry.js';
 import { runSeeds } from './seed.js';
 import { startAutoRefresh } from './lib/autoRefresh.js';
 import { createConnections } from './connections.js';
-import { normalizeConnections } from './lib/connections.js';
+import { normalizeConnections, normalizeLegend } from './lib/connections.js';
 
 const config = window.DH_CONFIG || {};
 window.dh = { ready: false, db, config, modules: MODULES };
@@ -133,6 +133,8 @@ async function main() {
   let mode = (await db.getSetting('layout.mode', 'mosaic')) === 'even' ? 'even' : 'mosaic';
   let featured = Math.max(0, Math.min(3, Number(await db.getSetting('layout.featured', 0)) || 0));
   // Connection lines between cards: unordered pairs of module ids, saved as settings key layout.connections.
+  // Legend names for line colors: { colorId: name }, settings key layout.lineLegend.
+  let lineLegend = normalizeLegend(await db.getSetting('layout.lineLegend', {}));
   let connections = normalizeConnections(await db.getSetting('layout.connections', []), allModules.map((m) => m.id));
   const conn = createConnections({
     grid,
@@ -140,6 +142,8 @@ async function main() {
     setConnections: (next) => { connections = normalizeConnections(next); db.setSetting('layout.connections', connections); conn.update(); },
     isCustomizing: () => customizing,
     titleOf: (id) => (allModules.find((m) => m.id === id) || {}).title || id,
+    getLegend: () => lineLegend,
+    setLegend: (next) => { lineLegend = normalizeLegend(next); db.setSetting('layout.lineLegend', lineLegend); },
   });
   const bar = document.getElementById('customize-bar');
   const toggleBtn = document.getElementById('customize-toggle');
@@ -191,6 +195,8 @@ async function main() {
   async function resetLayout() {
     connections = [];
     db.setSetting('layout.connections', connections);
+    lineLegend = {};
+    db.setSetting('layout.lineLegend', lineLegend);
     featured = 0;
     db.setSetting('layout.featured', 0);
     if (mode !== 'mosaic') setLayoutMode('mosaic');
