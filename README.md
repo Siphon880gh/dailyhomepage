@@ -17,6 +17,7 @@ By Weng (Weng Fei Fung)
 | **Status Checkers** | Track sites, app links and reminders with an optional "remind me every N hours / days / weeks / months" interval, grouped into categories. Shows time since your last visit, and turns **red** only when a site has an interval and the last visit is older than it. A never-visited site counts from when you added it. Last visit = the latest of Chrome history, a click on the link here, or the **Visited** button. Overdue sites sort first within each category until you set a custom checker order in Configuration. See [Status Checkers](#status-checkers) below. |
 | **Quick Links** | Internal app links (relative paths, localhost, same host) open in the same tab. External links open a new tab. Links have optional groups. |
 | **Notes** | Quick capture where the first line is the title and `#tags` are picked up automatically. Edit, pin, give a note a folder and tags, search, and filter by folder or tag. |
+| **ADHD Focus Techniques** | Placed right after Notes. Three technique links (Interval hacking, Hand technique, Mosaic Notes) that open in a new tab, each with an (i) button right after its name that explains it. The (i) next to the title explains why to keep coming back. See [ADHD Focus Techniques](#adhd-focus-techniques) below. |
 | **Flashcards** | Decks and cards with **SM-2** spaced repetition (Again / Hard / Good / Easy), a due badge, a review session, and a "Nothing due" state. |
 | **Weather** | Current conditions plus a 3-day forecast (7 days when expanded to full row) from [Open-Meteo](https://open-meteo.com/) (no key needed). City and °F/°C are configurable. |
 | **Stocks** | Watchlist showing today's price vs yesterday's close and the change, from [Finnhub](https://finnhub.io/) (free key). |
@@ -37,6 +38,20 @@ Every module is on by default. Each one has its own loading, empty, and error st
 ### Notes app shortcuts
 
 The Notes module has three labeled sections separated by spacing and dividers: **Note-taking apps**, **Organize your notes**, and **Quick notes**. Evernote and UpNote shortcuts appear in Note-taking apps with their app icons. These links open the installed desktop/mobile apps; UpNote opens All Notes. Scatter Notes and Mosaic Notes open the local organizing apps in new tabs, keeping Daily Homepage open. Each has a separate information button beside its link, divided by a vertical line: Scatter Notes explains AI grouping of captured thoughts, and Mosaic Notes explains visual organization with colored sticky notes and columns. The Quick notes section is explicitly scoped to Daily Homepage and contains quick capture, saved reminders, and their search, folder, and tag filters.
+
+### ADHD Focus Techniques
+
+The **ADHD Focus Techniques** card comes right after **Notes**, both in the default layout and in a saved layout that doesn't have it yet. Once it has been placed, moving it elsewhere is kept. The (i) next to the card title explains: "ADHD makes it unpredictable what your neurodivergent brain responds to day to day. A technique that works one day may not work the next, so these techniques won't work consistently. Keep coming back here to test what works for the current day."
+
+The card lists three links, each opening in a new tab, with its own (i) button right after the name:
+
+- **Interval hacking** (Google Sheet): "Document yourself failing until the brain kicks in."
+- **Hand technique** (Google Sheet): "Maintains awareness of the tasks you can juggle."
+- **Mosaic Notes** (local app): "Laying it out on a board, categorized into columns and colors, may give you enough of a signal to choose and start a task."
+
+The (i) buttons are separate from the links, so clicking one doesn't open the link. Only one popover is open at a time; it closes on an outside click, Esc, or a second click on the same (i). The links are fixed in the code.
+
+![ADHD Focus Techniques with a popover open](docs/screenshots/adhd-focus.png)
 
 ### Flashcards: Open all tiles
 

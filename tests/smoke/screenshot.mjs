@@ -72,6 +72,24 @@ try {
   const spng = await p.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: sclip });
   writeFileSync(new URL('status-checkers.png', out), Buffer.from(spng.data, 'base64'));
   console.log('wrote docs/screenshots/status-checkers.png');
+  // ADHD Focus Techniques card with one technique's (i) popover open.
+  await p.evaluate(`document.querySelector('[data-module="adhd"] .adhd-row[data-technique="Mosaic Notes"] .adhd-info').click(), true`);
+  await p.waitFor(`!!document.querySelector('.adhd-popover')`);
+  await new Promise((r) => setTimeout(r, 300));
+  const aclip = await p.evaluate(`(() => {
+    const c = document.querySelector('[data-module="adhd"]'); c.scrollIntoView({ block: 'center' });
+    const rects = [c, document.querySelector('.adhd-popover')].map((e) => e.getBoundingClientRect());
+    const pad = 12;
+    const left = Math.min(...rects.map((r) => r.left)) + scrollX - pad, top = Math.min(...rects.map((r) => r.top)) + scrollY - pad;
+    const right = Math.max(...rects.map((r) => r.right)) + scrollX + pad, bottom = Math.max(...rects.map((r) => r.bottom)) + scrollY + pad + 80;
+    return { x: left, y: top, width: right - left, height: bottom - top, scale: 1 };
+  })()`);
+  const apng = await p.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: aclip });
+  writeFileSync(new URL('adhd-focus.png', out), Buffer.from(apng.data, 'base64'));
+  console.log('wrote docs/screenshots/adhd-focus.png');
+  await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await p.waitFor(`!document.querySelector('.adhd-popover')`);
   await p.evaluate('window.scrollTo(0, 0), true');
   await p.evaluate(`document.getElementById('customize-toggle').click(), true`);
   await shoot('customize.png', false);
