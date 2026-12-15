@@ -3,6 +3,7 @@
 import { h, button, iconButton, icon } from './dom.js';
 
 import { visibleItems } from './lib/layout.js';
+import { infoButton } from './modules/adhd.js';
 
 const ICONS = {
   search: 'search', sites: 'history', links: 'link', notes: 'note', flashcards: 'layers',
@@ -108,6 +109,8 @@ export function createShell({ grid, modules, makeCtx }) {
               onclick: () => mod.onTitleClick({ refresh: () => mount(card, mod, { quiet: true }) }),
             }, mod.title)
             : mod.title),
+          // Optional mod.headerInfo { label, text }: an (i) button right after the title that opens an explanation.
+          mod.headerInfo ? infoButton(mod.headerInfo.label, mod.headerInfo.text, 'card-info') : null,
           h('div', { class: 'card-tools' }),
           // Expand to full row / collapse: in Customize for every card (except Search); outside it
           // only for modules with a distinct expanded view (mod.hasExpandedView, e.g. Weather, Calendar).
