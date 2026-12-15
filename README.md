@@ -25,7 +25,7 @@ By Weng (Weng Fei Fung)
 | **Calendar** | Today, tomorrow, and the day after from one or more of your Google Calendars (private iCal addresses), each with its own color. Each day lists all-day events first, then timed events with local start–end times, title, and location. Recurring events (daily, weekly, monthly, yearly) are expanded. |
 | **Learning** | Log sessions (topic, minutes, date, note). Shows this week's total and per-topic bars, and every day you studied with that day's sessions and total. Also shows how you're doing in each learning app you track on the [learning dashboard](../learning-dashboard/): behind, on pace or ahead, today's work and streak. See [Learning](#learning) below. |
 | **Habits** | Dated Monday–Sunday view with week navigation, daily or every-N-days check-ins, current streaks, and red missed intervals. |
-| **Customizable layout** | **Customize** lets you move modules up or down, make them wide or normal, hide or show them, and reset the layout. The layout is saved in the browser. |
+| **Customizable layout** | **Customize** lets you move modules up or down, make them wide or normal, hide or show them, and reset the layout. The layout is saved in the browser. Cards can also be linked with connection lines; see [Connection lines between cards](#connection-lines-between-cards). |
 | **Expand to full row** | Every card can span the whole grid row. The expand/collapse button in a card's header shows on **Weather** and **Calendar**, which have their own expanded views, and on every card except the search box while **Customize** is on. A card expanded in Customize stays full row after you leave it. The choice is saved in the browser. Expanded **Weather** keeps current conditions (with today's sunrise and sunset) on the left. On the right, **Next 24 hours** is a horizontally scrollable strip of equal columns starting with a highlighted **Now**: time (midnight shows the new day's name), icon (moon icons between sunset and sunrise), temperature on a trend line, and chance of rain when it's 10% or more. ‹ › buttons page through the hours. Below it, the **7-day forecast** lists one row per day: name, icon, chance of rain, low, a low-to-high bar on the week's coldest-to-warmest scale (today's bar marks the current temperature), and high. See [Expanded Weather](#expanded-weather). Expanded **Calendar** switches from the list to a grid with today, tomorrow, and the day after as side-by-side columns, all-day events in a top band, and timed events on hour rows. To keep the card short, the 3-day grid shows one part of the day at a time: **Overnight** (12–7 AM), **Morning** (7 AM–12 PM), **Afternoon** (12–6 PM), or **Evening** (6 PM–12 AM), starting with the part that contains the current time. Every other part is listed as a jump button with its event count across the 3 days: earlier parts stacked above the grid (▲), later parts below (▼). Clicking one jumps straight to it; parts further from the current one are shown smaller. **Show all** stacks the full 24-hour day (taller), and **Show less** returns to the previous part. The chosen part, or Show all, is saved in the browser for that day. The all-day band always shows. |
 | **Calendar month view** | When the Calendar card is expanded to full row, a **3 days \| 2 weeks \| Month** switch in its header changes between the 3-day grid, a 2-week grid (2 rows starting on the Sunday of the current week, moving 14 days with prev/next), and a month grid (weeks start Sunday, with prev/next month and **Today**). The 2-week cells are compact like the month cells (same height). Each day shows up to 3 events and a "+N more" line. Clicking a day opens a side panel with that day's hour-by-hour grid, with prev/next day arrows; × or Esc closes it. The chosen view is saved in the browser. |
 
@@ -52,6 +52,24 @@ The card lists three links, each opening in a new tab, with its own (i) button r
 The (i) buttons are separate from the links, so clicking one doesn't open the link. Only one popover is open at a time; it closes on an outside click, Esc, or a second click on the same (i). The links are fixed in the code.
 
 ![ADHD Focus Techniques with a popover open](docs/screenshots/adhd-focus.png)
+
+### Connection lines between cards
+
+Cards can be linked with plain lines (no arrows). A line is straight and horizontal between cards side by side, straight and vertical between stacked cards, and otherwise an elbow with rounded corners. Lines are routed through the gaps between cards and never cross another card: every visible card is treated as an obstacle, and the line takes the shortest path through the gutters with as few bends as possible, choosing which sides of the two cards to leave from and arrive at. Cards next to each other keep the straight line. Each end is a small filled dot centered on the card's border. The lines are drawn behind the cards, so even in an unusual layout a line can't cover card content. When the window is resized or the layout changes (reordering, expanding, hiding, content growing), the lines are re-routed from the cards' actual positions, so a horizontal line can become vertical or an elbow on a narrow screen.
+
+Connections are saved in the browser as unordered pairs of module ids (settings key `layout.connections`), with no duplicates or self-links. A line is only drawn while both of its cards are visible.
+
+To add or remove connections, turn on **Customize**:
+
+- Each card shows small dots at the middle of its four edges. Drag from a dot onto another card to connect them; the card under the pointer is highlighted, and dropping anywhere else cancels.
+- Each card also has a **Connect…** button (keyboard accessible) that opens a list of the other cards to connect to or disconnect from.
+- Click a line to select it, then click the × at its middle to delete it. Esc or clicking elsewhere deselects.
+
+Outside Customize the lines are shown but can't be clicked, and no dots or buttons appear.
+
+![Connection lines between cards](docs/screenshots/connections.png)
+
+![Customize mode: connector dots, Connect… buttons, and a selected line with its × delete button](docs/screenshots/connections-customize.png)
 
 ### Flashcards: Open all tiles
 
