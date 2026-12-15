@@ -58,3 +58,11 @@ test('expanded flag: default false, preserved by normalize, toggled', async () =
   assert.equal(toggleExpanded(n, 'a')[1].expanded, true);
   assert.equal(n[1].expanded, false);
 });
+
+test('normalize inserts a new module with insertAfter right after that module', () => {
+  const four = [{ id: 'a' }, { id: 'b' }, { id: 'new', insertAfter: 'b' }, { id: 'c' }];
+  assert.deepEqual(normalizeLayout([{ id: 'c' }, { id: 'b' }, { id: 'a' }], four).map((x) => x.id), ['c', 'b', 'new', 'a']);
+  assert.deepEqual(normalizeLayout([{ id: 'c' }], four).map((x) => x.id), ['c', 'a', 'b', 'new']);
+  // Already saved: keeps its saved position.
+  assert.deepEqual(normalizeLayout([{ id: 'new' }, { id: 'c' }, { id: 'b' }, { id: 'a' }], four).map((x) => x.id), ['new', 'c', 'b', 'a']);
+});

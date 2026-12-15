@@ -5,7 +5,8 @@ export function defaultLayout(modules) {
   return modules.map((m) => ({ id: m.id, hidden: false, wide: !!m.defaultWide, expanded: false }));
 }
 
-// Keep saved order/flags for known modules, drop unknown ids, append new modules (visible).
+// Keep saved order/flags for known modules, drop unknown ids, append new modules (visible),
+// unless the module names `insertAfter`.
 export function normalizeLayout(saved, modules) {
   const known = new Map(modules.map((m) => [m.id, m]));
   const out = [];
@@ -17,7 +18,12 @@ export function normalizeLayout(saved, modules) {
     }
   }
   for (const m of modules) {
-    if (!seen.has(m.id)) out.push({ id: m.id, hidden: false, wide: !!m.defaultWide, expanded: false });
+    if (seen.has(m.id)) continue;
+    seen.add(m.id);
+    const item = { id: m.id, hidden: false, wide: !!m.defaultWide, expanded: false };
+    // A module with `insertAfter` joins a saved layout right after that module (appended if it's missing).
+    const at = m.insertAfter ? out.findIndex((x) => x.id === m.insertAfter) : -1;
+    if (at < 0) out.push(item); else out.splice(at + 1, 0, item);
   }
   return out;
 }
