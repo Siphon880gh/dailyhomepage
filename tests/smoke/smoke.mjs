@@ -1537,6 +1537,81 @@ check('Connections: lines route through the gutters and never cross another card
   return res.routes.map((r) => r.pair + ':' + r.kind).join(' ');
 });
 
+check('Line colors and legend: change a line color and rename its legend in Customize; legend shows outside Customize, is read-only there, persists, and Reset layout clears it', async (p) => {
+  const set = (k, v) => p.evaluate(`(async () => { await window.dh.db.setSetting(KEY, VAL); return true; })()`.replace('KEY', JSON.stringify(k)).replace('VAL', JSON.stringify(v)));
+  await set('layout.connections', [{ a: 'links', b: 'sites' }, { a: 'stocks', b: 'weather' }]);
+  await set('layout.lineLegend', {});
+  await set('layout', null);
+  await p.reload();
+  await p.waitFor(`[...document.querySelectorAll('[data-module]')].every((c) => c.dataset.state !== 'loading') && document.querySelectorAll('.conn-layer-back .conn').length === 2`);
+  const legendState = () => p.evaluate(`(() => { const l = document.querySelector('.line-legend'); return { hidden: !l || l.hidden, chips: [...(l ? l.querySelectorAll('.line-legend-chip') : [])].map((c) => c.dataset.color + ':' + c.querySelector('.line-legend-name').textContent + (c.classList.contains('is-unnamed') ? ':muted' : '')), inputs: l ? l.querySelectorAll('input, button, [contenteditable]').length : 0 }; })()`);
+  const strokeOf = (a) => p.evaluate(`(() => { const l = document.querySelector('.conn-layer-back .conn[data-a="A"] .conn-line'); return l ? getComputedStyle(l).stroke : null; })()`.replace('A', a));
+  // Legend outside Customize lists colors in use; unnamed default color is muted.
+  let lg = await legendState();
+  if (lg.hidden || JSON.stringify(lg.chips) !== JSON.stringify(['pine:Untitled:muted'])) throw new Error('initial legend: ' + JSON.stringify(lg));
+  if (await p.evaluate(`!!document.querySelector('.lines-toggle')`)) throw new Error('Lines button outside Customize');
+  await p.evaluate(`document.getElementById('customize-toggle').click(), true`);
+  await p.waitFor(`!!document.querySelector('.lines-toggle')`);
+  const btnText = await p.evaluate(`document.querySelector('.lines-toggle').textContent`);
+  if (btnText !== 'Lines (2)') throw new Error('button: ' + btnText);
+  await p.evaluate(`document.querySelector('.lines-toggle').click(), true`);
+  await p.waitFor(`!document.querySelector('.lines-panel').hidden && document.querySelectorAll('.lines-row').length === 2`);
+  const pine = await strokeOf('links');
+  // Change Quick Links - Status Checkers to blue.
+  await p.evaluate(`(() => { const row = [...document.querySelectorAll('.lines-row')].find((r) => r.dataset.key === 'links|sites'); row.querySelector('.line-swatch[data-color="blue"]').click(); return true; })()`);
+  await p.waitFor(`document.querySelector('.conn-layer-back .conn[data-a="links"]')?.dataset.color === 'blue'`);
+  const blue = await strokeOf('links');
+  if (!blue || blue === pine) throw new Error('stroke did not change: ' + pine + ' -> ' + blue);
+  const endFill = await p.evaluate(`(() => { const e = [...document.querySelectorAll('.conn-ends[data-color="blue"] .conn-end')]; return e.length === 2 && e.every((c) => getComputedStyle(c).fill === getComputedStyle(document.querySelector('.conn-layer-back .conn[data-a="links"] .conn-line')).stroke); })()`);
+  if (!endFill) throw new Error('end dots did not take the line color');
+  // Rename blue in the Legend section.
+  await p.waitFor(`!!document.querySelector('.lines-legend-input[data-color="blue"]')`);
+  await p.evaluate(`(() => { const i = document.querySelector('.lines-legend-input[data-color="blue"]'); i.focus(); return true; })()`);
+  await p.send('Input.insertText', { text: 'Markets' });
+  await p.waitFor(`[...document.querySelectorAll('.line-legend-chip')].some((c) => c.dataset.color === 'blue' && c.textContent === 'Markets')`);
+  const focusKept = await p.evaluate(`(() => { const a = document.activeElement; return a.classList.contains('lines-legend-input') && a.dataset.color === 'blue' && a.value === 'Markets'; })()`);
+  if (!focusKept) throw new Error('legend input lost focus while typing');
+  // Hovering a row highlights that line.
+  await p.evaluate(`(() => { const row = [...document.querySelectorAll('.lines-row')].find((r) => r.dataset.key === 'links|sites'); row.dispatchEvent(new PointerEvent('pointerenter')); return true; })()`);
+  await p.waitFor(`document.querySelector('.conn-layer-back .conn[data-a="links"]')?.classList.contains('is-highlight')`);
+  await p.evaluate(`(() => { const row = [...document.querySelectorAll('.lines-row')].find((r) => r.dataset.key === 'links|sites'); row.dispatchEvent(new PointerEvent('pointerleave')); return true; })()`);
+  // Selected line: compact swatch picker next to x changes its color in place.
+  await p.evaluate(`(() => { document.querySelector('.conn-layer-front .conn[data-a="stocks"] .conn-hit').dispatchEvent(new MouseEvent('click', { bubbles: true })); return true; })()`);
+  await p.waitFor(`!!document.querySelector('.conn-colorpick') && !!document.querySelector('.conn-delete')`);
+  await p.evaluate(`(() => { const b = document.querySelector('.conn-colorpick .line-swatch[data-color="rose"]'); b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b.click(); return true; })()`);
+  await p.waitFor(`document.querySelector('.conn-layer-back .conn[data-a="stocks"]')?.dataset.color === 'rose'`);
+  if (!(await p.evaluate(`!!document.querySelector('.conn-colorpick .line-swatch[data-color="rose"].is-active')`))) throw new Error('picker closed or not updated after choosing a color');
+  // Leave Customize: legend shows names and colors, not editable.
+  await p.evaluate(`document.getElementById('customize-toggle').click(), true`);
+  await p.waitFor(`!document.body.classList.contains('is-customizing')`);
+  lg = await legendState();
+  if (lg.hidden || lg.inputs || JSON.stringify(lg.chips) !== JSON.stringify(['blue:Markets', 'rose:Untitled:muted'])) throw new Error('legend outside customize: ' + JSON.stringify(lg));
+  if (!(await p.evaluate(`document.querySelector('.lines-panel').hidden`))) throw new Error('Lines panel visible outside Customize');
+  const chipBlue = await p.evaluate(`(() => { const d = document.querySelector('.line-legend-chip[data-color="blue"] .line-swatch-dot'); return getComputedStyle(d).backgroundColor; })()`);
+  if (chipBlue !== blue) throw new Error('legend swatch color ' + chipBlue + ' != line ' + blue);
+  // Persists after reload.
+  await p.reload();
+  await p.waitFor(`window.dh.ready && document.querySelectorAll('.conn-layer-back .conn').length === 2`);
+  lg = await legendState();
+  if (JSON.stringify(lg.chips) !== JSON.stringify(['blue:Markets', 'rose:Untitled:muted'])) throw new Error('legend after reload: ' + JSON.stringify(lg));
+  if ((await strokeOf('links')) !== blue) throw new Error('color after reload');
+  const saved = await p.evaluate(`Promise.all([window.dh.db.getSetting('layout.connections', null), window.dh.db.getSetting('layout.lineLegend', null)]).then((r) => JSON.stringify(r))`);
+  if (saved !== JSON.stringify([[{ a: 'links', b: 'sites', color: 'blue' }, { a: 'stocks', b: 'weather', color: 'rose' }], { blue: 'Markets' }])) throw new Error('saved: ' + saved);
+  // Reset layout clears connections, colors and legend names.
+  await p.evaluate(`document.getElementById('customize-toggle').click(), true`);
+  await p.waitFor(`!!document.querySelector('#reset-layout')`);
+  await p.evaluate(`document.querySelector('#reset-layout').click(), true`);
+  await p.waitFor(`document.querySelectorAll('.conn-layer-back .conn').length === 0`);
+  const after = await p.evaluate(`Promise.all([window.dh.db.getSetting('layout.connections', null), window.dh.db.getSetting('layout.lineLegend', null)]).then((r) => JSON.stringify(r))`);
+  if (after !== JSON.stringify([[], {}])) throw new Error('after reset: ' + after);
+  // Reset saves the layout before it redraws, so wait for the legend itself to disappear.
+  for (let k = 0; k < 40 && !(await legendState()).hidden; k++) await new Promise((r) => setTimeout(r, 100));
+  if (!(await legendState()).hidden) throw new Error('legend still shown after reset');
+  await p.evaluate(`(async () => { await window.dh.db.setSetting('layout.connections', []); await window.dh.db.setSetting('layout.lineLegend', {}); await window.dh.db.setSetting('layout', null); return true; })()`);
+  await p.reload();
+  return true;
+});
+
 // @checks-end
 
 const p = await launch();
