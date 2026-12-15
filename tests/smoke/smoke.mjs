@@ -659,6 +659,12 @@ check('calendar 2 weeks: compact day cells match the Month cell height and 3-eve
   })()`;
   await p.evaluate(clickView('weeks'));
   await p.waitFor(`document.querySelector('[data-module="calendar"] .card-inner')?.dataset.view === 'weeks'`);
+  // The busy day (Dec 8) may be before the current 2-week window; step back until it shows.
+  const hasBusy = `!!document.querySelector('[data-module="calendar"] .cal-month-day[data-date="2026-12-08"]')`;
+  for (let i = 0; i < 4 && !(await p.evaluate(hasBusy)); i++) {
+    await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-month-prev').click(), true`);
+    await new Promise((r) => setTimeout(r, 400));
+  }
   const weeks = await p.evaluate(measure);
   await p.evaluate(clickView('month'));
   await p.waitFor(`document.querySelector('[data-module="calendar"] .card-inner')?.dataset.view === 'month'`);
