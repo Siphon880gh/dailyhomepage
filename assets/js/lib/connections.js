@@ -13,7 +13,10 @@ export function normalizeConnections(list, knownIds = null) {
     const k = keyOf(c.a, c.b);
     if (seen.has(k)) continue;
     seen.add(k);
-    out.push(c.a < c.b ? { a: c.a, b: c.b } : { a: c.b, b: c.a });
+    const pair = c.a < c.b ? { a: c.a, b: c.b } : { a: c.b, b: c.a };
+    // Optional line color; the default color is left out so older { a, b } pairs stay as they were.
+    if (isLineColor(c.color) && c.color !== DEFAULT_LINE_COLOR) pair.color = c.color;
+    out.push(pair);
   }
   return out;
 }
@@ -277,4 +280,52 @@ export function roundedPath(points, radius = 8) {
 export function pathHitsRect(points, rect) {
   for (let i = 1; i < points.length; i++) if (hitsRect(points[i - 1], points[i], rect)) return true;
   return false;
+}
+
+// ---- Line colors and the legend ----
+
+// Fixed palette. The CSS variables --line-<id> hold the actual colors for light and dark themes.
+export const LINE_COLORS = [
+  { id: 'pine', label: 'Pine' },
+  { id: 'blue', label: 'Blue' },
+  { id: 'violet', label: 'Violet' },
+  { id: 'rose', label: 'Rose' },
+  { id: 'amber', label: 'Amber' },
+  { id: 'teal', label: 'Teal' },
+  { id: 'slate', label: 'Slate' },
+];
+export const DEFAULT_LINE_COLOR = 'pine';
+export const isLineColor = (id) => LINE_COLORS.some((c) => c.id === id);
+export const colorOf = (c) => (c && isLineColor(c.color) ? c.color : DEFAULT_LINE_COLOR);
+
+export function setConnectionColor(list, a, b, color) {
+  const k = keyOf(a, b);
+  return normalizeConnections(list.map((c) => (keyOf(c.a, c.b) === k ? { a: c.a, b: c.b, color } : c)));
+}
+
+export const LEGEND_NAME_MAX = 40;
+
+// Legend names keyed by color id. Drops unknown colors and non-strings; trims and caps names.
+export function normalizeLegend(saved) {
+  const out = {};
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return out;
+  for (const { id } of LINE_COLORS) {
+    const v = saved[id];
+    if (typeof v !== 'string') continue;
+    const name = v.trim().slice(0, LEGEND_NAME_MAX);
+    if (name) out[id] = name;
+  }
+  return out;
+}
+
+export function setLegendName(legend, colorId, name) {
+  if (!isLineColor(colorId)) return normalizeLegend(legend);
+  return normalizeLegend({ ...legend, [colorId]: typeof name === 'string' ? name : '' });
+}
+
+// Colors used by at least one connection, in palette order: [{ id, name }] (name '' when unnamed).
+export function legendColorsInUse(connections, legend) {
+  const used = new Set((connections || []).map(colorOf));
+  const names = normalizeLegend(legend);
+  return LINE_COLORS.filter((c) => used.has(c.id)).map((c) => ({ id: c.id, name: names[c.id] || '' }));
 }

@@ -71,3 +71,42 @@ test('routeAround: Stocks-News case in a 4-column layout never crosses another c
     assert.ok(onBorder(r.points[r.points.length - 1], B), y + ' end not on border');
   }
 });
+
+test('colors: saved { a, b } pairs stay valid and use the default color; unknown colors fall back', async () => {
+  const { normalizeConnections, colorOf, DEFAULT_LINE_COLOR } = await import('../../assets/js/lib/connections.js');
+  const out = normalizeConnections([{ a: 'a', b: 'b' }, { a: 'c', b: 'd', color: 'blue' }, { a: 'e', b: 'f', color: 'neon' }, { a: 'g', b: 'h', color: 'pine' }]);
+  assert.deepEqual(out, [{ a: 'a', b: 'b' }, { a: 'c', b: 'd', color: 'blue' }, { a: 'e', b: 'f' }, { a: 'g', b: 'h' }]);
+  assert.equal(DEFAULT_LINE_COLOR, 'pine');
+  assert.equal(colorOf(out[0]), 'pine');
+  assert.equal(colorOf(out[1]), 'blue');
+});
+test('colors: setConnectionColor changes one pair only and keeps it through add/remove', async () => {
+  const { normalizeConnections, setConnectionColor, addConnection, removeConnection } = await import('../../assets/js/lib/connections.js');
+  let l = normalizeConnections([{ a: 'a', b: 'b' }, { a: 'c', b: 'd' }]);
+  l = setConnectionColor(l, 'b', 'a', 'rose');
+  assert.deepEqual(l, [{ a: 'a', b: 'b', color: 'rose' }, { a: 'c', b: 'd' }]);
+  l = addConnection(l, 'e', 'f');
+  l = removeConnection(l, 'c', 'd');
+  assert.deepEqual(l, [{ a: 'a', b: 'b', color: 'rose' }, { a: 'e', b: 'f' }]);
+  assert.deepEqual(setConnectionColor(l, 'a', 'b', 'pine'), [{ a: 'a', b: 'b' }, { a: 'e', b: 'f' }]);
+  assert.deepEqual(setConnectionColor(l, 'a', 'b', 'bogus'), [{ a: 'a', b: 'b' }, { a: 'e', b: 'f' }]);
+});
+test('legend: normalize and rename by color', async () => {
+  const { normalizeLegend, setLegendName } = await import('../../assets/js/lib/connections.js');
+  assert.deepEqual(normalizeLegend(null), {});
+  assert.deepEqual(normalizeLegend(['x']), {});
+  assert.deepEqual(normalizeLegend({ blue: '  Work  ', neon: 'x', rose: 5, teal: '   ' }), { blue: 'Work' });
+  let g = setLegendName({}, 'amber', 'Errands');
+  assert.deepEqual(g, { amber: 'Errands' });
+  g = setLegendName(g, 'amber', '');
+  assert.deepEqual(g, {});
+  assert.deepEqual(setLegendName({ blue: 'Work' }, 'nope', 'x'), { blue: 'Work' });
+});
+test('legend: only colors in use, in palette order, with their names', async () => {
+  const { legendColorsInUse, normalizeConnections } = await import('../../assets/js/lib/connections.js');
+  const conns = normalizeConnections([{ a: 'a', b: 'b', color: 'rose' }, { a: 'c', b: 'd' }, { a: 'e', b: 'f', color: 'blue' }, { a: 'g', b: 'h', color: 'rose' }]);
+  assert.deepEqual(legendColorsInUse(conns, { rose: 'Family', amber: 'Unused', blue: '' }), [
+    { id: 'pine', name: '' }, { id: 'blue', name: '' }, { id: 'rose', name: 'Family' },
+  ]);
+  assert.deepEqual(legendColorsInUse([], { rose: 'Family' }), []);
+});
