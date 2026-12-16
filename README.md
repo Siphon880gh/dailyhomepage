@@ -73,7 +73,7 @@ Each line has a color from a fixed palette of seven: Pine (the default), Blue, V
 
 While **Customize** is on and at least one connection exists, the Customize bar shows a **Lines (N)** button. It opens a **Lines** panel that lists each connection as "Card A ↔ Card B" with a row of color swatches; hovering or focusing a row highlights that line on the dashboard. Below the list, a **Legend** section lists the colors in use, each with a text field to name it. Clicking a line to select it also shows a compact swatch picker under the ×, so its color can be changed in place.
 
-Outside Customize, a small legend of swatch and name chips sits right-aligned above the dashboard whenever there are connections. It lists only the colors in use and can't be edited there. A color without a name shows as a muted italic "Untitled". Hovering a legend chip highlights the lines of that color.
+Outside Customize, a small legend of swatch and name chips sits right-aligned above the dashboard whenever there are connections. It lists only the colors in use and can't be edited there. A color without a name shows as a muted italic "Line legend". Hovering a legend chip highlights the lines of that color.
 
 **Reset layout** clears the connections, their colors, and the legend names.
 
