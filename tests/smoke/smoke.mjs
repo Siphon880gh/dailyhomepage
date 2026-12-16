@@ -1544,7 +1544,16 @@ check('Line colors and legend: change a line color and rename its legend in Cust
   await set('layout', null);
   await p.reload();
   await p.waitFor(`[...document.querySelectorAll('[data-module]')].every((c) => c.dataset.state !== 'loading') && document.querySelectorAll('.conn-layer-back .conn').length === 2`);
-  const legendState = () => p.evaluate(`(() => { const l = document.querySelector('.line-legend'); return { hidden: !l || l.hidden, chips: [...(l ? l.querySelectorAll('.line-legend-chip') : [])].map((c) => c.dataset.color + ':' + c.querySelector('.line-legend-name').textContent + (c.classList.contains('is-unnamed') ? ':muted' : '')), inputs: l ? l.querySelectorAll('input, button, [contenteditable]').length : 0 }; })()`);
+  // The legend lives in a popover opened from its trigger in the top bar; open it to read the chips, then close it.
+  const legendState = async () => {
+    const triggerHidden = await p.evaluate(`(() => { const b = document.querySelector('.line-legend-toggle'); return !b || b.hidden; })()`);
+    if (triggerHidden) return { hidden: true, chips: [], inputs: 0, ownRow: false };
+    const wasOpen = await p.evaluate(`!!document.querySelector('.line-legend-popover')`);
+    if (!wasOpen) { await p.evaluate(`document.querySelector('.line-legend-toggle').click(), true`); await p.waitFor(`!!document.querySelector('.line-legend-popover')`); }
+    const st = await p.evaluate(`(() => { const l = document.querySelector('.line-legend-popover .line-legend'); return { chips: [...l.querySelectorAll('.line-legend-chip')].map((c) => c.dataset.color + ':' + c.querySelector('.line-legend-name').textContent + (c.classList.contains('is-unnamed') ? ':muted' : '')), inputs: document.querySelector('.line-legend-popover').querySelectorAll('input, button, [contenteditable]').length, ownRow: !document.querySelector('.topbar').contains(document.querySelector('.line-legend-toggle')) || document.querySelector('.line-legend-toggle').getBoundingClientRect().bottom > document.querySelector('.topbar').getBoundingClientRect().bottom, inTopbar: !!document.querySelector('.topbar-actions > .line-legend-toggle') }; })()`);
+    if (!wasOpen) { await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await p.waitFor(`!document.querySelector('.line-legend-popover')`); }
+    return { hidden: false, ...st };
+  };
   const strokeOf = (a) => p.evaluate(`(() => { const l = document.querySelector('.conn-layer-back .conn[data-a="A"] .conn-line'); return l ? getComputedStyle(l).stroke : null; })()`.replace('A', a));
   // Legend outside Customize lists colors in use; unnamed default color is muted.
   let lg = await legendState();
@@ -1568,7 +1577,7 @@ check('Line colors and legend: change a line color and rename its legend in Cust
   await p.waitFor(`!!document.querySelector('.lines-legend-input[data-color="blue"]')`);
   await p.evaluate(`(() => { const i = document.querySelector('.lines-legend-input[data-color="blue"]'); i.focus(); return true; })()`);
   await p.send('Input.insertText', { text: 'Markets' });
-  await p.waitFor(`[...document.querySelectorAll('.line-legend-chip')].some((c) => c.dataset.color === 'blue' && c.textContent === 'Markets')`);
+  await p.waitFor(`window.dh.db.getSetting('layout.lineLegend', {}).then((g) => g && g.blue === 'Markets')`);
   const focusKept = await p.evaluate(`(() => { const a = document.activeElement; return a.classList.contains('lines-legend-input') && a.dataset.color === 'blue' && a.value === 'Markets'; })()`);
   if (!focusKept) throw new Error('legend input lost focus while typing');
   // Hovering a row highlights that line.
@@ -1587,7 +1596,13 @@ check('Line colors and legend: change a line color and rename its legend in Cust
   lg = await legendState();
   if (lg.hidden || lg.inputs || JSON.stringify(lg.chips) !== JSON.stringify(['blue:Markets', 'rose:Line legend:muted'])) throw new Error('legend outside customize: ' + JSON.stringify(lg));
   if (!(await p.evaluate(`document.querySelector('.lines-panel').hidden`))) throw new Error('Lines panel visible outside Customize');
+  if (lg.ownRow || !lg.inTopbar) throw new Error('legend trigger is not in the top bar: ' + JSON.stringify(lg));
+  await p.evaluate(`document.querySelector('.line-legend-toggle').click(), true`);
+  await p.waitFor(`!!document.querySelector('.line-legend-popover')`);
   const chipBlue = await p.evaluate(`(() => { const d = document.querySelector('.line-legend-chip[data-color="blue"] .line-swatch-dot'); return getComputedStyle(d).backgroundColor; })()`);
+  await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await p.waitFor(`!document.querySelector('.line-legend-popover')`);
   if (chipBlue !== blue) throw new Error('legend swatch color ' + chipBlue + ' != line ' + blue);
   // Persists after reload.
   await p.reload();
