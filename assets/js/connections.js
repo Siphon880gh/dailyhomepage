@@ -285,7 +285,7 @@ export function createConnections({ grid, getConnections, setConnections, isCust
     legendEl.hidden = entries.length === 0;
     legendEl.replaceChildren(...entries.map((e) => {
       const chip = h('span', { class: 'line-legend-chip' + (e.name ? '' : ' is-unnamed'), role: 'listitem', dataset: { color: e.id } },
-        swatch(e.id), h('span', { class: 'line-legend-name' }, e.name || 'Untitled'));
+        swatch(e.id), h('span', { class: 'line-legend-name' }, e.name || 'Line legend'));
       chip.addEventListener('pointerenter', () => setHighlight({ color: e.id }));
       chip.addEventListener('pointerleave', () => setHighlight(null));
       return chip;
