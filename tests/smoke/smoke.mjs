@@ -1548,7 +1548,7 @@ check('Line colors and legend: change a line color and rename its legend in Cust
   const strokeOf = (a) => p.evaluate(`(() => { const l = document.querySelector('.conn-layer-back .conn[data-a="A"] .conn-line'); return l ? getComputedStyle(l).stroke : null; })()`.replace('A', a));
   // Legend outside Customize lists colors in use; unnamed default color is muted.
   let lg = await legendState();
-  if (lg.hidden || JSON.stringify(lg.chips) !== JSON.stringify(['pine:Untitled:muted'])) throw new Error('initial legend: ' + JSON.stringify(lg));
+  if (lg.hidden || JSON.stringify(lg.chips) !== JSON.stringify(['pine:Line legend:muted'])) throw new Error('initial legend: ' + JSON.stringify(lg));
   if (await p.evaluate(`!!document.querySelector('.lines-toggle')`)) throw new Error('Lines button outside Customize');
   await p.evaluate(`document.getElementById('customize-toggle').click(), true`);
   await p.waitFor(`!!document.querySelector('.lines-toggle')`);
@@ -1585,7 +1585,7 @@ check('Line colors and legend: change a line color and rename its legend in Cust
   await p.evaluate(`document.getElementById('customize-toggle').click(), true`);
   await p.waitFor(`!document.body.classList.contains('is-customizing')`);
   lg = await legendState();
-  if (lg.hidden || lg.inputs || JSON.stringify(lg.chips) !== JSON.stringify(['blue:Markets', 'rose:Untitled:muted'])) throw new Error('legend outside customize: ' + JSON.stringify(lg));
+  if (lg.hidden || lg.inputs || JSON.stringify(lg.chips) !== JSON.stringify(['blue:Markets', 'rose:Line legend:muted'])) throw new Error('legend outside customize: ' + JSON.stringify(lg));
   if (!(await p.evaluate(`document.querySelector('.lines-panel').hidden`))) throw new Error('Lines panel visible outside Customize');
   const chipBlue = await p.evaluate(`(() => { const d = document.querySelector('.line-legend-chip[data-color="blue"] .line-swatch-dot'); return getComputedStyle(d).backgroundColor; })()`);
   if (chipBlue !== blue) throw new Error('legend swatch color ' + chipBlue + ' != line ' + blue);
@@ -1593,7 +1593,7 @@ check('Line colors and legend: change a line color and rename its legend in Cust
   await p.reload();
   await p.waitFor(`window.dh.ready && document.querySelectorAll('.conn-layer-back .conn').length === 2`);
   lg = await legendState();
-  if (JSON.stringify(lg.chips) !== JSON.stringify(['blue:Markets', 'rose:Untitled:muted'])) throw new Error('legend after reload: ' + JSON.stringify(lg));
+  if (JSON.stringify(lg.chips) !== JSON.stringify(['blue:Markets', 'rose:Line legend:muted'])) throw new Error('legend after reload: ' + JSON.stringify(lg));
   if ((await strokeOf('links')) !== blue) throw new Error('color after reload');
   const saved = await p.evaluate(`Promise.all([window.dh.db.getSetting('layout.connections', null), window.dh.db.getSetting('layout.lineLegend', null)]).then((r) => JSON.stringify(r))`);
   if (saved !== JSON.stringify([[{ a: 'links', b: 'sites', color: 'blue' }, { a: 'stocks', b: 'weather', color: 'rose' }], { blue: 'Markets' }])) throw new Error('saved: ' + saved);
