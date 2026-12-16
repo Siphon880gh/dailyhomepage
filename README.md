@@ -73,11 +73,11 @@ Each line has a color from a fixed palette of seven: Pine (the default), Blue, V
 
 While **Customize** is on and at least one connection exists, the Customize bar shows a **Lines (N)** button. It opens a **Lines** panel that lists each connection as "Card A ↔ Card B" with a row of color swatches; hovering or focusing a row highlights that line on the dashboard. Below the list, a **Legend** section lists the colors in use, each with a text field to name it. Clicking a line to select it also shows a compact swatch picker under the ×, so its color can be changed in place.
 
-Outside Customize, a small legend of swatch and name chips sits right-aligned above the dashboard whenever there are connections. It lists only the colors in use and can't be edited there. A color without a name shows as a muted italic "Line legend". Hovering a legend chip highlights the lines of that color.
+The top bar groups three compact controls on the right: a **Line legend** button (a small link icon, shown only while there are connections), the **theme** button (one button showing the current theme; clicking it opens Match system, Light, and Dark), and **Customize**. Clicking the Line legend button opens a popover with the swatch and name chips of the colors in use, so the legend never takes a row of its own. Only one popover is open at a time, and Esc, an outside click, or a second click on the button closes it. It lists only the colors in use and can't be edited there. A color without a name shows as a muted italic "Line legend". Hovering a legend chip highlights the lines of that color.
 
 **Reset layout** clears the connections, their colors, and the legend names.
 
-![Connection lines between cards, with the legend above the dashboard](docs/screenshots/connections.png)
+![Connection lines between cards, with the Line legend button in the top bar](docs/screenshots/connections.png)
 
 ![Customize mode: connector dots, Connect… buttons, and the Lines panel with color swatches and legend names](docs/screenshots/connections-customize.png)
 
