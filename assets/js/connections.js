@@ -2,7 +2,7 @@
 // An SVG overlay over the grid draws one line per saved pair, routed from the cards' real
 // positions. In Customize, cards show edge dots (drag from one onto another card to connect),
 // a "Connect…" picker for keyboard use, and clicking a line selects it for deletion.
-import { h, icon, openPopoverMenu } from './dom.js';
+import { h, icon, openPopoverMenu, openPopover } from './dom.js';
 import { routeAround, roundedPath, pointsToPath, addConnection, removeConnection, hasConnection,
   LINE_COLORS, colorOf, setConnectionColor, legendColorsInUse, setLegendName, LEGEND_NAME_MAX } from './lib/connections.js';
 
@@ -28,8 +28,20 @@ export function createConnections({ grid, getConnections, setConnections, isCust
   let highlight = null; // { key } or { color }: emphasize matching lines (hovering a Lines panel row or a legend chip)
   const bar = document.getElementById('customize-bar');
   // Legend: swatch + name chips above the grid, right-aligned. Shown whenever connections are drawn.
-  const legendEl = h('div', { class: 'line-legend', role: 'list', 'aria-label': 'Line legend', hidden: true });
-  grid.parentNode.insertBefore(legendEl, grid);
+  const legendEl = h('div', { class: 'line-legend', role: 'list', 'aria-label': 'Line legend' });
+  // Progressive disclosure: one small trigger in the top bar, left of the theme button and Customize.
+  // Clicking it opens the legend chips in a popover, so the legend never takes a row of its own.
+  const legendBtn = h('button', {
+    type: 'button', class: 'btn line-legend-toggle', 'aria-haspopup': 'dialog', 'aria-expanded': 'false',
+    'aria-label': 'Line legend', title: 'Line legend', hidden: true,
+  }, icon('link'));
+  const actions = document.querySelector('.topbar-actions');
+  actions.insertBefore(legendBtn, actions.querySelector('.theme-switch'));
+  let closeLegend = null;
+  legendBtn.addEventListener('click', () => {
+    if (legendBtn.getAttribute('aria-expanded') === 'true') return; // the open popover closes itself on this click
+    closeLegend = openPopover(legendBtn, legendEl, { label: 'Line legend', className: 'line-legend-popover' });
+  });
   // Lines panel (Customize): colors per connection and legend names. Sits right after the Customize bar.
   const panel = h('section', { class: 'lines-panel', 'aria-label': 'Lines', hidden: true });
   bar.parentNode.insertBefore(panel, bar.nextSibling);
@@ -282,7 +294,8 @@ export function createConnections({ grid, getConnections, setConnections, isCust
 
   function drawLegend() {
     const entries = legendColorsInUse(visibleConnections(), getLegend());
-    legendEl.hidden = entries.length === 0;
+    legendBtn.hidden = entries.length === 0;
+    if (!entries.length && closeLegend && legendBtn.getAttribute('aria-expanded') === 'true') { closeLegend(false); closeLegend = null; }
     legendEl.replaceChildren(...entries.map((e) => {
       const chip = h('span', { class: 'line-legend-chip' + (e.name ? '' : ' is-unnamed'), role: 'listitem', dataset: { color: e.id } },
         swatch(e.id), h('span', { class: 'line-legend-name' }, e.name || 'Line legend'));
@@ -341,7 +354,7 @@ export function createConnections({ grid, getConnections, setConnections, isCust
         h('button', { type: 'button', class: 'btn icon-btn small', 'aria-label': 'Close Lines panel', title: 'Close', dataset: { focus: 'close' }, onclick: () => { panelOpen = false; drawPanel(); drawBarButton(); bar.querySelector('.lines-toggle')?.focus(); } }, icon('x'))),
       h('div', { class: 'lines-list' }, rows),
       h('h3', { class: 'lines-legend-title' }, 'Legend'),
-      h('p', { class: 'lines-legend-hint' }, 'Name the colors you use. Named colors appear in the legend above the dashboard.'),
+      h('p', { class: 'lines-legend-hint' }, 'Name the colors you use. Named colors appear in the line legend, opened from the top bar.'),
       h('div', { class: 'lines-legend-list' }, legendRows),
     );
     if (focusKey) {

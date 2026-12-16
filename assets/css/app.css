@@ -1609,3 +1609,34 @@ body.is-connecting { cursor: crosshair; user-select: none; }
 .lines-legend-row { display: grid; grid-template-columns: 12px 60px minmax(0, 260px); align-items: center; gap: 8px; }
 .lines-legend-color { font-size: var(--text-sm, 0.875rem); color: var(--ink-2); }
 .lines-legend-input { padding: 5px 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
+
+/* Top bar: theme, Customize and the line legend are compact triggers; details open in popovers. */
+.theme-trigger, .line-legend-toggle {
+  width: 40px; height: 40px; padding: 0; border-radius: 50%; cursor: pointer;
+  display: inline-grid; place-items: center;
+  background: var(--surface); border: 1.5px solid var(--line-strong); color: var(--ink-2);
+}
+.theme-trigger .icon, .line-legend-toggle .icon { width: 18px; height: 18px; }
+.theme-trigger:hover, .line-legend-toggle:hover { color: var(--ink); background: var(--surface-2); }
+.theme-trigger[aria-expanded='true'], .line-legend-toggle[aria-expanded='true'] { color: var(--ink); border-color: var(--ink-3); }
+.line-legend-toggle[hidden] { display: none; }
+.theme-choices { display: grid; gap: 2px; min-width: 160px; }
+.theme-choice {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--ink); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer;
+}
+.theme-choice .icon { width: 16px; height: 16px; color: var(--ink-2); }
+.theme-choice:hover { background: var(--surface-2); }
+.theme-choice[aria-checked='true'] { font-weight: 650; background: var(--surface-2); }
+.theme-choice[aria-checked='true']::after { content: '\2713'; margin-left: auto; color: var(--pine-ink); }
+.theme-popover { padding: 6px; }
+.line-legend-popover { padding: 10px; }
+.line-legend-popover .line-legend { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.line-legend-popover .line-legend-chip { border-color: transparent; background: transparent; padding-left: 4px; }
+.line-legend-popover { min-width: 140px; }
+.line-legend-chip { white-space: nowrap; }
+@media (max-width: 720px) {
+  /* Keep the legend, theme and Customize triggers together on the right. */
+  .topbar-actions { justify-content: flex-end; }
+  .topbar-actions .storage-status { margin-right: auto; }
+}
