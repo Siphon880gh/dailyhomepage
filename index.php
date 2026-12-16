@@ -35,7 +35,7 @@ $v = max(@filemtime(__DIR__ . '/assets/js/app.js') ?: 1, @filemtime(__DIR__ . '/
     </div>
   </div>
   <div class="topbar-actions">
-    <div class="theme-switch" id="theme-switch" role="radiogroup" aria-label="Color theme"></div>
+    <div class="theme-switch" id="theme-switch"></div>
     <button type="button" id="customize-toggle" class="btn" aria-pressed="false">Customize</button>
   </div>
 </header>

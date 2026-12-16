@@ -4,7 +4,7 @@ import { mountStorageStatus } from './storageStatus.js';
 import { greeting } from './lib/util.js';
 import { normalizeLayout, defaultLayout, reorderVisible, toggleHidden, toggleWide, toggleExpanded, hiddenItems } from './lib/layout.js';
 import { enableDragSort, flipCards } from './dragsort.js';
-import { h, button, iconButton, icon, segmented } from './dom.js';
+import { h, button, iconButton, icon, segmented, openPopover } from './dom.js';
 import { MODULES } from './modules/registry.js';
 import { createShell, applyFeatured } from './shell.js';
 import { enableMasonry } from './masonry.js';
@@ -46,33 +46,53 @@ function applyTheme(t) {
   try { if (t === 'system') localStorage.removeItem('dh.theme'); else localStorage.setItem('dh.theme', t); } catch (e) { /* storage blocked: applies for this visit only */ }
 }
 function renderThemeSwitch() {
+  // Progressive disclosure: one button showing the current theme; the three choices open in a popover.
   const wrap = document.getElementById('theme-switch');
+  wrap.removeAttribute('role');
+  wrap.removeAttribute('aria-label');
   let current = readTheme();
-  const buttons = THEMES.map((t) => h('button', {
-    type: 'button', role: 'radio', class: 'theme-option', dataset: { theme: t.id }, 'aria-label': t.label, title: t.label,
-    onclick: () => select(t.id, true),
-  }, icon(t.icon)));
-  function select(id, focus) {
-    current = id;
-    applyTheme(id);
-    wrap.dataset.value = id;
-    buttons.forEach((b) => {
-      const on = b.dataset.theme === id;
-      b.setAttribute('aria-checked', String(on));
-      b.tabIndex = on ? 0 : -1;
-      if (on && focus) b.focus();
-    });
-  }
-  // Arrow keys move between options (radio group pattern).
-  wrap.addEventListener('keydown', (e) => {
-    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
-    if (!step) return;
-    e.preventDefault();
-    const i = THEMES.findIndex((t) => t.id === current);
-    select(THEMES[(i + step + THEMES.length) % THEMES.length].id, true);
+  const trigger = h('button', {
+    type: 'button', class: 'theme-trigger', 'aria-haspopup': 'dialog', 'aria-expanded': 'false',
   });
-  wrap.replaceChildren(h('span', { class: 'theme-thumb', 'aria-hidden': 'true' }), ...buttons);
-  select(current, false);
+  function sync() {
+    const t = THEMES.find((x) => x.id === current);
+    trigger.replaceChildren(icon(t.icon));
+    trigger.setAttribute('aria-label', 'Color theme: ' + t.label);
+    trigger.title = 'Color theme: ' + t.label;
+    wrap.dataset.value = current;
+  }
+  trigger.addEventListener('click', () => {
+    if (trigger.getAttribute('aria-expanded') === 'true') return; // the open popover closes itself on this click
+    const group = h('div', { class: 'theme-choices', role: 'radiogroup', 'aria-label': 'Color theme' },
+      THEMES.map((t) => h('button', {
+        type: 'button', role: 'radio', class: 'theme-choice', dataset: { theme: t.id },
+        'aria-checked': String(t.id === current), tabindex: t.id === current ? '0' : '-1',
+      }, icon(t.icon), h('span', {}, t.label))));
+    const choices = [...group.querySelectorAll('.theme-choice')];
+    const close = openPopover(trigger, group, { label: 'Color theme', className: 'theme-popover' });
+    const pick = (id, refocus) => {
+      current = id;
+      applyTheme(id);
+      sync();
+      choices.forEach((b) => { const on = b.dataset.theme === id; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
+      close(refocus);
+    };
+    choices.forEach((b, i) => {
+      b.addEventListener('click', () => pick(b.dataset.theme, true));
+      b.addEventListener('keydown', (e) => {
+        const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
+        if (!step) return;
+        e.preventDefault();
+        const next = choices[(i + step + choices.length) % choices.length];
+        choices.forEach((c) => { c.tabIndex = c === next ? 0 : -1; });
+        next.focus();
+      });
+    });
+    (choices.find((b) => b.dataset.theme === current) || choices[0]).focus();
+  });
+  wrap.replaceChildren(trigger);
+  applyTheme(current);
+  sync();
 }
 
 async function api(path, options = {}) {
