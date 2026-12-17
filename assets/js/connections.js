@@ -4,7 +4,7 @@
 // a "Connect…" picker for keyboard use, and clicking a line selects it for deletion.
 import { h, icon, openPopoverMenu, openPopover } from './dom.js';
 import { routeAround, roundedPath, pointsToPath, addConnection, removeConnection, hasConnection,
-  LINE_COLORS, colorOf, setConnectionColor, legendColorsInUse, setLegendName, LEGEND_NAME_MAX } from './lib/connections.js';
+  LINE_COLORS, colorOf, setConnectionColor, recolorConnections, setLegendName, moveLegendName, connectionChains, stepShownLine, LEGEND_NAME_MAX } from './lib/connections.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const SIDES = ['top', 'right', 'bottom', 'left'];
@@ -25,21 +25,23 @@ export function createConnections({ grid, getConnections, setConnections, isCust
   document.body.append(layer, hitLayer);
 
   let selected = null; // key 'a|b' of the selected line
-  let highlight = null; // { key } or { color }: emphasize matching lines (hovering a Lines panel row or a legend chip)
+  let solo = null; // module id in the only chain to draw (other cards fade out); null draws every line
+  let soloLine = null; // one connection to draw alone; null draws the chain filter, or every line
+  let closeColor = null; // color palette popped over a chain bubble
+  let highlight = null; // { key }, { color } or { keys }: emphasize matching lines (hovering a Lines panel row or a legend chain)
   const bar = document.getElementById('customize-bar');
-  // Legend: swatch + name chips above the grid, right-aligned. Shown whenever connections are drawn.
-  const legendEl = h('div', { class: 'line-legend', role: 'list', 'aria-label': 'Line legend' });
-  // Progressive disclosure: one small trigger in the top bar, left of the theme button and Customize.
-  // Clicking it opens the legend chips in a popover, so the legend never takes a row of its own.
+  // Legend editor: a floating button at the bottom right, shown whenever a line is on screen.
+  // The popover renames colors, recolors each line, and shows one line or all of them.
+  const legendEl = h('div', { class: 'line-legend' });
   const legendBtn = h('button', {
     type: 'button', class: 'btn line-legend-toggle', 'aria-haspopup': 'dialog', 'aria-expanded': 'false',
     'aria-label': 'Line legend', title: 'Line legend', hidden: true,
   }, icon('link'));
-  const actions = document.querySelector('.topbar-actions');
-  actions.insertBefore(legendBtn, actions.querySelector('.theme-switch'));
+  document.body.append(legendBtn);
   let closeLegend = null;
   legendBtn.addEventListener('click', () => {
     if (legendBtn.getAttribute('aria-expanded') === 'true') return; // the open popover closes itself on this click
+    drawLegend();
     closeLegend = openPopover(legendBtn, legendEl, { label: 'Line legend', className: 'line-legend-popover' });
   });
   // Lines panel (Customize): colors per connection and legend names. Sits right after the Customize bar.
@@ -84,7 +86,17 @@ export function createConnections({ grid, getConnections, setConnections, isCust
     const frag = document.createDocumentFragment();
     const hitFrag = document.createDocumentFragment();
     let selectedMid = null;
-    for (const c of getConnections()) {
+    syncSolo();
+    const line = activeLine();
+    if (soloLine && !line) soloLine = null;
+    const chain = line ? null : soloChain();
+    for (const card of cards()) {
+      const id = card.dataset.module;
+      const faded = line ? id !== line.a && id !== line.b : !!chain && !chain.ids.includes(id);
+      card.classList.toggle('is-chain-faded', faded);
+    }
+    const drawing = line ? [line] : (chain ? chain.connections : getConnections());
+    for (const c of drawing) {
       const a = cardOf(c.a); const b = cardOf(c.b);
       if (!a || !b || a.classList.contains('drag-placeholder') || b.classList.contains('drag-placeholder')) continue;
       const ra = allRects.find((r) => r.id === c.a); const rb = allRects.find((r) => r.id === c.b);
@@ -92,14 +104,14 @@ export function createConnections({ grid, getConnections, setConnections, isCust
       const k = key(c.a, c.b);
       const d = roundedPath(route.points);
       const color = colorOf(c);
-      const lit = highlight && (highlight.key === k || highlight.color === color);
-      const cls = 'conn' + (customizing && selected === k ? ' is-selected' : '') + (lit ? ' is-highlight' : '') + (highlight && !lit ? ' is-dim' : '');
+      const lit = highlight && (highlight.key === k || highlight.color === color || !!highlight.keys?.has(k));
+      const cls = 'conn' + (customizing && selected === k ? ' is-selected' : '') + (lit ? ' is-highlight' : '') + (highlight && !lit && !solo && !line ? ' is-dim' : '');
       const colorStyle = 'stroke: var(--line-' + color + ')';
       const g = svgEl('g', { class: cls, 'data-a': c.a, 'data-b': c.b, 'data-kind': route.kind, 'data-color': color, 'data-points': JSON.stringify(route.points) });
       g.append(svgEl('path', { class: 'conn-line', d, style: colorStyle }));
       frag.append(g);
       // End dots live in the top layer so the cards (above the stroke layer) don't clip them in half.
-      const eg = svgEl('g', { class: 'conn-ends' + (lit ? ' is-highlight' : '') + (highlight && !lit ? ' is-dim' : ''), 'data-color': color, 'aria-hidden': 'true' });
+      const eg = svgEl('g', { class: 'conn-ends' + (lit ? ' is-highlight' : '') + (highlight && !lit && !solo && !line ? ' is-dim' : ''), 'data-color': color, 'aria-hidden': 'true' });
       for (const p of [route.points[0], route.points[route.points.length - 1]]) eg.append(svgEl('circle', { class: 'conn-end', cx: p.x, cy: p.y, r: 4, style: 'fill: var(--line-' + color + ')' }));
       hitFrag.append(eg);
       if (customizing) {
@@ -160,7 +172,7 @@ export function createConnections({ grid, getConnections, setConnections, isCust
         pick.replaceChildren(...LINE_COLORS.map((lc) => h('button', {
           type: 'button', class: 'line-swatch' + (lc.id === cur ? ' is-active' : ''), dataset: { color: lc.id },
           style: '--swatch: var(--line-' + lc.id + ')', 'aria-label': 'Color ' + lc.label, 'aria-pressed': String(lc.id === cur), title: lc.label,
-          onclick: (e) => { e.stopPropagation(); const [x, y] = selected.split('|'); setConnections(setConnectionColor(getConnections(), x, y, lc.id)); },
+          onclick: (e) => { e.stopPropagation(); const conn = getConnections().find((c) => key(c.a, c.b) === selected); if (conn) paintLine(conn, lc.id); },
         })));
         pick.style.left = selectedMid.x + 'px';
         pick.style.top = (selectedMid.y + 18) + 'px';
@@ -259,14 +271,27 @@ export function createConnections({ grid, getConnections, setConnections, isCust
   });
   document.addEventListener('pointerdown', (e) => {
     if (!selected) return;
-    if (e.target.closest('.conn, .conn-delete, .conn-colorpick')) return;
+    if (e.target.closest('.conn, .conn-delete, .conn-colorpick, .line-legend, .line-legend-toggle')) return;
     selected = null;
     schedule();
   }, true);
+  const typingTarget = (el) => !!(el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)));
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
-    if (drag) { endDrag(); return; }
-    if (selected) { selected = null; schedule(); }
+    if (e.key === 'Escape') {
+      if (drag) { endDrag(); return; }
+      if (e.defaultPrevented || typingTarget(e.target)) return;
+      if (selected) { selected = null; schedule(); return; }
+      if (solo || soloLine) { e.preventDefault(); showAllLines(); }
+      return;
+    }
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    if (e.defaultPrevented || typingTarget(e.target)) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const pop = document.querySelector('.popover, .popover-menu');
+    if (pop && !pop.classList.contains('line-legend-popover')) return;
+    if (!orderedLines().length) return;
+    e.preventDefault();
+    cycleLine(e.key === 'ArrowRight' ? 1 : -1);
   });
 
   // --- keep lines in place as the layout changes ---
@@ -288,21 +313,229 @@ export function createConnections({ grid, getConnections, setConnections, isCust
     const a = cardOf(c.a); const b = cardOf(c.b);
     return a && b;
   });
+  const chains = () => connectionChains(visibleConnections(), cards().map((c) => c.dataset.module));
+  const soloChain = () => (solo && chains().find((ch) => ch.ids.includes(solo))) || null;
+  function syncSolo() {
+    if (solo && !soloChain()) solo = null;
+  }
+  // Screen order: each chain, then the lines inside it. Hidden cards are already gone.
+  function orderedLines() {
+    const vis = new Set(visibleConnections().map((c) => key(c.a, c.b)));
+    const out = [];
+    const seen = new Set();
+    for (const ch of chains()) {
+      for (const c of ch.connections) {
+        const k = key(c.a, c.b);
+        if (!vis.has(k) || seen.has(k)) continue;
+        seen.add(k);
+        out.push(c);
+      }
+    }
+    return out;
+  }
+  const activeLine = () => (soloLine && orderedLines().find((c) => key(c.a, c.b) === key(soloLine.a, soloLine.b))) || null;
+  function announceLines(text) {
+    let live = document.getElementById('line-solo-status');
+    if (!live) {
+      live = h('div', { id: 'line-solo-status', class: 'sr-only', role: 'status', 'aria-live': 'polite' });
+      document.body.append(live);
+    }
+    live.textContent = text;
+  }
+  // Bring the cards for a shown line or chain into the window, above the open legend.
+  function scrollCardsIntoView(ids) {
+    const els = [];
+    const seen = new Set();
+    for (const id of ids) {
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const card = cardOf(id);
+      if (card) els.push(card);
+    }
+    if (!els.length) return;
+    const rects = els.map((el) => el.getBoundingClientRect());
+    const top = Math.min(...rects.map((r) => r.top));
+    const bottom = Math.max(...rects.map((r) => r.bottom));
+    const left = Math.min(...rects.map((r) => r.left));
+    const right = Math.max(...rects.map((r) => r.right));
+    const margin = 12;
+    const legend = legendEl.closest('.popover');
+    const legendTop = legend ? legend.getBoundingClientRect().top : window.innerHeight;
+    const viewTop = margin;
+    const viewBottom = Math.max(viewTop + 80, Math.min(window.innerHeight, legendTop) - margin);
+    const viewLeft = margin;
+    const viewRight = window.innerWidth - margin;
+    let dy = 0;
+    let dx = 0;
+    if (bottom - top > viewBottom - viewTop) dy = top - viewTop;
+    else if (top < viewTop) dy = top - viewTop;
+    else if (bottom > viewBottom) dy = bottom - viewBottom;
+    if (right - left > viewRight - viewLeft) dx = left - viewLeft;
+    else if (left < viewLeft) dx = left - viewLeft;
+    else if (right > viewRight) dx = right - viewRight;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollBy({ left: dx, top: dy, behavior: reduce ? 'auto' : 'smooth' });
+  }
+  function showAllLines() {
+    if (!solo && !soloLine) return;
+    solo = null;
+    soloLine = null;
+    announceLines('Showing all lines');
+    draw();
+    drawLegend();
+  }
+  function cycleLine(step) {
+    const list = orderedLines();
+    if (!list.length) return;
+    const cur = activeLine();
+    const next = stepShownLine(list, cur && cur.a, cur && cur.b, step);
+    if (!next) return;
+    solo = null;
+    soloLine = next;
+    announceLines('Showing only ' + pairLabel(next));
+    draw();
+    drawLegend();
+    scrollCardsIntoView([next.a, next.b]);
+  }
   const setHighlight = (next) => { highlight = next; schedule(); };
   const pairLabel = (c) => titleOf(c.a) + ' \u2194 ' + titleOf(c.b);
+  const chainLabel = (ch) => ch.ids.map(titleOf).join(ch.path ? ' \u2013 ' : ', ');
+  const chainColors = (ch) => LINE_COLORS.filter((lc) => ch.connections.some((c) => colorOf(c) === lc.id)).map((lc) => lc.id);
+  const colorLabelOf = (id) => (LINE_COLORS.find((lc) => lc.id === id) || {}).label || id;
   const swatch = (id) => h('span', { class: 'line-swatch-dot', style: '--swatch: var(--line-' + id + ')', 'aria-hidden': 'true' });
+  function dismissColor(refocus) {
+    if (!closeColor) return;
+    const close = closeColor;
+    closeColor = null;
+    close(refocus);
+  }
+  // Recolor every line in the chain that uses fromId. A name follows the color only when no other line still uses it.
+  function applyChainColor(ch, fromId, toId) {
+    dismissColor(false);
+    if (fromId === toId) return;
+    const targets = ch.connections.filter((c) => colorOf(c) === fromId);
+    if (!targets.length) return;
+    const targetKeys = new Set(targets.map((c) => key(c.a, c.b)));
+    const others = getConnections().some((c) => colorOf(c) === fromId && !targetKeys.has(key(c.a, c.b)));
+    if (!others) setLegend(moveLegendName(getLegend(), fromId, toId));
+    setConnections(recolorConnections(getConnections(), targets, toId));
+    announceLines(colorLabelOf(fromId) + ' lines in ' + chainLabel(ch) + ' are now ' + colorLabelOf(toId));
+    const dot = legendEl.querySelector('[data-focus="' + CSS.escape('lg-dot-' + ch.ids[0] + '-' + toId) + '"]');
+    if (dot) dot.focus();
+  }
+  function openColorPopover(trigger, ch, fromId) {
+    dismissColor(false);
+    const label = chainLabel(ch);
+    const palette = h('div', { class: 'line-color-choices', role: 'group', 'aria-label': 'Color for the ' + colorLabelOf(fromId) + ' lines in ' + label },
+      LINE_COLORS.map((lc) => h('button', {
+        type: 'button', class: 'line-swatch' + (lc.id === fromId ? ' is-active' : ''),
+        style: '--swatch: var(--line-' + lc.id + ')',
+        'aria-label': lc.label + ' for ' + label, 'aria-pressed': String(lc.id === fromId), title: lc.label,
+        onclick: (e) => { e.stopPropagation(); applyChainColor(ch, fromId, lc.id); },
+      })));
+    closeColor = openPopover(trigger, palette, { label: 'Line color', className: 'line-color-popover', nested: true });
+    palette.querySelector('[aria-pressed="true"]')?.focus();
+  }
+
+  function captureLegendFocus() {
+    const active = document.activeElement;
+    if (!active || !legendEl.contains(active) || !active.dataset.focus) return null;
+    return { key: active.dataset.focus, start: active.selectionStart, end: active.selectionEnd };
+  }
+  function restoreLegendFocus(saved) {
+    if (!saved) return;
+    const el = legendEl.querySelector('[data-focus="' + CSS.escape(saved.key) + '"]');
+    if (!el) return;
+    el.focus();
+    if (typeof saved.start === 'number' && el.setSelectionRange) el.setSelectionRange(saved.start, typeof saved.end === 'number' ? saved.end : saved.start);
+  }
+
+  // Recolor one line. If it was the last line of that color, the legend name follows it
+  // unless the destination color already has a name.
+  function paintLine(c, toId) {
+    const from = colorOf(c);
+    if (from === toId) return;
+    const k = key(c.a, c.b);
+    const others = getConnections().some((x) => key(x.a, x.b) !== k && colorOf(x) === from);
+    if (!others) setLegend(moveLegendName(getLegend(), from, toId));
+    setConnections(setConnectionColor(getConnections(), c.a, c.b, toId));
+  }
 
   function drawLegend() {
-    const entries = legendColorsInUse(visibleConnections(), getLegend());
-    legendBtn.hidden = entries.length === 0;
-    if (!entries.length && closeLegend && legendBtn.getAttribute('aria-expanded') === 'true') { closeLegend(false); closeLegend = null; }
-    legendEl.replaceChildren(...entries.map((e) => {
-      const chip = h('span', { class: 'line-legend-chip' + (e.name ? '' : ' is-unnamed'), role: 'listitem', dataset: { color: e.id } },
-        swatch(e.id), h('span', { class: 'line-legend-name' }, e.name || 'Line legend'));
-      chip.addEventListener('pointerenter', () => setHighlight({ color: e.id }));
-      chip.addEventListener('pointerleave', () => setHighlight(null));
-      return chip;
-    }));
+    syncSolo();
+    dismissColor(false);
+    const conns = visibleConnections();
+    const allChains = chains();
+    const line = activeLine();
+    const current = line ? null : soloChain();
+    legendBtn.hidden = conns.length === 0;
+    legendBtn.classList.toggle('is-filtering', !!(current || line));
+    if (line) legendBtn.style.setProperty('--filter', 'var(--line-' + colorOf(line) + ')');
+    else if (current) legendBtn.style.setProperty('--filter', 'var(--line-' + chainColors(current)[0] + ')');
+    else legendBtn.style.removeProperty('--filter');
+    const btnLabel = line ? 'Line legend, showing only ' + pairLabel(line)
+      : current ? 'Line legend, showing ' + chainLabel(current) : 'Line legend';
+    legendBtn.title = btnLabel;
+    legendBtn.setAttribute('aria-label', btnLabel);
+    if (!conns.length && closeLegend && legendBtn.getAttribute('aria-expanded') === 'true') { closeLegend(false); closeLegend = null; }
+    const savedFocus = captureLegendFocus();
+    const allBtn = h('button', {
+      type: 'button', class: 'line-legend-all', 'aria-pressed': String(!current && !line), 'aria-label': 'Show all lines', dataset: { focus: 'lg-all' },
+      onclick: () => showAllLines(),
+    }, 'All');
+    const chainRows = allChains.map((ch) => {
+      const label = chainLabel(ch);
+      const on = !!current && ch.ids.includes(solo);
+      const only = h('button', {
+        type: 'button', class: 'line-legend-only', 'aria-pressed': String(on), dataset: { focus: 'lg-only-' + ch.ids[0] },
+        'aria-label': on ? 'Show all lines' : 'Show only ' + label,
+        title: on ? 'Show all lines' : 'Show only this chain',
+        onclick: () => {
+          soloLine = null;
+          solo = on ? null : ch.ids[0];
+          announceLines(solo ? 'Showing only ' + label : 'Showing all lines');
+          draw();
+          drawLegend();
+          if (solo) scrollCardsIntoView(ch.ids);
+        },
+      }, 'Only');
+      const dots = chainColors(ch).map((id) => {
+        const name = colorLabelOf(id);
+        return h('button', {
+          type: 'button', class: 'line-swatch-dot', style: '--swatch: var(--line-' + id + ')',
+          'aria-label': 'Change ' + name + ' lines in ' + label, 'aria-haspopup': 'dialog', 'aria-expanded': 'false',
+          title: name + '. Click to change', dataset: { focus: 'lg-dot-' + ch.ids[0] + '-' + id },
+          onclick: (e) => { e.stopPropagation(); openColorPopover(e.currentTarget, ch, id); },
+        });
+      });
+      const row = h('div', { class: 'line-legend-chain' + (on ? ' is-solo' : ''), dataset: { chain: ch.ids.join('|') } },
+        h('span', { class: 'line-legend-chain-colors' }, dots),
+        h('span', { class: 'line-legend-pair' }, label),
+        only);
+      const keys = new Set(ch.connections.map((c) => key(c.a, c.b)));
+      row.addEventListener('pointerenter', () => setHighlight({ keys }));
+      row.addEventListener('pointerleave', () => setHighlight(null));
+      return row;
+    });
+    legendEl.replaceChildren(
+      h('div', { class: 'line-legend-bar' }, h('span', { class: 'line-legend-heading' }, 'Chains'), allBtn),
+      h('div', { class: 'line-legend-chains' }, chainRows),
+    );
+    restoreLegendFocus(savedFocus);
+    placeLegend();
+  }
+  function placeLegend() {
+    const pop = legendEl.closest('.popover');
+    if (!pop || !legendBtn.isConnected) return;
+    const tr = legendBtn.getBoundingClientRect();
+    const margin = 8;
+    const w = pop.offsetWidth;
+    const left = Math.min(Math.max(margin, tr.left + tr.width / 2 - w / 2), window.innerWidth - w - margin);
+    const below = tr.bottom + 6;
+    const fitsBelow = below + pop.offsetHeight + margin <= window.innerHeight;
+    pop.style.left = left + 'px';
+    pop.style.top = (fitsBelow ? below : Math.max(margin, tr.top - 6 - pop.offsetHeight)) + 'px';
   }
 
   function drawBarButton() {
@@ -334,7 +567,7 @@ export function createConnections({ grid, getConnections, setConnections, isCust
           LINE_COLORS.map((lc) => h('button', {
             type: 'button', class: 'line-swatch' + (lc.id === cur ? ' is-active' : ''), dataset: { color: lc.id, focus: 'sw-' + k + '-' + lc.id },
             style: '--swatch: var(--line-' + lc.id + ')', 'aria-label': lc.label + ' for ' + pairLabel(c), 'aria-pressed': String(lc.id === cur), title: lc.label,
-            onclick: () => setConnections(setConnectionColor(getConnections(), c.a, c.b, lc.id)),
+            onclick: () => paintLine(c, lc.id),
           }))));
       row.addEventListener('pointerenter', () => setHighlight({ key: k }));
       row.addEventListener('pointerleave', () => setHighlight(null));
@@ -354,7 +587,7 @@ export function createConnections({ grid, getConnections, setConnections, isCust
         h('button', { type: 'button', class: 'btn icon-btn small', 'aria-label': 'Close Lines panel', title: 'Close', dataset: { focus: 'close' }, onclick: () => { panelOpen = false; drawPanel(); drawBarButton(); bar.querySelector('.lines-toggle')?.focus(); } }, icon('x'))),
       h('div', { class: 'lines-list' }, rows),
       h('h3', { class: 'lines-legend-title' }, 'Legend'),
-      h('p', { class: 'lines-legend-hint' }, 'Name the colors you use. Named colors appear in the line legend, opened from the top bar.'),
+      h('p', { class: 'lines-legend-hint' }, 'Name the colors you use.'),
       h('div', { class: 'lines-legend-list' }, legendRows),
     );
     if (focusKey) {

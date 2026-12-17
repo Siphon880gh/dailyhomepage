@@ -1576,18 +1576,10 @@ body.is-connecting { cursor: crosshair; user-select: none; }
 }
 .line-swatch.is-active { box-shadow: 0 0 0 2px var(--ink); }
 .line-swatch:focus-visible { outline: 2px solid var(--pine); outline-offset: 2px; }
-.line-swatch-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--swatch); flex: none; }
-/* Legend above the grid */
-.line-legend {
-  width: min(calc(100% - 2 * var(--gutter)), calc(var(--maxw) - 2 * var(--gutter)));
-  margin: 0 auto 8px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 8px;
-}
-.line-legend[hidden] { display: none; }
-.line-legend-chip {
-  display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border-radius: 999px;
-  background: var(--surface); border: 1px solid var(--line); font-size: var(--text-xs, 0.8125rem); color: var(--ink-2);
-}
-.line-legend-chip.is-unnamed { color: var(--ink-3); font-style: italic; opacity: 0.75; }
+.line-swatch-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--swatch); flex: none; box-shadow: 0 0 0 1px var(--line-strong); }
+button.line-swatch-dot { padding: 0; border: 0; cursor: pointer; }
+button.line-swatch-dot:hover { transform: scale(1.2); }
+button.line-swatch-dot[aria-expanded='true'] { box-shadow: 0 0 0 2px var(--ink); }
 /* Lines panel in Customize */
 .lines-panel {
   width: min(calc(100% - 2 * var(--gutter)), calc(var(--maxw) - 2 * var(--gutter)));
@@ -1610,16 +1602,30 @@ body.is-connecting { cursor: crosshair; user-select: none; }
 .lines-legend-color { font-size: var(--text-sm, 0.875rem); color: var(--ink-2); }
 .lines-legend-input { padding: 5px 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
 
-/* Top bar: theme, Customize and the line legend are compact triggers; details open in popovers. */
-.theme-trigger, .line-legend-toggle {
+/* Top bar: theme and Customize are compact triggers; details open in popovers. */
+.theme-trigger {
   width: 40px; height: 40px; padding: 0; border-radius: 50%; cursor: pointer;
   display: inline-grid; place-items: center;
   background: var(--surface); border: 1.5px solid var(--line-strong); color: var(--ink-2);
 }
-.theme-trigger .icon, .line-legend-toggle .icon { width: 18px; height: 18px; }
-.theme-trigger:hover, .line-legend-toggle:hover { color: var(--ink); background: var(--surface-2); }
-.theme-trigger[aria-expanded='true'], .line-legend-toggle[aria-expanded='true'] { color: var(--ink); border-color: var(--ink-3); }
+.theme-trigger .icon { width: 18px; height: 18px; }
+.theme-trigger:hover { color: var(--ink); background: var(--surface-2); }
+.theme-trigger[aria-expanded='true'] { color: var(--ink); border-color: var(--ink-3); }
+/* Line legend: floating button, bottom right, only while a line is on screen. */
+.line-legend-toggle {
+  position: fixed; z-index: 40;
+  right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  width: 46px; height: 46px; padding: 0; border-radius: 50%;
+  box-shadow: 0 6px 20px light-dark(oklch(25% 0.04 172 / 0.18), oklch(0% 0 0 / 0.5));
+  transition: transform var(--t-mid) var(--ease-out);
+}
+.line-legend-toggle .icon { width: 18px; height: 18px; }
 .line-legend-toggle[hidden] { display: none; }
+.line-legend-toggle.is-filtering::after {
+  content: ''; position: absolute; right: 7px; bottom: 7px; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--filter); box-shadow: 0 0 0 2px var(--surface);
+}
 .theme-choices { display: grid; gap: 2px; min-width: 160px; }
 .theme-choice {
   display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 0; border-radius: 8px;
@@ -1630,13 +1636,79 @@ body.is-connecting { cursor: crosshair; user-select: none; }
 .theme-choice[aria-checked='true'] { font-weight: 650; background: var(--surface-2); }
 .theme-choice[aria-checked='true']::after { content: '\2713'; margin-left: auto; color: var(--pine-ink); }
 .theme-popover { padding: 6px; }
-.line-legend-popover { padding: 10px; }
-.line-legend-popover .line-legend { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
-.line-legend-popover .line-legend-chip { border-color: transparent; background: transparent; padding-left: 4px; }
-.line-legend-popover { min-width: 140px; }
-.line-legend-chip { white-space: nowrap; }
+.popover.line-legend-popover {
+  width: min(300px, calc(100vw - 24px));
+  max-width: min(300px, calc(100vw - 24px));
+  max-height: min(70vh, 520px);
+  overflow: auto;
+  padding: 12px;
+}
+.line-legend { display: grid; gap: 10px; }
+.line-legend-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.line-legend-heading { font-weight: 650; font-size: 0.95rem; }
+.line-legend-all, .line-legend-only {
+  height: 26px; padding: 0 10px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-2);
+  font: 650 var(--text-xs, 0.8125rem)/1 var(--font-ui);
+}
+.line-legend-all:hover, .line-legend-only:hover { color: var(--ink); background: var(--surface-2); }
+.line-legend-all[aria-pressed='true'], .line-legend-only[aria-pressed='true'] {
+  background: var(--ink); color: var(--surface); border-color: var(--ink);
+}
+.line-legend-line { display: grid; gap: 6px; }
+.line-legend-line-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.line-legend-pair { font-weight: 650; min-width: 0; overflow-wrap: anywhere; }
+.line-legend-chains { display: grid; gap: 2px; }
+.line-legend-chain {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  margin: 0 -6px; padding: 6px; border-radius: 8px;
+}
+.line-legend-chain:hover { background: var(--surface-2); }
+.line-legend-chain-colors { display: inline-flex; gap: 3px; align-items: center; }
+.popover.line-color-popover { width: auto; max-width: calc(100vw - 16px); padding: 8px; z-index: 110; }
+.line-color-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Shortcut sheet: hold Ctrl, Alt, ⌘, or Shift. Sits above the cards and clear of the legend button. */
+.shortcuts-lower-third {
+  position: fixed; z-index: 35; right: 0; bottom: 0; left: 0;
+  display: flex; justify-content: center; pointer-events: none;
+  max-height: 100dvh; align-items: flex-end;
+  padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+  opacity: 0; visibility: hidden; transform: translateY(12px);
+  transition: opacity var(--t-mid) var(--ease-out), transform var(--t-mid) var(--ease-out), visibility var(--t-mid);
+}
+.shortcuts-lower-third[hidden] { display: flex !important; }
+.shortcuts-lower-third.is-visible { opacity: 1; visibility: visible; transform: translateY(0); }
+.shortcuts-panel {
+  width: max-content; max-width: 100%; pointer-events: auto;
+  max-height: calc(100dvh - 32px - env(safe-area-inset-bottom, 0px)); overflow: auto;
+  padding: 0.7rem 0.9rem; border: 1px solid var(--line-strong); border-radius: 14px;
+  background: color-mix(in oklch, var(--surface) 94%, transparent); color: var(--ink);
+  box-shadow: 0 12px 32px light-dark(oklch(25% 0.05 172 / 0.18), oklch(0% 0 0 / 0.45));
+}
+body:has(.shortcuts-lower-third.is-visible) .line-legend-toggle {
+  transform: translateY(calc(-1 * var(--shortcut-sheet-space, 0px)));
+}
+.shortcuts-list {
+  display: grid; grid-template-columns: 1fr; gap: 0.45rem 1.25rem;
+  margin: 0; padding: 0; list-style: none;
+}
+@media (min-width: 800px) {
+  .shortcuts-list { grid-template-columns: 1fr 1fr; }
+}
+.shortcuts-list li {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: 0.55rem;
+  font-size: var(--text-sm); line-height: 1.3;
+}
+.shortcuts-keys { display: inline-flex; align-items: center; gap: 0.3rem; white-space: nowrap; }
+.shortcuts-or { color: var(--ink-3); font-size: var(--text-xs); }
+.shortcuts-label { color: var(--ink-2); min-width: 0; }
+/* Showing one chain: cards outside it fade back. */
+.grid > .card { transition: opacity var(--t-mid) var(--ease-out); }
+.grid > .card.is-chain-faded { opacity: 0.25; }
+.line-legend-swatches { display: flex; flex-wrap: wrap; gap: 4px; }
 @media (max-width: 720px) {
-  /* Keep the legend, theme and Customize triggers together on the right. */
+  /* Keep the theme and Customize triggers together on the right. */
   .topbar-actions { justify-content: flex-end; }
   .topbar-actions .storage-status { margin-right: auto; }
 }

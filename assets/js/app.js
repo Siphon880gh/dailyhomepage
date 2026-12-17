@@ -117,9 +117,74 @@ async function getChromeHistory(sites) {
   }
 }
 
+// Bottom shortcut sheet, same idea as the sp apps: hold Ctrl, Alt, or ⌘ to show it.
+// Shift alone waits a moment so a capital letter doesn't flash the sheet.
+function mountShortcutSheet() {
+  const command = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl';
+  const rows = [
+    { keys: ['←', '→'], label: 'Show only the previous or next line' },
+    { keys: ['Esc'], label: 'Show all lines' },
+    { keys: ['/'], label: 'Focus the search box' },
+    { keys: [command, 'Enter'], join: '+', label: 'Add the note in the note box' },
+    { keys: ['R'], label: 'Start a flashcard review' },
+    { keys: ['Space'], label: 'Show the flashcard answer' },
+    { keys: ['1', '2', '3', '4'], label: 'Grade Again, Hard, Good, Easy' },
+    { keys: ['←', '→'], label: 'Previous or next side, while reviewing a tile' },
+    { keys: ['Esc'], label: 'End the flashcard review' },
+  ];
+  const sheet = h('div', { class: 'shortcuts-lower-third', hidden: true, 'aria-hidden': 'true' },
+    h('div', { class: 'shortcuts-panel', role: 'region', 'aria-label': 'Keyboard shortcuts' },
+      h('ul', { class: 'shortcuts-list' }, rows.map((row) => h('li', {},
+        h('span', { class: 'shortcuts-keys' }, row.keys.flatMap((k, i) => {
+          const bits = [];
+          if (i && row.join) bits.push(h('span', { class: 'shortcuts-or' }, row.join));
+          bits.push(h('kbd', {}, k));
+          return bits;
+        })),
+        h('span', { class: 'shortcuts-label' }, row.label))))));
+  document.body.append(sheet);
+
+  const HOLD_MS = 400;
+  let holdTimer = 0;
+  let shiftLatched = false;
+  const typingTarget = (el) => !!(el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)));
+  const setVisible = (on) => {
+    sheet.hidden = !on;
+    sheet.classList.toggle('is-visible', on);
+    sheet.setAttribute('aria-hidden', on ? 'false' : 'true');
+    if (on) {
+      const room = Math.max(0, window.innerHeight - 78);
+      document.documentElement.style.setProperty('--shortcut-sheet-space', Math.min(sheet.offsetHeight, room) + 'px');
+    }
+  };
+  const clearHold = () => { if (!holdTimer) return; clearTimeout(holdTimer); holdTimer = 0; };
+  const hide = () => { clearHold(); shiftLatched = false; setVisible(false); };
+  const sync = (e) => {
+    if (typingTarget(e.target) || typingTarget(document.activeElement)) { hide(); return; }
+    if (e.ctrlKey || e.altKey || e.metaKey) { clearHold(); setVisible(true); return; }
+    if (e.shiftKey) {
+      if (shiftLatched) { setVisible(true); return; }
+      if (!holdTimer) {
+        holdTimer = window.setTimeout(() => {
+          holdTimer = 0;
+          shiftLatched = true;
+          if (!typingTarget(document.activeElement)) setVisible(true);
+        }, HOLD_MS);
+      }
+      return;
+    }
+    hide();
+  };
+  window.addEventListener('keydown', sync);
+  window.addEventListener('keyup', sync);
+  window.addEventListener('blur', hide);
+  document.addEventListener('focusin', () => { if (typingTarget(document.activeElement)) hide(); });
+}
+
 async function main() {
   renderHeader();
   renderThemeSwitch();
+  mountShortcutSheet();
   mountStorageStatus(document.querySelector('.topbar-actions'));
   await openDB();
   await runSeeds(db);

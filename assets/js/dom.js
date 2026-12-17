@@ -161,12 +161,13 @@ export function openPopoverMenu(trigger, items) {
 
 /** Non-menu popover (e.g. a note) anchored under `trigger`, kept inside the viewport.
  *  Closes on outside click, Escape, or a second click on the trigger; follows it on scroll.
- *  Pass `point` to anchor at a click position inside the trigger. Returns close(). */
-let closeCurrentPopover = null;
+ *  Pass `point` to anchor at a click position inside the trigger. Returns close().
+ *  `nested` stacks on the popover already open instead of replacing it. */
+const popoverStack = [];
 
-export function openPopover(trigger, content, { label = '', className = '', point = null } = {}) {
-  // One popover at a time: opening a new one closes the one already open.
-  if (closeCurrentPopover) closeCurrentPopover(false);
+export function openPopover(trigger, content, { label = '', className = '', point = null, nested = false } = {}) {
+  // One popover at a time, unless this one is stacked on the one already open.
+  if (!nested) while (popoverStack.length) popoverStack[popoverStack.length - 1](false);
   const pop = h('div', { class: 'popover' + (className ? ' ' + className : ''), role: 'dialog', 'aria-label': label || null, tabindex: '-1' }, content);
   document.body.append(pop);
   // `point` ({ x, y } in viewport px) anchors at a click spot instead of under the whole trigger.
@@ -192,30 +193,44 @@ export function openPopover(trigger, content, { label = '', className = '', poin
   const close = (refocus = true) => {
     if (closed) return;
     closed = true;
+    const i = popoverStack.indexOf(close);
+    const above = i >= 0 ? popoverStack.splice(i).slice(1) : [];
+    for (let j = above.length - 1; j >= 0; j--) above[j](false);
     pop.remove();
-    trigger.setAttribute('aria-expanded', 'false');
+    if (trigger.isConnected) trigger.setAttribute('aria-expanded', 'false');
     document.removeEventListener('click', onDoc, true);
     document.removeEventListener('keydown', onKey, true);
     window.removeEventListener('scroll', onScroll, true);
     window.removeEventListener('resize', onScroll);
     if (refocus && trigger.isConnected) trigger.focus({ preventScroll: true });
   };
+  const eventEl = (e) => (e.target instanceof Element ? e.target : e.target && e.target.parentElement);
   const onDoc = (e) => {
-    if (pop.contains(e.target)) return;
+    const el = eventEl(e);
+    if (!el) { close(false); return; }
+    if (pop.contains(el)) return;
+    // A click inside a popover opened on top of this one belongs to that popover.
+    const host = el.closest('.popover');
+    if (host && host !== pop && popoverStack[popoverStack.length - 1] !== close) return;
     // A second click on the trigger only closes; links/buttons inside it still work.
-    const inner = e.target.closest('a, button');
-    if (trigger.contains(e.target) && (!inner || inner === trigger)) { e.stopPropagation(); e.preventDefault(); }
+    const inner = el.closest('a, button');
+    if (trigger.contains(el) && (!inner || inner === trigger)) { e.stopPropagation(); e.preventDefault(); }
     close(false);
   };
-  const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+  // Only the top popover takes Escape, so a stacked one closes before the one under it.
+  const onKey = (e) => {
+    if (e.key !== 'Escape' || popoverStack[popoverStack.length - 1] !== close) return;
+    e.preventDefault();
+    e.stopPropagation();
+    close();
+  };
   // Follow the trigger while the page scrolls; close if it leaves the DOM (re-render).
   const onScroll = () => { if (!trigger.isConnected) close(false); else place(); };
+  popoverStack.push(close);
   // Skip if already closed (e.g. Esc right away), otherwise the stale listener would swallow the next click on the trigger.
   setTimeout(() => { if (!closed) document.addEventListener('click', onDoc, true); }, 0);
   window.addEventListener('scroll', onScroll, true);
   window.addEventListener('resize', onScroll);
   document.addEventListener('keydown', onKey, true);
-  const wrapped = (refocus = true) => { if (closeCurrentPopover === wrapped) closeCurrentPopover = null; close(refocus); };
-  closeCurrentPopover = wrapped;
-  return wrapped;
+  return close;
 }

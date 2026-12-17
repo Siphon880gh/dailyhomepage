@@ -102,6 +102,75 @@ test('legend: normalize and rename by color', async () => {
   assert.deepEqual(g, {});
   assert.deepEqual(setLegendName({ blue: 'Work' }, 'nope', 'x'), { blue: 'Work' });
 });
+test('legend: a name follows its color, and does not replace a name already there', async () => {
+  const { moveLegendName } = await import('../../assets/js/lib/connections.js');
+  assert.deepEqual(moveLegendName({ rose: 'Family', blue: 'Work' }, 'rose', 'amber'), { blue: 'Work', amber: 'Family' });
+  assert.deepEqual(moveLegendName({ rose: 'Family', blue: 'Work' }, 'rose', 'blue'), { blue: 'Work' });
+  assert.deepEqual(moveLegendName({ rose: 'Family' }, 'rose', 'rose'), { rose: 'Family' });
+  assert.deepEqual(moveLegendName({ rose: 'Family' }, 'nope', 'blue'), { rose: 'Family' });
+  assert.deepEqual(moveLegendName({}, 'pine', 'blue'), {});
+});
+test('recolorConnections: paints the named pairs and leaves the rest', async () => {
+  const { recolorConnections } = await import('../../assets/js/lib/connections.js');
+  const list = [{ a: 'a', b: 'b' }, { a: 'c', b: 'd', color: 'blue' }, { a: 'e', b: 'f', color: 'blue' }];
+  assert.deepEqual(recolorConnections(list, [{ a: 'd', b: 'c' }, { a: 'e', b: 'f' }], 'rose'), [
+    { a: 'a', b: 'b' }, { a: 'c', b: 'd', color: 'rose' }, { a: 'e', b: 'f', color: 'rose' },
+  ]);
+  assert.deepEqual(recolorConnections(list, [{ a: 'a', b: 'b' }], 'pine'), [{ a: 'a', b: 'b' }, { a: 'c', b: 'd', color: 'blue' }, { a: 'e', b: 'f', color: 'blue' }]);
+  assert.deepEqual(recolorConnections(list, [{ a: 'a', b: 'b' }], 'nope'), [{ a: 'a', b: 'b' }, { a: 'c', b: 'd', color: 'blue' }, { a: 'e', b: 'f', color: 'blue' }]);
+  assert.deepEqual(recolorConnections(list, [{ a: 'missing', b: 'nope' }], 'amber'), [{ a: 'a', b: 'b' }, { a: 'c', b: 'd', color: 'blue' }, { a: 'e', b: 'f', color: 'blue' }]);
+});
+test('shownConnections: one pair, or every pair when the solo pair is absent', async () => {
+  const { shownConnections } = await import('../../assets/js/lib/connections.js');
+  const list = [{ a: 'a', b: 'b' }, { a: 'c', b: 'd', color: 'blue' }];
+  assert.deepEqual(shownConnections(list), list);
+  assert.deepEqual(shownConnections(list, 'd', 'c'), [list[1]]);
+  assert.deepEqual(shownConnections(list, 'missing', 'nope'), list);
+  assert.deepEqual(shownConnections(list, 'a', 'a'), list);
+  assert.deepEqual(shownConnections(null, 'a', 'b'), []);
+});
+test('stepShownLine: arrows walk the list, and from every line they enter at the matching end', async () => {
+  const { stepShownLine } = await import('../../assets/js/lib/connections.js');
+  const list = [{ a: 'a', b: 'b' }, { a: 'c', b: 'd' }, { a: 'e', b: 'f' }];
+  assert.equal(stepShownLine(list, null, null, 1), list[0]);
+  assert.equal(stepShownLine(list, null, null, -1), list[2]);
+  assert.equal(stepShownLine(list, 'd', 'c', 1), list[2]);
+  assert.equal(stepShownLine(list, 'b', 'a', -1), list[2]);
+  assert.equal(stepShownLine(list, 'e', 'f', 1), list[0]);
+  assert.equal(stepShownLine(list, 'missing', 'nope', 1), list[0]);
+  assert.equal(stepShownLine(list, 'a', 'b', 0), null);
+  assert.equal(stepShownLine([], 'a', 'b', 1), null);
+  assert.equal(stepShownLine(null, null, null, -1), null);
+});
+test('connectionChains: groups linked cards across colors, in screen order, ends first for a single line', async () => {
+  const { connectionChains, normalizeConnections } = await import('../../assets/js/lib/connections.js');
+  const conns = normalizeConnections([
+    { a: 'news', b: 'weather', color: 'violet' }, { a: 'links', b: 'sites' }, { a: 'links', b: 'notes', color: 'violet' },
+    { a: 'flashcards', b: 'learning' }, { a: 'habits', b: 'learning', color: 'amber' }, { a: 'calendar', b: 'weather' }, { a: 'news', b: 'stocks' },
+  ]);
+  const order = ['weather', 'news', 'notes', 'links', 'sites', 'calendar', 'stocks', 'learning', 'habits', 'flashcards'];
+  const chains = connectionChains(conns, order);
+  assert.deepEqual(chains.map((c) => c.ids), [
+    ['calendar', 'weather', 'news', 'stocks'],
+    ['notes', 'links', 'sites'],
+    ['habits', 'learning', 'flashcards'],
+  ]);
+  assert.deepEqual(chains.map((c) => c.path), [true, true, true]);
+  assert.deepEqual(chains[0].connections.map((c) => c.a + '|' + c.b).sort(), ['calendar|weather', 'news|stocks', 'news|weather']);
+  assert.equal(chains.reduce((n, c) => n + c.connections.length, 0), conns.length);
+});
+test('connectionChains: branches and loops are not a single line; no order falls back to ids', async () => {
+  const { connectionChains } = await import('../../assets/js/lib/connections.js');
+  const star = connectionChains([{ a: 'b', b: 'hub' }, { a: 'a', b: 'hub' }, { a: 'c', b: 'hub' }]);
+  assert.equal(star.length, 1);
+  assert.equal(star[0].path, false);
+  assert.deepEqual(star[0].ids, ['a', 'hub', 'b', 'c']);
+  const loop = connectionChains([{ a: 'a', b: 'b' }, { a: 'b', b: 'c' }, { a: 'a', b: 'c' }]);
+  assert.equal(loop[0].path, false);
+  assert.deepEqual(loop[0].ids.slice().sort(), ['a', 'b', 'c']);
+  assert.deepEqual(connectionChains(null), []);
+  assert.deepEqual(connectionChains([{ a: 'x', b: 'x' }, null]), []);
+});
 test('legend: only colors in use, in palette order, with their names', async () => {
   const { legendColorsInUse, normalizeConnections } = await import('../../assets/js/lib/connections.js');
   const conns = normalizeConnections([{ a: 'a', b: 'b', color: 'rose' }, { a: 'c', b: 'd' }, { a: 'e', b: 'f', color: 'blue' }, { a: 'g', b: 'h', color: 'rose' }]);

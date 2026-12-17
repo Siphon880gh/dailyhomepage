@@ -303,6 +303,18 @@ export function setConnectionColor(list, a, b, color) {
   return normalizeConnections(list.map((c) => (keyOf(c.a, c.b) === k ? { a: c.a, b: c.b, color } : c)));
 }
 
+// Paint every named pair with one color. Pairs that are not in the list are ignored.
+// An unknown color leaves the list unchanged.
+export function recolorConnections(list, pairs, toId) {
+  if (!isLineColor(toId)) return normalizeConnections(list);
+  let next = normalizeConnections(list);
+  for (const p of Array.isArray(pairs) ? pairs : []) {
+    if (!p || typeof p.a !== 'string' || typeof p.b !== 'string' || p.a === p.b) continue;
+    next = setConnectionColor(next, p.a, p.b, toId);
+  }
+  return next;
+}
+
 export const LEGEND_NAME_MAX = 40;
 
 // Legend names keyed by color id. Drops unknown colors and non-strings; trims and caps names.
@@ -321,6 +333,82 @@ export function normalizeLegend(saved) {
 export function setLegendName(legend, colorId, name) {
   if (!isLineColor(colorId)) return normalizeLegend(legend);
   return normalizeLegend({ ...legend, [colorId]: typeof name === 'string' ? name : '' });
+}
+
+// Move a color's legend name onto another color. An existing destination name is kept.
+// The source name is dropped either way, so an unused color doesn't keep a hidden label.
+export function moveLegendName(legend, fromId, toId) {
+  const names = normalizeLegend(legend);
+  if (!isLineColor(fromId) || !isLineColor(toId) || fromId === toId) return names;
+  const fromName = names[fromId];
+  if (!fromName) return names;
+  const next = { ...names };
+  delete next[fromId];
+  if (!next[toId]) next[toId] = fromName;
+  return normalizeLegend(next);
+}
+
+// Which connections to draw. A missing or unknown solo pair shows every connection.
+export function shownConnections(list, soloA = null, soloB = null) {
+  const all = Array.isArray(list) ? list : [];
+  if (typeof soloA !== 'string' || typeof soloB !== 'string' || soloA === soloB) return all;
+  const k = keyOf(soloA, soloB);
+  const matches = all.filter((c) => c && typeof c.a === 'string' && typeof c.b === 'string' && keyOf(c.a, c.b) === k);
+  return matches.length ? matches : all;
+}
+
+// The line Left/Right should show alone. step 1 moves forward, -1 backward, wrapping.
+// With no current pair, forward starts at the first line and backward at the last.
+// An unknown current pair is treated the same as showing every line.
+export function stepShownLine(list, currentA = null, currentB = null, step = 1) {
+  const all = (Array.isArray(list) ? list : []).filter((c) => c && typeof c.a === 'string' && typeof c.b === 'string' && c.a !== c.b);
+  if (!all.length || (step !== 1 && step !== -1)) return null;
+  const cur = typeof currentA === 'string' && typeof currentB === 'string' && currentA !== currentB ? keyOf(currentA, currentB) : '';
+  const i = cur ? all.findIndex((c) => keyOf(c.a, c.b) === cur) : -1;
+  const start = i >= 0 ? i : (step > 0 ? -1 : 0);
+  return all[(start + step + all.length) % all.length];
+}
+
+/**
+ * Chains: groups of cards linked to each other, directly or through other cards, whatever the line colors.
+ * order: module ids in screen order. Chains, and the cards inside each chain, follow it.
+ * Returns [{ ids, connections, path }]. path is true when the cards form a single line (no branches, no loop);
+ * ids then run from one end of it to the other.
+ */
+export function connectionChains(list, order = []) {
+  const all = (Array.isArray(list) ? list : []).filter((c) => c && typeof c.a === 'string' && typeof c.b === 'string' && c.a !== c.b);
+  const rank = new Map((Array.isArray(order) ? order : []).map((id, i) => [id, i]));
+  const cmp = (x, y) => (rank.get(x) ?? Infinity) - (rank.get(y) ?? Infinity) || (x < y ? -1 : x > y ? 1 : 0);
+  const adj = new Map();
+  const link = (x, y) => { if (!adj.has(x)) adj.set(x, new Set()); adj.get(x).add(y); };
+  for (const c of all) { link(c.a, c.b); link(c.b, c.a); }
+  const seen = new Set();
+  const chains = [];
+  for (const first of [...adj.keys()].sort(cmp)) {
+    if (seen.has(first)) continue;
+    const members = [];
+    const queue = [first];
+    seen.add(first);
+    while (queue.length) {
+      const id = queue.shift();
+      members.push(id);
+      for (const n of adj.get(id)) if (!seen.has(n)) { seen.add(n); queue.push(n); }
+    }
+    const inChain = new Set(members);
+    const connections = all.filter((c) => inChain.has(c.a));
+    const pairs = new Set(connections.map((c) => keyOf(c.a, c.b)));
+    const path = members.every((id) => adj.get(id).size <= 2) && pairs.size === members.length - 1;
+    const start = path ? members.filter((id) => adj.get(id).size === 1).sort(cmp)[0] : members.sort(cmp)[0];
+    const ids = [];
+    const visit = (id) => {
+      if (ids.includes(id)) return;
+      ids.push(id);
+      for (const n of [...adj.get(id)].sort(cmp)) visit(n);
+    };
+    visit(start);
+    chains.push({ ids, connections, path });
+  }
+  return chains;
 }
 
 // Colors used by at least one connection, in palette order: [{ id, name }] (name '' when unnamed).
