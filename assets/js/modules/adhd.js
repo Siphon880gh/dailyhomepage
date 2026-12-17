@@ -20,6 +20,11 @@ const TECHNIQUES = [
     href: 'http://localhost:8888/weng/app/mosaic-notes/',
     info: 'Laying it out on a board, categorized into columns and colors, may give you enough of a signal to choose and start a task.',
   },
+  {
+    name: 'Music to help the brain tone in',
+    href: 'http://localhost:8888/weng/app/yt/?filter=ADHD-',
+    info: 'Focus music tagged ADHD- (stationary or moving), for when sound is what gets the brain to tone in.',
+  },
 ];
 
 // Info (i) button that opens a popover with `text`. One popover is open at a time: opening

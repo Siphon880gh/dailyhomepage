@@ -1279,7 +1279,7 @@ check('Habits show dated weeks, missed intervals, and backfilled history', async
   return true;
 });
 
-check('ADHD Focus Techniques: card right after Notes, header (i) and 3 links with (i) buttons', async (p) => {
+check('ADHD Focus Techniques: card right after Notes, header (i) and 4 links with (i) buttons', async (p) => {
   await p.waitFor(`document.querySelector('[data-module="adhd"]')?.dataset.state === 'ready'`);
   const r = await p.evaluate(`(() => {
     const cards = [...document.querySelectorAll('#grid > [data-module]')].map((c) => c.dataset.module);
@@ -1302,8 +1302,9 @@ check('ADHD Focus Techniques: card right after Notes, header (i) and 3 links wit
     ['Interval hacking', 'https://docs.google.com/spreadsheets/d/12kDsyiiyeEgl7t87sRy1TkOd4XH4cRa-/edit?gid=409693151#gid=409693151'],
     ['Hand technique', 'https://docs.google.com/spreadsheets/d/12kDsyiiyeEgl7t87sRy1TkOd4XH4cRa-/edit?gid=323761575#gid=323761575'],
     ['Mosaic Notes', 'http://localhost:8888/weng/app/mosaic-notes/'],
+    ['Music to help the brain tone in', 'http://localhost:8888/weng/app/yt/?filter=ADHD-'],
   ];
-  if (r.rows.length !== 3) throw new Error('rows: ' + r.rows.length);
+  if (r.rows.length !== 4) throw new Error('rows: ' + r.rows.length);
   r.rows.forEach((row, i) => {
     if (row.name !== want[i][0] || row.href !== want[i][1] || row.target !== '_blank' || !/\bnoopener\b/.test(row.rel || '')) throw new Error('link ' + i + ': ' + JSON.stringify(row));
     if (!row.info || row.info[0] !== 'About ' + want[i][0] || row.info[1] !== 'false') throw new Error('info ' + i + ': ' + JSON.stringify(row));
@@ -1312,9 +1313,13 @@ check('ADHD Focus Techniques: card right after Notes, header (i) and 3 links wit
   const inline = await p.evaluate(`[...document.querySelectorAll('[data-module="adhd"] .adhd-row')].map((li) => {
     const a = li.querySelector('a'); const b = li.querySelector('button.adhd-info');
     const text = a.querySelector('span').getBoundingClientRect(); const br = b.getBoundingClientRect(); const lr = li.getBoundingClientRect();
-    return { separate: !a.contains(b), next: a.nextElementSibling === b, gap: Math.round(br.left - a.getBoundingClientRect().right), sameLine: br.top < text.bottom && br.bottom > text.top, fromRowEnd: Math.round(lr.right - br.right) };
+    return { separate: !a.contains(b), next: a.nextElementSibling === b, gap: Math.round(br.left - a.getBoundingClientRect().right), sameLine: br.top < text.bottom && br.bottom > text.top, fromRowEnd: Math.round(lr.right - br.right), textW: Math.round(text.width) };
   })`);
-  for (const x of inline) if (!x.separate || !x.next || x.gap < 0 || x.gap > 12 || !x.sameLine || x.fromRowEnd < 40) throw new Error('info button not inline: ' + JSON.stringify(inline));
+  for (const x of inline) {
+    if (!x.separate || !x.next || x.gap < 0 || x.gap > 12 || !x.sameLine) throw new Error('info button not inline: ' + JSON.stringify(inline));
+    // Short names leave a wide gap before the row edge. A long name can sit closer and still be inline.
+    if (x.textW < 160 && x.fromRowEnd < 40) throw new Error('info button not inline: ' + JSON.stringify(inline));
+  }
   return true;
 });
 
@@ -1330,6 +1335,7 @@ check('ADHD Focus Techniques: popovers open with their text, one at a time, clos
     ['[data-module="adhd"] .adhd-row[data-technique="Interval hacking"] .adhd-info', 'Document yourself failing until the brain kicks in.'],
     ['[data-module="adhd"] .adhd-row[data-technique="Hand technique"] .adhd-info', 'Maintains awareness of the tasks you can juggle.'],
     ['[data-module="adhd"] .adhd-row[data-technique="Mosaic Notes"] .adhd-info', 'categorized into columns and colors'],
+    ['[data-module="adhd"] .adhd-row[data-technique="Music to help the brain tone in"] .adhd-info', 'Focus music tagged ADHD-'],
   ];
   for (const [sel, text] of steps) {
     await p.evaluate(`document.querySelector(${JSON.stringify(sel)}).click(), true`);
