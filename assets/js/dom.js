@@ -70,8 +70,17 @@ export function settingsToggle(panel, label) {
   return panelToggle('sliders', label, panel);
 }
 
+// Info (i) button. Opens one explanation popover; opening another closes this one.
+export function infoButton(label, text, cls = '', popoverClass = '') {
+  return iconButton('info', label, (e) => {
+    openPopover(e.currentTarget, h('p', { class: 'note-popover-text' }, text),
+      { label, className: 'note-popover' + (popoverClass ? ' ' + popoverClass : '') });
+  }, cls, { 'aria-haspopup': 'dialog', 'aria-expanded': 'false' });
+}
+
 // Segmented control (radio group): options [{ value, label }]; arrow keys move between options.
-export function segmented(label, options, value, onChange) {
+// `info`, when set, puts an (i) inline after the label.
+export function segmented(label, options, value, onChange, info = '') {
   const wrap = h('div', { class: 'segmented', role: 'radiogroup', 'aria-label': label });
   let current = value;
   const btns = options.map((o) => h('button', {
@@ -97,7 +106,11 @@ export function segmented(label, options, value, onChange) {
   });
   wrap.append(...btns);
   select(value, false);
-  return h('div', { class: 'segmented-field' }, h('span', { class: 'customize-label' }, label), wrap);
+  const name = h('span', { class: 'customize-label' }, label);
+  const lead = info
+    ? h('span', { class: 'segmented-label' }, name, infoButton('About ' + label, info, 'segmented-info'))
+    : name;
+  return h('div', { class: 'segmented-field' }, lead, wrap);
 }
 
 // Native <details> disclosure with a rotating chevron.

@@ -315,8 +315,33 @@ function cal_window_days($today = null)
     return cal_range_days($today, null, 3, $today);
 }
 
-// Longest range a request may ask for (a 6-week month grid).
-define('CAL_MAX_RANGE_DAYS', 42);
+// Longest range a request may ask for (a year, the furthest Refresh can load).
+define('CAL_MAX_RANGE_DAYS', 365);
+
+// How far Refresh may look. 56 days is the default; 180 and 365 extend it.
+function calendar_span_days($spanDays)
+{
+    $n = (int) $spanDays;
+    return in_array($n, array(56, 180, 365), true) ? $n : 56;
+}
+
+// Inclusive dates Refresh loads: Sunday two weeks before the Sunday of $today, through $spanDays (the last day is included).
+function calendar_load_window($spanDays = 56, $today = null)
+{
+    $spanDays = calendar_span_days($spanDays);
+    $tz = cal_app_tz();
+    $start = $today
+        ? new DateTimeImmutable($today . ' 00:00:00', $tz)
+        : new DateTimeImmutable('today', $tz);
+    $start = $start->modify('-' . (int) $start->format('w') . ' days');
+    $start = $start->modify('-14 days');
+    $end = $start->modify('+' . ($spanDays - 1) . ' days');
+    return array(
+        'start' => $start->format('Y-m-d'),
+        'end' => $end->format('Y-m-d'),
+        'spanDays' => $spanDays,
+    );
+}
 
 // Parse a Y-m-d date in the app timezone, or null if invalid.
 function cal_parse_date($s)
@@ -357,7 +382,7 @@ function cal_range_days($start = null, $end = null, $defaultCount = 3, $labelTod
 }
 
 // Main: ICS text -> array of days, each with sorted events.
-// Default window: 3 days starting on $today. With $start/$end (Y-m-d, inclusive): that range, capped at 6 weeks.
+// Default window: 3 days starting on $today. With $start/$end (Y-m-d, inclusive): that range, capped at a year.
 function calendar_days($icsText, $today = null, $start = null, $end = null)
 {
     $tz = cal_app_tz();

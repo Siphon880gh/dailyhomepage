@@ -1,10 +1,11 @@
 <?php
 // GET  ?refresh=1
-// POST { "calendars": [{ "id": "...", "url": "<iCal address>" }, ...], "refresh": true, "start": "Y-m-d", "end": "Y-m-d" }
+// POST { "calendars": [{ "id": "...", "url": "<iCal address>" }, ...], "refresh": true, "span": 56|180|365, "start": "Y-m-d", "end": "Y-m-d" }
 //   or the older single form { "url": "<iCal address saved in the app>", ... }   (URLs in the body, not the query string)
-// start/end are optional and inclusive; default is the 3-day window from today. The range is capped at 42 days.
+// span loads the refresh window (Sunday two weeks ago, through that many days). start/end are optional and inclusive.
+// With neither, the range is the 3-day window from today. An explicit range is capped at 365 days.
 // At most 10 calendars per request.
-// -> { ok, configured, source: "app"|"env", timezone, days:[...events with calendarId], calendars:[{id, ok, error?, stale?}], fetchedAt, stale? }
+// -> { ok, configured, source: "app"|"env", timezone, days:[...events with calendarId], calendars:[{id, ok, error?, stale?}], windowStart?, windowEnd?, spanDays?, fetchedAt, stale? }
 //  | { ok:false, configured:false, error:"not_configured" }
 //  | { ok:false, error:"invalid_url" | "too_many" | "invalid_range" }
 // The app-supplied calendars win over GOOGLE_CALENDAR_ICS_URL in .env (used only when no calendars are sent).
@@ -25,13 +26,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $rangeStart = isset($body['start']) ? $body['start'] : null;
         $rangeEnd = isset($body['end']) ? $body['end'] : null;
+        if (isset($body['span'])) {
+            $span = $body['span'];
+        }
     }
 }
 if (!isset($rangeStart)) {
     $rangeStart = null;
     $rangeEnd = null;
 }
-if ($rangeStart !== null || $rangeEnd !== null) {
+if (!isset($span)) {
+    $span = null;
+}
+if ($span !== null) {
+    $window = calendar_load_window($span);
+    $rangeStart = $window['start'];
+    $rangeEnd = $window['end'];
+} elseif ($rangeStart !== null || $rangeEnd !== null) {
     $rs = cal_parse_date($rangeStart);
     $re = cal_parse_date($rangeEnd);
     if (!$rs || !$re || $re < $rs) {
@@ -77,11 +88,17 @@ if (!$anyOk) {
     $first = isset($results[0]['error']) ? $results[0]['error'] : 'calendar unavailable';
     dh_json(array('ok' => false, 'configured' => true, 'error' => $first, 'calendars' => calendar_status_list($results)));
 }
-dh_json(array(
+$payload = array(
     'ok' => true,
     'configured' => true,
     'source' => $source,
     'timezone' => DH_APP_TIMEZONE,
     'days' => calendar_merge_days($results),
     'calendars' => calendar_status_list($results),
-));
+);
+if ($span !== null) {
+    $payload['windowStart'] = $rangeStart;
+    $payload['windowEnd'] = $rangeEnd;
+    $payload['spanDays'] = calendar_span_days($span);
+}
+dh_json($payload);

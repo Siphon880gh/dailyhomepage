@@ -301,9 +301,11 @@ async function main() {
     bar.replaceChildren(...[
       h('p', { class: 'customize-hint' }, 'Drag cards by their header to reorder. Changes save as you go.'),
       h('div', { class: 'customize-options' },
-        segmented('Layout', [{ value: 'mosaic', label: 'Mosaic', title: 'Cards keep their own height' }, { value: 'even', label: 'Even rows', title: 'Cards in a row share one height' }], mode, setLayoutMode),
+        segmented('Layout', [{ value: 'mosaic', label: 'Mosaic', title: 'Cards keep their own height' }, { value: 'even', label: 'Even rows', title: 'Cards in a row share one height' }], mode, setLayoutMode,
+          'Mosaic keeps each card at its own height. Even rows makes the cards in a row share one height.'),
         segmented('Feature', [{ value: 0, label: 'None' }, { value: 1, label: '1' }, { value: 2, label: '2' }, { value: 3, label: '3' }].map((o) => ({ ...o, title: o.value ? `Make the first ${o.value === 1 ? 'card' : o.value + ' cards'} larger` : 'No featured cards' })),
-          featured, (v) => setFeatured(Number(v)))),
+          featured, (v) => setFeatured(Number(v)),
+          'Makes the first cards after Search larger: double width and a bigger title. Choose 1, 2, or 3, or None. Drag a card into those front slots to feature it.')),
       hidden.length ? h('div', { class: 'customize-hidden' }, h('span', { class: 'customize-label' }, 'Hidden:'), hidden.map((x) =>
         h('button', { type: 'button', class: 'chip chip-add', 'data-show': x.id, onclick: () => update(toggleHidden(layout, x.id)) }, icon('eye'), h('span', {}, 'Show ' + titleOf(x.id))))) : null,
       h('button', { type: 'button', class: 'btn small link', id: 'reset-layout', onclick: resetLayout }, icon('reset'), h('span', {}, 'Reset layout')),

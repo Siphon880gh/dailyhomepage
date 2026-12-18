@@ -31,12 +31,13 @@
   --line-strong: light-dark(oklch(81% 0.02 165),    oklch(38% 0.02 172));
 
   /* Pine: primary actions, focus, links */
-  --pine:        light-dark(oklch(47% 0.105 168),   oklch(75% 0.12 168));
-  --pine-hover:  light-dark(oklch(42.5% 0.1 168),   oklch(80% 0.12 168));
-  --pine-deep:   light-dark(oklch(32% 0.08 170),    oklch(52% 0.1 168));
-  --pine-soft:   light-dark(oklch(93.5% 0.035 168), oklch(29% 0.045 168));
-  --pine-ink:    light-dark(oklch(38% 0.09 168),    oklch(84% 0.09 168));
-  --on-pine:     light-dark(oklch(98.6% 0.01 160),  oklch(18% 0.03 172));
+  /* Dark pine is sRGB. The same oklch paints a more colorful green on a wide-gamut display. */
+  --pine:        light-dark(oklch(47% 0.105 168),   #52c69f);
+  --pine-hover:  light-dark(oklch(42.5% 0.1 168),   #64d6af);
+  --pine-deep:   light-dark(oklch(32% 0.08 170),    #137b5e);
+  --pine-soft:   light-dark(oklch(93.5% 0.035 168), #113227);
+  --pine-ink:    light-dark(oklch(38% 0.09 168),    #8edebf);
+  --on-pine:     light-dark(oklch(98.6% 0.01 160),  #031610);
   --pine-ring:   color-mix(in oklch, var(--pine) 30%, transparent);
 
   /* Marigold: due, streaks, the sun */
@@ -1181,6 +1182,10 @@ label.habit-label { cursor: pointer; }
 .customize-hint { flex: 1 1 260px; font-weight: 650; color: var(--pine-ink); }
 .customize-options { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
 .segmented-field { display: inline-flex; align-items: center; gap: 8px; }
+.segmented-label { display: inline-flex; align-items: center; gap: 2px; }
+.segmented-info.btn { --btn-h: 22px; width: 22px; height: 22px; padding: 0; border-radius: 50%; color: var(--pine-ink); background: transparent; border-color: transparent; }
+.segmented-info.btn .icon { width: 14px; height: 14px; }
+.segmented-info.btn:hover, .segmented-info.btn[aria-expanded='true'] { background: var(--surface); color: var(--ink); border-color: transparent; }
 .segmented { display: inline-flex; padding: 3px; gap: 2px; background: var(--surface); border: 1.5px solid var(--line-strong); border-radius: 12px; }
 .segmented-option {
   height: 28px; min-width: 34px; padding: 0 10px; border: 0; border-radius: 9px; cursor: pointer;
@@ -1373,6 +1378,14 @@ label.habit-label { cursor: pointer; }
 .cal-grid-head .cal-day-head { flex-direction: column; align-items: flex-start; gap: 2px; }
 
 /* Expanded Calendar: "3 days | Month" toggle in the header, month grid, day panel. */
+.cal-refresh-pair { display: inline-flex; align-items: stretch; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.cal-refresh-pair > .btn { border-radius: 0; }
+.cal-refresh-pair .cal-window-toggle { border-left: 1px solid var(--line); width: 30px; padding: 0; }
+.cal-window-toggle.is-on .icon { transform: rotate(180deg); }
+.cal-window { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 14px; margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+.cal-window b { color: var(--ink); font-weight: 700; }
+.cal-window-further { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 13px; font-weight: 700; color: var(--ink); }
+.cal-span-select { width: auto; max-width: 100%; min-width: min(14em, 100%); height: 32px; }
 .calendar-view-toggle { margin-right: 4px; }
 .calendar-view-toggle > .customize-label { display: none; }
 .calendar-view-toggle .segmented { padding: 2px; border-radius: 10px; }
@@ -1388,6 +1401,14 @@ label.habit-label { cursor: pointer; }
 .cal-month-day { display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-height: 92px; padding: 4px; text-align: left; font: inherit; color: var(--ink); background: transparent; border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); cursor: pointer; }
 .cal-month-day:hover { background: var(--surface-2, rgba(0,0,0,.03)); }
 .cal-month-day.is-outside { color: var(--muted); opacity: .55; }
+.cal-month-day.is-unloaded,
+.cal-month-day.is-unloaded:hover {
+  background: color-mix(in srgb, var(--ink) 8%, var(--surface));
+  color: var(--muted);
+  opacity: 1;
+  cursor: not-allowed;
+}
+.cal-month-day.is-unloaded .cal-month-daynum { color: var(--ink-3); }
 .cal-month-day.is-selected { box-shadow: inset 0 0 0 2px var(--pine, var(--accent)); background: color-mix(in srgb, var(--pine, #2563eb) 6%, transparent); opacity: 1; }
 .cal-month-daynum { align-self: flex-start; min-width: 22px; height: 22px; line-height: 22px; text-align: center; font-size: 12px; border-radius: 50%; }
 .cal-month-day.is-today .cal-month-daynum { background: var(--pine, var(--accent)); color: #fff; font-weight: 600; }

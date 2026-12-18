@@ -1,6 +1,6 @@
 // ADHD Focus Techniques: static list of technique links, each with an (i) explanation popover.
 // The header (i) is added by the shell from `headerInfo`.
-import { h, icon, iconButton, openPopover } from '../dom.js';
+import { h, icon, infoButton } from '../dom.js';
 
 const HEADER_INFO = 'ADHD makes it unpredictable what your neurodivergent brain responds to day to day. A technique that works one day may not work the next, so these techniques won\'t work consistently. Keep coming back here to test what works for the current day.';
 
@@ -27,15 +27,6 @@ const TECHNIQUES = [
   },
 ];
 
-// Info (i) button that opens a popover with `text`. One popover is open at a time: opening
-// another one is an outside click for the current popover, which closes it.
-export function infoButton(label, text, cls = '') {
-  return iconButton('info', label, (e) => {
-    openPopover(e.currentTarget, h('p', { class: 'note-popover-text' }, text),
-      { label, className: 'note-popover adhd-popover' });
-  }, ('adhd-info ' + cls).trim(), { 'aria-haspopup': 'dialog', 'aria-expanded': 'false' });
-}
-
 export default {
   id: 'adhd',
   title: 'ADHD Focus Techniques',
@@ -48,6 +39,6 @@ export default {
         h('span', { class: 'adhd-item' },
           h('a', { class: 'link-label', href: t.href, target: '_blank', rel: 'noopener' },
             h('span', {}, t.name), icon('external', 'link-ext')),
-          infoButton('About ' + t.name, t.info))))));
+          infoButton('About ' + t.name, t.info, 'adhd-info', 'adhd-popover'))))));
   },
 };

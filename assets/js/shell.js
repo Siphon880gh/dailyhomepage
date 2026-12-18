@@ -1,10 +1,8 @@
 // Dashboard shell: renders module cards from the layout and owns per-module
 // loading / error states. Modules render their own empty states.
-import { h, button, iconButton, icon } from './dom.js';
+import { h, button, iconButton, icon, infoButton } from './dom.js';
 
 import { visibleItems } from './lib/layout.js';
-import { infoButton } from './modules/adhd.js';
-
 const ICONS = {
   search: 'search', sites: 'history', links: 'link', notes: 'note', flashcards: 'layers',
   weather: 'sun', stocks: 'trending', news: 'news', learning: 'book', habits: 'target', calendar: 'clock',
@@ -110,7 +108,7 @@ export function createShell({ grid, modules, makeCtx }) {
             }, mod.title)
             : mod.title),
           // Optional mod.headerInfo { label, text }: an (i) button right after the title that opens an explanation.
-          mod.headerInfo ? infoButton(mod.headerInfo.label, mod.headerInfo.text, 'card-info') : null,
+          mod.headerInfo ? infoButton(mod.headerInfo.label, mod.headerInfo.text, 'adhd-info card-info', 'adhd-popover') : null,
           h('div', { class: 'card-tools' }),
           // Expand to full row / collapse: in Customize for every card (except Search); outside it
           // only for modules with a distinct expanded view (mod.hasExpandedView, e.g. Weather, Calendar).

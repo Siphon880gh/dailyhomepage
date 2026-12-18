@@ -84,15 +84,35 @@ test('override (RECURRENCE-ID) replaces one occurrence', function () {
     eq($days[1]['events'][0]['start'], '2026-12-09T15:00:00-08:00');
 });
 
-test('calendar range: explicit start/end returns each day in the range, capped at 42 days', function () {
+test('calendar range: explicit start/end returns each day in the range, capped at 365 days', function () {
     $days = calendar_days(cal_fixture(), null, '2026-11-29', '2027-01-09');
     eq(count($days), 42);
     eq($days[0]['date'], '2026-11-29');
     eq($days[41]['date'], '2027-01-09');
-    $long = calendar_days(cal_fixture(), null, '2026-11-29', '2027-06-01');
-    eq(count($long), 42);
+    $long = calendar_days(cal_fixture(), null, '2026-11-29', '2028-06-01');
+    eq(count($long), 365);
+    eq($long[0]['date'], '2026-11-29');
+    eq($long[364]['date'], '2027-11-28');
     $short = calendar_days(cal_fixture(), null, '2026-12-20', '2026-12-20');
     eq(count($short), 1);
+});
+
+test('calendar load window: Sunday two weeks ago through 56, 180, or 365 days, last day included', function () {
+    $w = calendar_load_window(56, '2026-12-17');
+    eq($w['start'], '2026-11-29');
+    eq($w['end'], '2027-01-23');
+    eq($w['spanDays'], 56);
+    eq((new DateTimeImmutable($w['start']))->format('w'), '0');
+    eq(calendar_load_window(12, '2026-12-17')['spanDays'], 56);
+    eq(calendar_load_window(180, '2026-12-17')['spanDays'], 180);
+    eq(calendar_load_window(180, '2026-12-17')['end'], '2027-05-27');
+    eq(calendar_load_window(365, '2026-12-17')['spanDays'], 365);
+    eq(calendar_load_window(365, '2026-12-17')['end'], '2027-11-28');
+    $days = calendar_days(cal_fixture(), '2026-12-17', $w['start'], $w['end']);
+    eq(count($days), 56);
+    eq($days[0]['date'], $w['start']);
+    eq($days[55]['date'], $w['end']);
+    eq($days[18]['date'], '2026-12-17');
 });
 
 test('calendar range: weekly recurring event is expanded across the whole month grid', function () {

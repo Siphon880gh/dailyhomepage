@@ -546,7 +546,7 @@ const calMock = (days) => `(() => {
     window.fetch = (u, o) => {
       if (!String(u).includes('api/calendar.php')) return f(u, o);
       const body = o && o.body ? JSON.parse(o.body) : {};
-      window.__calRangeReqs.push({ start: body.start || null, end: body.end || null });
+      window.__calRangeReqs.push({ start: body.start || null, end: body.end || null, span: body.span == null ? null : Number(body.span) });
       let out = ${JSON.stringify(days)};
       if (body.start && body.end) {
         out = [];
@@ -572,8 +572,9 @@ const clickView = (v) => `document.querySelector('[data-module="calendar"] .cale
 check('calendar month: view toggle only when expanded; Month renders a 42-day grid for the 6-week range', async (p) => {
   await p.evaluate(calMock(monthDays));
   await expandCalendar(p, false);
-  await p.evaluate(`window.dh.shell.refresh('calendar'), true`);
-  await p.waitFor(`document.querySelector('[data-module="calendar"] .card-inner')?.dataset.calendar === 'ready'`);
+  // Bypass the span cache filled by the earlier 3-day mock.
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .calendar-refresh').click(), true`);
+  await p.waitFor(`document.querySelector('[data-module="calendar"] .cal-day[data-date="2026-12-08"] .cal-title')?.textContent?.includes('Holiday')`);
   if (await p.evaluate(`!!document.querySelector('[data-module="calendar"] .calendar-view-toggle')`)) throw new Error('view toggle shown on collapsed calendar');
   await expandCalendar(p, true);
   await p.waitFor(`!!document.querySelector('[data-module="calendar"] .calendar-view-toggle')`);
@@ -582,29 +583,45 @@ check('calendar month: view toggle only when expanded; Month renders a 42-day gr
   await p.evaluate(clickView('month'));
   await p.waitFor(`document.querySelector('[data-module="calendar"] .card-inner')?.dataset.view === 'month'`);
   const r = await p.evaluate(`({ cells: document.querySelectorAll('[data-module="calendar"] .cal-month-day').length, first: document.querySelector('[data-module="calendar"] .cal-month-day')?.dataset.date, today: document.querySelectorAll('[data-module="calendar"] .cal-month-day.is-today').length, outside: document.querySelectorAll('[data-module="calendar"] .cal-month-day.is-outside').length, more: document.querySelector('[data-module="calendar"] .cal-month-day[data-date="2026-12-08"] .cal-month-more')?.textContent, evs: [...document.querySelectorAll('[data-module="calendar"] .cal-month-day[data-date="2026-12-08"] .cal-month-event')].map((e) => e.textContent.trim()) })`);
-  const req = await p.evaluate(`window.__calRangeReqs.filter((x) => x.start)`);
+  const req = await p.evaluate(`window.__calRangeReqs.filter((x) => x.span)`);
   if (r.cells !== 42 || r.today !== 1 || r.outside < 1) throw new Error(JSON.stringify(r));
   if (new Date(r.first + 'T12:00:00Z').getUTCDay() !== 0) throw new Error('grid does not start on Sunday: ' + r.first);
   if (r.more !== '+1 more' || r.evs.length !== 3 || r.evs[0] !== 'Holiday') throw new Error('day cell events ' + JSON.stringify(r));
-  if (!req.length) throw new Error('month view did not request a range');
-  const span = (new Date(req[0].end) - new Date(req[0].start)) / 86400000 + 1;
-  if (span !== 42) throw new Error('range span ' + span);
+  if (!req.length) throw new Error('month view did not request a load span');
+  if (![56, 180, 365].includes(req[0].span)) throw new Error('range span ' + JSON.stringify(req[0]));
   return true;
 });
 
-check('calendar month: prev/next change the month; clicking a day opens the hour-grid panel; × and Esc close it', async (p) => {
+check('calendar month: prev/next stay inside the loaded window; clicking a day opens the hour-grid panel; × and Esc close it', async (p) => {
   const title = () => `document.querySelector('[data-module="calendar"] .cal-month-title').textContent`;
   const before = await p.evaluate(title());
-  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-month-next').click(), true`);
-  await p.waitFor(`${title()} !== ${JSON.stringify(before)}`);
-  const next = await p.evaluate(title());
-  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-month-prev').click(), true`);
-  await p.waitFor(`${title()} === ${JSON.stringify(before)}`);
-  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-month-prev').click(), true`);
-  await p.waitFor(`${title()} !== ${JSON.stringify(before)}`);
+  const nextBtn = `document.querySelector('[data-module="calendar"] .cal-month-next')`;
+  const prevBtn = `document.querySelector('[data-module="calendar"] .cal-month-prev')`;
+  if (await p.evaluate(`!${nextBtn}.disabled`)) {
+    await p.evaluate(`${nextBtn}.click(), true`);
+    await p.waitFor(`${title()} !== ${JSON.stringify(before)}`);
+    const next = await p.evaluate(title());
+    if (next === before) throw new Error('next did not change month');
+    await p.evaluate(`${prevBtn}.click(), true`);
+    await p.waitFor(`${title()} === ${JSON.stringify(before)}`);
+  } else if (await p.evaluate(`!${prevBtn}.disabled`)) {
+    await p.evaluate(`${prevBtn}.click(), true`);
+    await p.waitFor(`${title()} !== ${JSON.stringify(before)}`);
+    await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-month-today').click(), true`);
+    await p.waitFor(`${title()} === ${JSON.stringify(before)}`);
+  } else throw new Error('both month arrows locked on the current page');
+  for (let i = 0; i < 8 && !(await p.evaluate(`${prevBtn}.disabled`)); i++) {
+    const t = await p.evaluate(title());
+    await p.evaluate(`${prevBtn}.click(), true`);
+    await p.waitFor(`${title()} !== ${JSON.stringify(t)}`);
+  }
+  if (!(await p.evaluate(`${prevBtn}.disabled`))) throw new Error('previous month never locked');
+  const stuck = await p.evaluate(title());
+  await p.evaluate(`${prevBtn}.click(), true`);
+  await new Promise((r) => setTimeout(r, 250));
+  if ((await p.evaluate(title())) !== stuck) throw new Error('previous month moved past the loaded window');
   await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-month-today').click(), true`);
   await p.waitFor(`${title()} === ${JSON.stringify(before)}`);
-  if (next === before) throw new Error('next did not change month');
 
   await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-month-day[data-date="2026-12-08"]').click(), true`);
   await p.waitFor(`!!document.querySelector('[data-module="calendar"] .cal-day-panel')`);
@@ -622,6 +639,57 @@ check('calendar month: prev/next change the month; clicking a day opens the hour
   return true;
 });
 
+check('calendar load horizon: chevron extends the range, unloaded days are gray, and the next page stays locked', async (p) => {
+  await p.evaluate(clickView('month'));
+  await p.waitFor(`document.querySelector('[data-module="calendar"] .card-inner')?.dataset.view === 'month'`);
+  const inner = `document.querySelector('[data-module="calendar"] .card-inner')`;
+  if (!(await p.evaluate(`!!document.querySelector('[data-module="calendar"] .cal-window-toggle')`))) throw new Error('missing load chevron');
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-window-toggle').click(), true`);
+  await p.waitFor(`!!document.querySelector('#cal-window')`);
+  const opts = await p.evaluate(`[...document.querySelectorAll('#cal-span option')].map((o) => o.value)`);
+  if (JSON.stringify(opts) !== JSON.stringify(['56', '180', '365'])) throw new Error('span options ' + JSON.stringify(opts));
+  const nextBtn = `document.querySelector('[data-module="calendar"] .cal-month-next')`;
+  const title = () => `document.querySelector('[data-module="calendar"] .cal-month-title').textContent`;
+  for (let i = 0; i < 14 && !(await p.evaluate(`${nextBtn}.disabled`)); i++) {
+    const t = await p.evaluate(title());
+    await p.evaluate(`${nextBtn}.click(), true`);
+    await p.waitFor(`${title()} !== ${JSON.stringify(t)}`);
+  }
+  if (!(await p.evaluate(`${nextBtn}.disabled`))) throw new Error('next month never locked');
+  const edge = await p.evaluate(`(() => {
+    const root = ${inner};
+    const through = root.dataset.loadedThrough;
+    const from = root.dataset.loadedFrom;
+    const cells = [...root.querySelectorAll('.cal-month-day')];
+    const bad = cells.filter((c) => {
+      const unloaded = c.dataset.date < from || c.dataset.date > through;
+      const marked = c.classList.contains('is-unloaded');
+      const events = c.querySelectorAll('.cal-month-event, .cal-month-more').length;
+      return unloaded !== marked || (unloaded && (events > 0 || !c.disabled));
+    }).map((c) => c.dataset.date);
+    const last = cells[cells.length - 1]?.dataset.date || '';
+    return { through, from, unloaded: cells.filter((c) => c.classList.contains('is-unloaded')).length, bad, last };
+  })()`);
+  if (!edge.through || !edge.from) throw new Error('missing loaded window ' + JSON.stringify(edge));
+  if (edge.bad.length) throw new Error('unloaded cells ' + JSON.stringify(edge));
+  if (edge.unloaded < 1 && edge.last !== edge.through) throw new Error('expected gray days at the edge ' + JSON.stringify(edge));
+  const stuck = await p.evaluate(title());
+  await p.evaluate(`${nextBtn}.click(), true`);
+  await new Promise((r) => setTimeout(r, 250));
+  if ((await p.evaluate(title())) !== stuck) throw new Error('next month moved past the loaded window');
+  const before = edge.through;
+  await p.evaluate(`(() => { const s = document.querySelector('#cal-span'); s.value = '365'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await p.waitFor(`${inner}.dataset.loadedThrough > ${JSON.stringify(before)}`);
+  const after = await p.evaluate(`({ next: !${nextBtn}.disabled, unloaded: document.querySelectorAll('[data-module="calendar"] .cal-month-day.is-unloaded').length })`);
+  if (!after.next && after.unloaded >= edge.unloaded) throw new Error('longer span did not unlock days ' + JSON.stringify(after));
+  await p.evaluate(`(() => { const s = document.querySelector('#cal-span'); s.value = '56'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await p.waitFor(`${inner}.dataset.span === '56' && ${inner}.dataset.loadedThrough === ${JSON.stringify(before)}`);
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-window-toggle').click(), true`);
+  await p.waitFor(`!document.querySelector('#cal-window')`);
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-month-today').click(), true`);
+  return true;
+});
+
 check('calendar 2 weeks: renders 14 cells from Sunday, prev/next move 14 days, clicking a day opens the panel', async (p) => {
   await p.evaluate(clickView('weeks'));
   await p.waitFor(`document.querySelector('[data-module="calendar"] .card-inner')?.dataset.view === 'weeks'`);
@@ -633,8 +701,8 @@ check('calendar 2 weeks: renders 14 cells from Sunday, prev/next move 14 days, c
   if (span(first[0], first[13]) !== 13) throw new Error('not 14 consecutive days');
   const title = await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-month-title').textContent`);
   if (!/\d+\s+\u2013\s+/.test(title)) throw new Error('title: ' + title);
-  const req = await p.evaluate(`window.__calRangeReqs.filter((x) => x.start && x.end)`);
-  if (!req.some((x) => span(x.start, x.end) === 13)) throw new Error('no 14-day range request: ' + JSON.stringify(req));
+  const req = await p.evaluate(`window.__calRangeReqs`);
+  if (!req.some((x) => x.span === 56 || x.span === 180 || x.span === 365)) throw new Error('no load span request: ' + JSON.stringify(req));
   await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-month-next').click(), true`);
   await p.waitFor(`${cells}[0] !== ${JSON.stringify(first[0])}`);
   let now = await p.evaluate(cells);
@@ -1630,6 +1698,35 @@ check('Line colors and legend: change a line color and rename its legend in Cust
   if (!(await legendState()).hidden) throw new Error('legend still shown after reset');
   await p.evaluate(`(async () => { await window.dh.db.setSetting('layout.connections', []); await window.dh.db.setSetting('layout.lineLegend', {}); await window.dh.db.setSetting('layout', null); return true; })()`);
   await p.reload();
+  return true;
+});
+
+check('customize: Layout and Feature labels have an info popover', async (p) => {
+  const on = await p.evaluate(`document.body.classList.contains('is-customizing')`);
+  if (!on) {
+    await p.evaluate(`document.getElementById('customize-toggle').click(), true`);
+    await p.waitFor(`document.body.classList.contains('is-customizing')`);
+  }
+  const found = await p.evaluate(`(() => {
+    const fields = [...document.querySelectorAll('.customize-options .segmented-field')];
+    return fields.map((f) => ({ label: f.querySelector('.customize-label')?.textContent || '', info: f.querySelector('.segmented-info')?.getAttribute('aria-label') || '' }));
+  })()`);
+  const layout = found.find((f) => f.label === 'Layout');
+  const feature = found.find((f) => f.label === 'Feature');
+  if (!layout || layout.info !== 'About Layout') throw new Error('Layout info ' + JSON.stringify(found));
+  if (!feature || feature.info !== 'About Feature') throw new Error('Feature info ' + JSON.stringify(found));
+  await p.evaluate(`document.querySelector('.customize-options .segmented-field .segmented-info[aria-label="About Feature"]').click(), true`);
+  await p.waitFor(`!!document.querySelector('.note-popover') && document.querySelector('.note-popover').textContent.includes('double width')`);
+  await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await p.waitFor(`!document.querySelector('.note-popover')`);
+  await p.evaluate(`document.querySelector('.customize-options .segmented-field .segmented-info[aria-label="About Layout"]').click(), true`);
+  await p.waitFor(`!!document.querySelector('.note-popover') && document.querySelector('.note-popover').textContent.includes('own height') && !document.querySelector('.note-popover').textContent.includes('double width')`);
+  await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await p.waitFor(`!document.querySelector('.note-popover')`);
+  await p.evaluate(`document.getElementById('customize-toggle').click(), true`);
+  await p.waitFor(`!document.body.classList.contains('is-customizing')`);
   return true;
 });
 
