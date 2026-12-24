@@ -38,6 +38,50 @@ if (!isset($rangeStart)) {
 if (!isset($span)) {
     $span = null;
 }
+if (is_array($body) && isset($body['source']) && $body['source'] === 'google') {
+    require_once dirname(__DIR__) . '/server/auth.php';
+    require_once dirname(__DIR__) . '/server/google_calendar.php';
+    $ns = isset($_GET['ns']) ? (string) $_GET['ns'] : '';
+    if ($ns !== '' && (!store_valid_ns($ns) || !dh_is_local_request($_SERVER))) {
+        dh_json(array('ok' => false, 'error' => 'bad-namespace'));
+    }
+    $GLOBALS['DH_GOOGLE_NS'] = $ns;
+    $gSpan = isset($body['span']) ? $body['span'] : 56;
+    $gWindow = calendar_load_window($gSpan);
+    try {
+        $loaded = dh_google_load_days($gWindow['start'], $gWindow['end']);
+    } catch (Exception $e) {
+        dh_json(array('ok' => false, 'configured' => true, 'error' => $e->getMessage()));
+    }
+    if (count($loaded['selected']) === 0) {
+        dh_json(array(
+            'ok' => true, 'configured' => true, 'source' => 'google', 'timezone' => DH_APP_TIMEZONE,
+            'days' => array(), 'calendars' => array(), 'noneEnabled' => true,
+            'windowStart' => $gWindow['start'], 'windowEnd' => $gWindow['end'], 'spanDays' => $gWindow['spanDays'],
+        ));
+    }
+    $anyOk = false;
+    foreach ($loaded['calendars'] as $report) {
+        if (!empty($report['ok'])) {
+            $anyOk = true;
+        }
+    }
+    if (!$anyOk && count($loaded['calendars']) > 0) {
+        $first = isset($loaded['calendars'][0]['error']) ? $loaded['calendars'][0]['error'] : 'calendar unavailable';
+        dh_json(array('ok' => false, 'configured' => true, 'error' => $first, 'calendars' => $loaded['calendars']));
+    }
+    dh_json(array(
+        'ok' => true,
+        'configured' => true,
+        'source' => 'google',
+        'timezone' => DH_APP_TIMEZONE,
+        'days' => $loaded['days'],
+        'calendars' => $loaded['calendars'],
+        'windowStart' => $gWindow['start'],
+        'windowEnd' => $gWindow['end'],
+        'spanDays' => $gWindow['spanDays'],
+    ));
+}
 if ($span !== null) {
     $window = calendar_load_window($span);
     $rangeStart = $window['start'];
