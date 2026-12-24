@@ -1736,3 +1736,31 @@ body:has(.shortcuts-lower-third.is-visible) .line-legend-toggle {
   .topbar-actions { justify-content: flex-end; }
   .topbar-actions .storage-status { margin-right: auto; }
 }
+
+/* Esc hint: a small keycap that drops in below the collapse icon right after a module is expanded,
+   stays briefly, then fades out. Escape collapses the most recently expanded module. */
+.esc-restore-flag {
+  position: absolute; z-index: 4; transform: translateX(-50%);
+  pointer-events: none; user-select: none;
+  animation: esc-flag-hint 2.2s var(--ease-out) both;
+}
+.esc-restore-flag kbd {
+  min-width: 24px; height: 17px; padding: 0 5px; font-size: 0.625rem;
+  color: var(--ink); background: var(--surface);
+  border-color: var(--line-strong);
+  box-shadow: 0 3px 10px color-mix(in oklch, var(--ink) 18%, transparent);
+}
+@keyframes esc-flag-hint {
+  0% { opacity: 0; transform: translateX(-50%) translateY(-6px) scale(0.9); }
+  14% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+  72% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateX(-50%) translateY(-3px) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* No slide: just appear, hold, and disappear. Overrides the global near-zero animation duration. */
+  .esc-restore-flag { animation: esc-flag-hint-still 2.2s linear both !important; }
+}
+@keyframes esc-flag-hint-still {
+  0%, 80% { opacity: 1; transform: translateX(-50%); }
+  100% { opacity: 0; transform: translateX(-50%); }
+}
