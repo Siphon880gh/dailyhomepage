@@ -370,7 +370,7 @@ export function createConnections({ grid, getConnections, setConnections, isCust
     const list = chains();
     if (!list.length) return;
     const cur = soloChain();
-    const i = stepShownIndex(list.length, cur ? list.indexOf(cur) : -1, step);
+    const i = stepShownIndex(list.length, cur ? list.findIndex((ch) => ch.ids.includes(solo)) : -1, step);
     if (i < 0) return;
     const next = list[i];
     solo = next.ids[0];
