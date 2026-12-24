@@ -727,6 +727,7 @@ li.note { align-items: flex-start; }
 .review-tile-done .icon { width: 14px; height: 14px; }
 .due-nudge { display: flex; align-items: center; gap: 8px; margin: -4px 0 12px; padding: 8px 13px; border-radius: 12px; background: var(--marigold-soft); color: var(--marigold-ink); font-size: var(--text-sm, 0.875rem); font-weight: 600; }
 .due-nudge .icon { width: 16px; height: 16px; flex: none; }
+.due-nudge-text { display: flex; flex-direction: column; }
 .caught-up { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 11px 13px; border-radius: 14px; background: var(--pine-soft); color: var(--pine-ink); font-weight: 650; }
 .deck-link { display: inline-flex; align-items: center; gap: 9px; color: var(--ink); font-weight: 650; }
 .deck-link .icon { color: var(--pine); }

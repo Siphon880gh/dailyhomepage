@@ -246,7 +246,8 @@ function nextUngradedTileId() {
 function dueNudgeLine(due, cards, now) {
   const n = dueNudge(due, cards, now);
   if (!n) return null;
-  return h('p', { class: 'due-nudge', role: 'status' }, icon('clock'), h('span', {}, n.text));
+  return h('p', { class: 'due-nudge', role: 'status' }, icon('clock'),
+    h('span', { class: 'due-nudge-text' }, h('span', {}, n.dayText + ' since none were due'), h('span', {}, 'Last done: ' + n.lastText)));
 }
 
 function renderReviewDisplayCta(el, ctx, due, startReview, displayPref, go) {
@@ -770,9 +771,8 @@ export default {
     el.append(
       addDeckForm,
       weightsPanel,
-      renderReviewDisplayCta(el, ctx, due, () => startReview(), view.displayPref, go),
-      due.length ? dueNudgeLine(due, cards.filter((c) => c.deckId !== archived.id), now) : null,
-      due.length ? null : (() => {
+      renderReviewDisplayCta(el, ctx, due, () => startReview(), view.displayPref, go)
+        ?? (() => {
           const nextDueAt = cards.filter((c) => c.deckId !== archived.id).reduce((min, c) => (c.due ?? 0) > now ? Math.min(min, c.due) : min, Infinity);
           return h('p', { class: 'caught-up' }, icon('check'),
             Number.isFinite(nextDueAt) ? 'All caught up! Next review in ' + timeUntil(nextDueAt - now) + '.' : 'All caught up across all decks.');
@@ -807,6 +807,8 @@ export default {
           h('span', { class: 'deck-weight-badge' + (w === 0 ? ' is-off' : '') }, isArchivedDeck(d) ? 'Archived' : w === 0 ? 'off' : w + '%'),
           h('span', { class: 'deck-row-more', 'aria-hidden': 'true' }, icon('more'))));
       })));
+    // While cards are due, the nudge sits between "Start global review" and the deck list.
+    if (due.length) el.querySelector('.review-cta')?.after(dueNudgeLine(due, cards.filter((c) => c.deckId !== archived.id), now));
     appendFlashKeyChrome(el);
   },
 };
