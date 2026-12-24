@@ -123,14 +123,16 @@ Without a Finnhub key, the Stocks module shows an "add a key" message with these
 
 ### Calendar
 
-The Calendar module reads Google Calendar's private **"Secret address in iCal format"**. You can set it inside the app, with no `.env` editing:
+The Calendar module connects a Google account and lists every calendar on it. Add any of them. They are equal: each one is shown in its own color, and none is treated as the only calendar.
 
-1. Open [Google Calendar](https://calendar.google.com/) → **Settings** (gear icon).
-2. Under **Settings for my calendars**, pick the calendar.
-3. Open **Integrate calendar** and copy **Secret address in iCal format**.
-4. On the Calendar card, open the gear (Calendars) button, type a name, paste it into **Google Calendar iCal address** and press **Add calendar**.
+1. In Google Cloud Console, enable the **Google Calendar API** and create an OAuth client (Web application).
+2. On the Calendar card, open the gear. Under **Authorized redirect URIs**, add this next to the appointments callback: `http://localhost:8888/weng/app/dailyhomepage/api.php?action=google-callback`
+3. Paste the Client ID and Client secret and press **Save**, then **Connect Google Calendar**.
+4. **Add a calendar from this account** is a dropdown of every calendar on that account that is not shown yet. Choose one and press **Add calendar**. **Shown** is what the card displays. **Remove** takes one off.
 
-**Multiple calendars.** You can add up to 10 calendars. Each row in the gear panel has a color dot and a palette to pick its color, an editable name, an on/off switch to include or exclude it, and a delete button. Delete asks for **Confirm** or **Cancel** inline. The list shows each address shortened (host plus a masked secret), never the full secret. Events from all enabled calendars are merged in every view (list, 3-day grid, 2 weeks, month, and the day panel) and colored by their calendar. If one calendar fails to load, a small notice names it and the others still show. The calendar list is stored in this browser's IndexedDB and sent to `api/calendar.php` in a POST body, not in the URL. The server fetches the calendars in parallel, caches each one separately, and reports errors per calendar. A single address saved by an earlier version is migrated into the list as "My calendar".
+A secret iCal address still works as a fallback (paste it in the gear, or set `GOOGLE_CALENDAR_ICS_URL` in `.env`) when no Google account calendar is added. Those pasted calendars keep a color, an on/off switch, and a delete confirmation. A single address saved by an earlier version is migrated into that list as "My calendar".
+
+**Multiple calendars.** Events from every added calendar are merged in every view (list, 3-day grid, 2 weeks, month, and the day panel) and colored by their calendar. If one calendar fails to load, a small notice names it and the others still show.
 
 ![Calendar gear panel with two calendars](docs/screenshots/calendar-manage.png)
 

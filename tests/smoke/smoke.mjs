@@ -408,6 +408,12 @@ check('calendar: not-configured setup form, invalid URL rejected, adding a calen
   // Start clean: no calendars saved (old or new key).
   await p.evaluate(`(async () => { await window.dh.db.delete('settings', 'calendar.icsUrl'); await window.dh.db.delete('settings', 'calendar.calendars'); await window.dh.shell.refresh('calendar'); return true; })()`);
   await p.waitFor(`${inner} && ${inner}.dataset.calendar === 'not-configured'`);
+  const methods = await p.evaluate(`[...document.querySelectorAll('[data-module="calendar"] .cal-method')].map((d) => ({ id: d.dataset.method, open: d.open, title: d.querySelector('.cal-method-title').textContent, desc: d.querySelector('.cal-method-desc').textContent }))`);
+  if (methods.length !== 2 || methods.some((m) => m.open)) throw new Error('methods should start collapsed: ' + JSON.stringify(methods));
+  if (methods[0].title !== 'Connect Google Calendar' || !methods[0].desc.includes('choose calendars')) throw new Error('google card ' + JSON.stringify(methods[0]));
+  if (methods[1].title !== 'Add a calendar by ICS link' || !methods[1].desc.includes('secret iCal address')) throw new Error('ics card ' + JSON.stringify(methods[1]));
+  await p.evaluate(`document.querySelector('[data-module="calendar"] .cal-method[data-method="ics"] summary').click(), true`);
+  await p.waitFor(`document.querySelector('[data-module="calendar"] .cal-method[data-method="ics"]').open`);
   const setup = await p.evaluate(`({ input: !!document.querySelector('[data-module="calendar"] .cal-setup-form input[name="calendar-url"]'), name: !!document.querySelector('[data-module="calendar"] .cal-setup-form input[name="calendar-name"]'), save: !!document.querySelector('[data-module="calendar"] .cal-setup-form .calendar-save'), steps: document.querySelector('[data-module="calendar"]').innerText.includes('Secret address in iCal format') })`);
   if (!setup.input || !setup.name || !setup.save || !setup.steps) throw new Error('setup form missing: ' + JSON.stringify(setup));
   // Invalid URL is rejected client-side and not stored.
@@ -1804,6 +1810,49 @@ check('customize: Layout and Feature labels have an info popover', async (p) => 
   await p.waitFor(`!document.querySelector('.note-popover')`);
   await p.evaluate(`document.getElementById('customize-toggle').click(), true`);
   await p.waitFor(`!document.body.classList.contains('is-customizing')`);
+  return true;
+});
+
+check('calendar: a connected Google account lists every calendar that can be added', async (p) => {
+  await p.evaluate(`(() => {
+    const f = window.fetch;
+    let selected = ['work'];
+    const account = [
+      { id: 'work', name: 'Work', color: '#039be5', primary: false },
+      { id: 'home', name: 'Home', color: '#f6bf26', primary: true },
+      { id: 'family', name: 'Family', color: '#33b679', primary: false },
+    ];
+    const status = () => ({ ok: true, configured: true, connected: true, email: 'weng@example.com', hasSecret: true, clientId: 'test.apps.googleusercontent.com', redirectUri: 'http://localhost/cb', calendars: account, selected: account.filter((c) => selected.includes(c.id)), error: '' });
+    window.fetch = (u, o) => {
+      const url = String(u);
+      if (url.includes('api/google-calendar.php')) {
+        if (o && o.body) {
+          const body = JSON.parse(o.body);
+          if (body.add && !selected.includes(body.add)) selected.push(body.add);
+          if (body.remove) selected = selected.filter((id) => id !== body.remove);
+        }
+        return Promise.resolve(new Response(JSON.stringify(status()), { status: 200 }));
+      }
+      if (url.includes('api/calendar.php')) {
+        const body = o && o.body ? JSON.parse(o.body) : {};
+        if (body.source === 'google') {
+          return Promise.resolve(new Response(JSON.stringify({ ok: true, configured: true, source: 'google', timezone: 'America/Los_Angeles', days: [{ date: '2026-12-18', label: 'Today', weekday: 'Fri', events: [{ title: 'Dinner', location: '', allDay: false, start: '2026-12-18T18:00:00-08:00', end: '2026-12-18T19:00:00-08:00', calendarId: 'home' }] }], calendars: [{ id: 'home', ok: true }], windowStart: '2026-11-29', windowEnd: '2027-01-23', spanDays: 56 }), { status: 200 }));
+        }
+      }
+      return f(u, o);
+    };
+    return true;
+  })()`);
+  await p.evaluate(`window.dh.shell.refresh('calendar'), true`);
+  await p.waitFor(`document.querySelector('[data-module="calendar"] select.cal-google-pick')`);
+  const before = await p.evaluate(`({ label: document.querySelector('[data-module="calendar"] .cal-google-pick-form .field-label')?.textContent, options: [...document.querySelector('[data-module="calendar"] select.cal-google-pick').options].map((o) => o.textContent), shown: [...document.querySelectorAll('[data-module="calendar"] .cal-google-row .cal-google-name')].map((n) => n.textContent.trim()) })`);
+  if (before.label !== 'Add a calendar from this account') throw new Error('label ' + before.label);
+  if (JSON.stringify(before.options) !== JSON.stringify(['Home (primary)', 'Family'])) throw new Error('options ' + JSON.stringify(before.options));
+  if (!before.shown.some((n) => n.startsWith('Work'))) throw new Error('shown ' + JSON.stringify(before.shown));
+  await p.evaluate(`(() => { const f = document.querySelector('[data-module="calendar"] .cal-google-pick-form'); f.querySelector('select').value = 'home'; f.requestSubmit(); return true; })()`);
+  await p.waitFor(`!!document.querySelector('[data-module="calendar"] .cal-google-row[data-id="home"] .cal-google-remove')`);
+  const left = await p.evaluate(`[...document.querySelector('[data-module="calendar"] select.cal-google-pick').options].map((o) => o.value)`);
+  if (JSON.stringify(left) !== JSON.stringify(['family'])) throw new Error('still addable ' + JSON.stringify(left));
   return true;
 });
 
