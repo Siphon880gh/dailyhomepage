@@ -1764,3 +1764,33 @@ body:has(.shortcuts-lower-third.is-visible) .line-legend-toggle {
   0%, 80% { opacity: 1; transform: translateX(-50%); }
   100% { opacity: 0; transform: translateX(-50%); }
 }
+
+/* News: "Show all" button and the large all-news modal */
+.news-footer { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 10px; }
+.news-footer .news-pagination { margin-top: 0; flex: 1; }
+.news-footer .news-pagination[hidden] { display: flex; visibility: hidden; }
+.news-show-all { flex: none; margin-left: auto; }
+.news-show-all-count { color: var(--ink-3); font-weight: 500; }
+dialog.news-modal {
+  width: calc(100vw - 48px); height: calc(100vh - 48px); max-width: none; max-height: none; padding: 0;
+  border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--ink);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .25);
+}
+dialog.news-modal::backdrop { background: light-dark(rgba(20, 30, 26, .38), rgba(0, 0, 0, .6)); }
+.news-modal-panel { display: flex; flex-direction: column; height: 100%; }
+.news-modal-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px 12px 24px; border-bottom: 1px solid var(--line); }
+.news-modal-title { margin: 0; font-family: var(--font-display); font-size: 1.2rem; font-weight: 720; }
+.news-modal-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 24px 24px; }
+.news-modal-section { max-width: 1100px; margin: 0 auto; }
+.news-modal-section + .news-modal-section { margin-top: 22px; padding-top: 18px; border-top: 1.5px solid var(--line-strong); }
+.news-modal-heading { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: var(--text-sm); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.news-modal-count { font-weight: 600; letter-spacing: 0; color: var(--ink-3); }
+.news-modal .headlines { max-height: none; overflow: visible; }
+@media (min-width: 900px) {
+  .news-modal .headlines.has-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); column-gap: 28px; }
+}
+@media (max-width: 600px) {
+  dialog.news-modal { width: calc(100vw - 16px); height: calc(100vh - 16px); border-radius: 14px; }
+  .news-modal-head { padding-left: 16px; }
+  .news-modal-body { padding: 12px 16px 16px; }
+}

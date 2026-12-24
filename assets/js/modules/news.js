@@ -1,4 +1,4 @@
-import { h, emptyState, settingsToggle, field, icon, disclosure, openPopoverMenu, openPopover } from '../dom.js';
+import { h, emptyState, settingsToggle, field, icon, iconButton, disclosure, openPopoverMenu, openPopover } from '../dom.js';
 import { timeSince } from '../lib/visits.js';
 
 const PAGE_SIZE = 10;
@@ -79,7 +79,7 @@ function showPreview(tile, src) {
   hidePreview();
   previewEl = h('div', { class: 'news-preview', 'aria-hidden': 'true' },
     h('img', { src, alt: '', referrerpolicy: 'no-referrer' }));
-  document.body.append(previewEl);
+  (tile.closest('dialog[open]') || document.body).append(previewEl);
   const r = tile.getBoundingClientRect();
   const margin = 8;
   const w = previewEl.offsetWidth;
@@ -152,6 +152,8 @@ export default {
 
     const r = await ctx.api('api/news.php?topic=' + encodeURIComponent(topic));
     if (!r.ok) throw new Error(r.error || 'news unavailable');
+    for (const old of document.querySelectorAll('dialog.news-modal')) { old.close(); old.remove(); }
+    if (!document.querySelector('dialog[open]')) document.body.classList.remove('has-modal');
     el.append(settings);
     if (!r.items.length) { el.append(emptyState(`No headlines for "${topic}". Try a broader topic.`, 'news')); return; }
 
@@ -186,12 +188,12 @@ export default {
     const paginationEl = h('div', { class: 'news-pagination' });
     const bodyEl = h('div');
 
-    function makeNewsItem(it, isPinItem = false) {
+    function makeNewsItem(it, isPinItem = false, inModal = false) {
       const pinned = isPinItem || pins.some(p => p.link === it.link);
       const metaParts = [
         it.source,
         it.published ? timeSince(it.published, now) : '',
-        page === 'pins' ? pinExpiry(it) : '',
+        (inModal ? isPinItem : page === 'pins') ? pinExpiry(it) : '',
       ].filter(Boolean);
 
       // Pinned tiles: only the title is the link, so the rest of the tile can be clicked to see the pin type.
@@ -202,7 +204,7 @@ export default {
       };
 
       return h('li', {
-        class: [pinned && page !== 'pins' ? 'is-pinned' : '', isPinItem ? 'is-pin-tile' : ''].filter(Boolean).join(' '),
+        class: [pinned && (inModal || page !== 'pins') ? 'is-pinned' : '', isPinItem ? 'is-pin-tile' : ''].filter(Boolean).join(' '),
         title: pinInfo ? pinInfo.title + ' (click for details)' : null,
         onclick: pinInfo ? showPinType : null,
       },
@@ -263,6 +265,7 @@ export default {
       if (page === 'pins') {
         const ul = h('ul', { class: 'list headlines' }, ...pins.map(it => makeNewsItem(it, true)));
         bodyEl.replaceChildren(ul);
+        renderModal();
         return;
       }
 
@@ -277,6 +280,7 @@ export default {
       children.push(h('ul', { class: 'list headlines has-thumbs' }, ...pageItems.map(it => makeNewsItem(it))));
       if (r.stale && page === 'p1') children.push(h('p', { class: 'meta updated' }, 'Offline. Showing saved headlines.'));
       bodyEl.replaceChildren(...children);
+      renderModal();
     }
 
     function showPinMenu(it, btn, pinned) {
@@ -290,7 +294,72 @@ export default {
       })));
     }
 
-    el.append(bodyEl, paginationEl);
+
+    // "Show all" modal: every pinned story, then every headline, in a large scrollable dialog.
+    // Lives on <body> like the flashcards "Open all" modal.
+    let newsModal = null; // { dialog, body }
+    function closeNewsModal() {
+      if (!newsModal) return;
+      const { dialog } = newsModal;
+      newsModal = null;
+      dialog.close();
+      dialog.remove();
+      if (!document.querySelector('dialog[open]')) document.body.classList.remove('has-modal');
+      const opener = el.querySelector('.news-show-all');
+      if (opener) opener.focus({ preventScroll: true });
+    }
+
+    function modalSection(title, count, list) {
+      return h('section', { class: 'news-modal-section' },
+        h('h3', { class: 'news-modal-heading' }, title + ' ', h('span', { class: 'news-modal-count' }, String(count))),
+        list);
+    }
+
+    function renderModal() {
+      if (!newsModal) return;
+      const body = newsModal.body;
+      const top = body.scrollTop;
+      const focusLink = document.activeElement && body.contains(document.activeElement)
+        ? document.activeElement.closest('li')?.querySelector('a.headline, a.headline-link')?.getAttribute('href') : null;
+      const sections = [];
+      if (pins.length) {
+        sections.push(modalSection('Pinned', pins.length, h('ul', { class: 'list headlines' }, ...pins.map(it => makeNewsItem(it, true, true)))));
+      }
+      sections.push(modalSection('All news', r.items.length, h('ul', { class: 'list headlines has-thumbs' }, ...r.items.map(it => makeNewsItem(it, false, true)))));
+      body.replaceChildren(...sections);
+      body.scrollTop = top;
+      // After pinning or unpinning, keep focus on the same story's link when it is still listed.
+      if (focusLink) {
+        const link = [...body.querySelectorAll('a.headline, a.headline-link')].find(a => a.getAttribute('href') === focusLink);
+        if (link) link.focus({ preventScroll: true });
+      }
+    }
+
+    function openNewsModal() {
+      if (newsModal) return;
+      const body = h('div', { class: 'news-modal-body' });
+      const dialog = h('dialog', {
+        class: 'news-modal', 'aria-labelledby': 'news-modal-title',
+        // A click on the backdrop lands on the <dialog> itself; clicks inside land on its children.
+        onclick: (e) => { if (e.target === dialog) closeNewsModal(); },
+        oncancel: (e) => { e.preventDefault(); closeNewsModal(); },
+      },
+      h('div', { class: 'news-modal-panel' },
+        h('div', { class: 'news-modal-head' },
+          h('h2', { class: 'news-modal-title', id: 'news-modal-title' }, 'News'),
+          iconButton('x', 'Close all news', () => closeNewsModal(), 'news-modal-close')),
+        body));
+      document.body.append(dialog);
+      dialog.showModal();
+      document.body.classList.add('has-modal');
+      newsModal = { dialog, body };
+      renderModal();
+      dialog.querySelector('.news-modal-close').focus({ preventScroll: true });
+    }
+
+    const showAllBtn = h('button', { type: 'button', class: 'btn small news-show-all', 'aria-haspopup': 'dialog', onclick: openNewsModal },
+      'Show all', h('span', { class: 'news-show-all-count' }, ' (' + r.items.length + ')'));
+    el.append(bodyEl, h('div', { class: 'news-footer' }, paginationEl, showAllBtn));
     redraw();
   },
 };
