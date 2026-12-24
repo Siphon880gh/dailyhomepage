@@ -74,3 +74,65 @@ export function allSessionTiles(queue, batchCards) {
   const inBatch = new Set(batch.map((c) => c.id));
   return [...batch, ...(Array.isArray(queue) ? queue : []).filter((c) => !inBatch.has(c.id))];
 }
+
+// Due nudge: how long cards have been waiting, and when a review was last done.
+// "Due since" is the earliest due time among the cards that are due now. It comes from each card's
+// existing `due`, so it works for cards saved before this feature (new cards are due when created).
+export function dueSince(dueList) {
+  let min = Infinity;
+  for (const c of dueList || []) {
+    const d = c.due ?? 0;
+    if (Number.isFinite(d) && d < min) min = d;
+  }
+  return Number.isFinite(min) ? min : null;
+}
+
+// Whole local calendar days from `sinceMs` to `now` (due yesterday evening, seen this morning = 1 day).
+export function calendarDaysBetween(sinceMs, now = Date.now()) {
+  if (sinceMs == null || !Number.isFinite(sinceMs)) return null;
+  const a = new Date(sinceMs);
+  const b = new Date(now);
+  const start = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate());
+  const end = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate());
+  return Math.max(0, Math.round((end - start) / 86400000));
+}
+
+/** Latest review time across the given cards, or null if none was ever reviewed. */
+export function lastReviewedAt(cards) {
+  let max = null;
+  for (const c of cards || []) {
+    const t = c.lastReviewedAt;
+    if (typeof t === 'number' && Number.isFinite(t) && (max === null || t > max)) max = t;
+  }
+  return max;
+}
+
+/** "Dec 21, 4:10 PM" (adds the year when it isn't the current one), or "Never". */
+export function formatLastDone(ms, now = Date.now()) {
+  if (ms == null || !Number.isFinite(ms)) return 'Never';
+  const d = new Date(ms);
+  const opts = { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' };
+  if (d.getFullYear() !== new Date(now).getFullYear()) opts.year = 'numeric';
+  return d.toLocaleString(undefined, opts);
+}
+
+/**
+ * Nudge for when cards are due, or null when none are.
+ * dueList: the cards counted by the "# due" badge. cards: the cards whose last review counts.
+ */
+export function dueNudge(dueList, cards, now = Date.now()) {
+  if (!dueList?.length) return null;
+  const since = dueSince(dueList);
+  const days = calendarDaysBetween(since, now) ?? 0;
+  const last = lastReviewedAt(cards);
+  const dayText = days + (days === 1 ? ' day' : ' days');
+  const lastText = formatLastDone(last, now);
+  return {
+    since,
+    days,
+    lastReviewedAt: last,
+    dayText,
+    lastText,
+    text: dayText + ' since none were due · Last done: ' + lastText,
+  };
+}
