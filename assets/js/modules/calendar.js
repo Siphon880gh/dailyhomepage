@@ -30,12 +30,173 @@ function eventRow(ev, tz, colorOf = () => null) {
     h('span', { class: 'cal-title' }, h('span', {}, ev.title), ev.location ? h('span', { class: 'cal-location' }, ev.location) : null));
 }
 
+function googleUrl() {
+  const ns = new URLSearchParams(location.search).get('ns');
+  return 'api/google-calendar.php' + (ns ? '?ns=' + encodeURIComponent(ns) : '');
+}
+
+let googleNotice = '';
+let editGoogleClient = false;
+let openGoogleMethod = false;
+let openIcsMethod = false;
+
+function methodCard({ id, title, description, open, body }) {
+  const details = h('details', { class: 'cal-method', dataset: { method: id }, open: open || null },
+    h('summary', {},
+      h('span', { class: 'cal-method-copy' },
+        h('span', { class: 'cal-method-title' }, title),
+        h('span', { class: 'cal-method-desc' }, description)),
+      icon('chevronDown', 'cal-method-chevron')),
+    h('div', { class: 'cal-method-body' }, body));
+  details.addEventListener('toggle', () => {
+    if (id === 'google') openGoogleMethod = details.open;
+    if (id === 'ics') openIcsMethod = details.open;
+  });
+  return details;
+}
+function takeGcalParam() {
+  try {
+    const params = new URLSearchParams(location.search);
+    const gcal = params.get('gcal');
+    if (!gcal) return;
+    params.delete('gcal');
+    history.replaceState({}, '', location.pathname + (params.toString() ? '?' + params.toString() : '') + location.hash);
+    settingsOpen = true;
+    googleNotice = gcal === '1'
+      ? 'Google Calendar connected. Add the calendars you want to see.'
+      : gcal === 'denied'
+        ? 'Google Calendar sign-in was cancelled.'
+        : 'Could not connect Google Calendar. Try Connect again.';
+  } catch (e) { /* keep the current page */ }
+}
+
+// Controls inside the Google account card. The card itself stays collapsed until opened.
+function googleMethodBody(ctx, google) {
+  const url = googleUrl();
+  const notice = googleNotice
+    ? h('p', { class: 'notice cal-google-notice' }, googleNotice)
+    : null;
+  if (googleNotice || editGoogleClient) openGoogleMethod = true;
+  googleNotice = '';
+  const fail = (err) => h('p', { class: 'small cal-google-error', role: 'alert' }, err);
+  if (!google) return h('p', { class: 'small' }, 'Calendar account is unavailable.');
+
+  if (!google.configured || editGoogleClient) {
+    const idInput = h('input', { type: 'text', name: 'clientId', autocomplete: 'off', spellcheck: 'false', placeholder: '….apps.googleusercontent.com', value: google.clientId || '' });
+    const secretInput = h('input', { type: 'password', name: 'clientSecret', autocomplete: 'off', spellcheck: 'false', placeholder: google.hasSecret ? 'Saved · leave blank to keep it' : 'GOCSPX-…' });
+    const msg = h('p', { class: 'small cal-google-error', role: 'alert', hidden: true });
+    const redirect = google.redirectUri || '';
+    return h('div', { class: 'cal-google' },
+      notice,
+      h('p', { class: 'small' }, 'In the same Google Cloud OAuth client as appointments, add this under Authorized redirect URIs:'),
+      h('p', { class: 'cal-google-redirect' },
+        h('code', {}, redirect),
+        h('button', { type: 'button', class: 'btn small', onclick: async () => {
+          try { await navigator.clipboard.writeText(redirect); googleNotice = 'Redirect URL copied.'; ctx.refresh(); }
+          catch (e) { googleNotice = 'Copy the redirect URL from the box.'; ctx.refresh(); }
+        } }, 'Copy')),
+      h('form', { class: 'form cal-google-setup', onsubmit: async (e) => {
+        e.preventDefault();
+        msg.hidden = true;
+        try {
+          await ctx.api(url, { body: { clientId: idInput.value, clientSecret: secretInput.value } });
+          settingsOpen = true;
+          editGoogleClient = false;
+          googleNotice = 'Google Cloud client saved. Connect Google Calendar next.';
+          ctx.reload();
+        } catch (err) {
+          msg.hidden = false;
+          msg.textContent = err.message || 'Could not save the client.';
+        }
+      } },
+        field('Client ID', idInput),
+        field('Client secret', secretInput),
+        msg,
+        h('div', { class: 'form-actions' },
+          h('button', { type: 'submit', class: 'btn small primary' }, 'Save'),
+          editGoogleClient ? h('button', { type: 'button', class: 'btn small', onclick: () => { editGoogleClient = false; ctx.refresh(); } }, 'Cancel') : null)));
+  }
+
+  if (!google.connected) {
+    const base = googleUrl();
+    const connect = base + (base.includes('?') ? '&' : '?') + 'action=connect';
+    return h('div', { class: 'cal-google' },
+      notice,
+      google.error ? fail(google.error) : null,
+      h('div', { class: 'form-actions' },
+        h('a', { class: 'btn small primary', href: connect }, 'Connect Google Calendar'),
+        h('button', { type: 'button', class: 'btn small', onclick: () => { editGoogleClient = true; settingsOpen = true; ctx.refresh(); } }, 'Change Client ID')));
+  }
+
+  const selected = new Set((google.selected || []).map((c) => c.id));
+  const available = (google.calendars || []).filter((c) => c.id && !selected.has(c.id));
+  const remove = (cal) => h('li', { class: 'cal-google-row', dataset: { id: cal.id } },
+    h('span', { class: 'cal-color-dot', style: `--swatch:${cal.color || '#039be5'}` }),
+    h('span', { class: 'cal-google-name' }, cal.name, cal.primary ? h('span', { class: 'small cal-google-primary' }, ' (primary)') : null),
+    h('button', {
+      type: 'button', class: 'btn small cal-google-remove',
+      onclick: async (e) => {
+        e.currentTarget.disabled = true;
+        try {
+          await ctx.api(url, { body: { remove: cal.id } });
+          settingsOpen = true;
+          forceRefresh = true;
+          ctx.reload();
+        } catch (err) {
+          e.currentTarget.disabled = false;
+          googleNotice = err.message || 'Could not update calendars.';
+          ctx.refresh();
+        }
+      },
+    }, 'Remove'));
+  const pick = h('select', { name: 'calendarId', class: 'cal-google-pick', required: true },
+    available.map((c) => h('option', { value: c.id }, c.name + (c.primary ? ' (primary)' : ''))));
+  const addForm = available.length
+    ? h('form', { class: 'cal-google-pick-form', onsubmit: async (e) => {
+      e.preventDefault();
+      const submit = e.target.querySelector('[type="submit"]');
+      submit.disabled = true;
+      try {
+        await ctx.api(url, { body: { add: pick.value } });
+        settingsOpen = true;
+        forceRefresh = true;
+        ctx.reload();
+      } catch (err) {
+        submit.disabled = false;
+        googleNotice = err.message || 'Could not add that calendar.';
+        ctx.refresh();
+      }
+    } },
+      field('Add a calendar from this account', pick),
+      h('button', { type: 'submit', class: 'btn small primary cal-google-add' }, 'Add calendar'))
+    : h('p', { class: 'small' }, (google.calendars || []).length ? 'Every calendar on this account is already shown.' : 'No calendars on this Google account.');
+
+  return h('div', { class: 'cal-google' },
+    notice,
+    google.error ? fail(google.error) : null,
+    h('p', { class: 'cal-google-who' }, google.email ? `Connected as ${google.email}` : 'Connected'),
+    h('div', { class: 'form-actions' },
+      h('button', { type: 'button', class: 'btn small', onclick: async () => {
+        await ctx.api(url, { body: { disconnect: true } });
+        settingsOpen = true;
+        googleNotice = 'Google Calendar disconnected.';
+        forceRefresh = true;
+        ctx.reload();
+      } }, 'Disconnect'),
+      h('button', { type: 'button', class: 'btn small', onclick: () => { editGoogleClient = true; settingsOpen = true; ctx.refresh(); } }, 'Change Client ID')),
+    h('h3', { class: 'cal-manage-subtitle' }, 'Shown'),
+    (google.selected || []).length
+      ? h('ul', { class: 'cal-google-list' }, google.selected.map(remove))
+      : h('p', { class: 'small' }, 'None added yet.'),
+    addForm);
+}
+
 const instructions = () => h('ol', { class: 'small cal-setup' },
   h('li', {}, 'In Google Calendar: Settings → your calendar → Integrate calendar → copy “Secret address in iCal format”'),
   h('li', {}, 'Paste it here and Save. It is stored in this browser only.'));
 
 // Gear panel / setup: manage several calendars (name, color, enabled, delete) and add new ones.
-function calendarsPanel(ctx, calendars, { setup = false } = {}) {
+function calendarsPanel(ctx, calendars, { setup = false, google = null } = {}) {
   let confirmingId = null;
   const listEl = h('div', { class: 'cal-manage-list' });
   const persist = async (next) => {
@@ -117,8 +278,7 @@ function calendarsPanel(ctx, calendars, { setup = false } = {}) {
     settingsOpen = !setup;
     await persist([...calendars, { id: newId(), name, url, color: nextColor(calendars), enabled: true }]);
   };
-  const addForm = h('form', { class: 'form cal-add-form', onsubmit: add },
-    h('p', { class: 'cal-manage-subtitle' }, 'Add calendar'),
+  const addForm = h('form', { class: 'cal-add-form', onsubmit: add },
     field('Name', nameInput),
     field('Google Calendar iCal address', urlInput),
     instructions(),
@@ -128,9 +288,24 @@ function calendarsPanel(ctx, calendars, { setup = false } = {}) {
       h('button', { type: 'submit', class: 'btn small primary calendar-save', disabled: full }, 'Add calendar')));
   if (full) addForm.querySelector('button[type="submit"]').disabled = true;
 
+  const googleBody = googleMethodBody(ctx, google);
   return h('div', { class: 'calendar-manage' + (setup ? ' cal-setup-form' : ' settings-panel'), hidden: !setup && !settingsOpen },
-    calendars.length || !setup ? listEl : null,
-    addForm);
+    calendars.length ? listEl : null,
+    h('div', { class: 'cal-methods' },
+      methodCard({
+        id: 'google',
+        title: 'Connect Google Calendar',
+        description: 'Sign in once, then choose calendars from your account.',
+        open: openGoogleMethod,
+        body: googleBody,
+      }),
+      methodCard({
+        id: 'ics',
+        title: 'Add a calendar by ICS link',
+        description: 'Copy each calendar’s secret iCal address and paste it here.',
+        open: openIcsMethod,
+        body: addForm,
+      })));
 }
 
 function errorText(code) {
@@ -383,6 +558,16 @@ function startTimeShort(iso, tz) {
   return new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit', timeZone: tz }).format(new Date(iso)).replace(':00', '').replace(' ', '').toLowerCase();
 }
 
+async function fetchGoogle(ctx, span, force) {
+  const ns = new URLSearchParams(location.search).get('ns');
+  const path = 'api/calendar.php' + (ns ? '?ns=' + encodeURIComponent(ns) : '');
+  const key = `google|span:${span}`;
+  if (!force && rangeCache.has(key)) return rangeCache.get(key);
+  const r = await ctx.api(path, { body: { source: 'google', span, refresh: force || undefined } });
+  if (r && r.ok) rangeCache.set(key, r);
+  return r;
+}
+
 async function fetchWindow(ctx, requestList, span, force) {
   const key = `${JSON.stringify(requestList)}|span:${span}`;
   if (!force && rangeCache.has(key)) return rangeCache.get(key);
@@ -552,8 +737,12 @@ export default {
   async render(el, ctx) {
     const force = forceRefresh;
     forceRefresh = false;
+    takeGcalParam();
     const calendars = await loadCalendars(ctx.db);
+    let google = { configured: false, connected: false, calendars: [], selected: [] };
+    try { google = await ctx.api(googleUrl()); } catch (e) { google = { ...google, error: e.message }; }
     const enabled = calendars.filter((c) => c.enabled);
+    const useGoogle = !!(google.connected && (google.selected || []).length);
     // null = no calendars saved in the app: let the server use the .env fallback.
     const requestList = calendars.length ? enabled.map((c) => ({ id: c.id, url: c.url })) : null;
 
@@ -569,7 +758,7 @@ export default {
     horizonBtn.setAttribute('aria-expanded', String(windowOpen));
     horizonBtn.setAttribute('aria-controls', 'cal-window');
     const refreshPair = h('div', { class: 'cal-refresh-pair' }, refreshBtn, horizonBtn);
-    const settings = calendarsPanel(ctx, calendars);
+    const settings = calendarsPanel(ctx, calendars, { google });
     const gear = settingsToggle(settings, 'Calendar address');
     gear.classList.add('calendar-gear');
     ctx.setTools(refreshPair, gear);
@@ -588,7 +777,9 @@ export default {
 
     let r;
     try {
-      r = await fetchWindow(ctx, requestList, spanDays, force);
+      r = useGoogle
+        ? await fetchGoogle(ctx, spanDays, force)
+        : await fetchWindow(ctx, requestList, spanDays, force);
     } catch (e) {
       r = { ok: false, error: e.message };
     }
@@ -598,7 +789,7 @@ export default {
       el.dataset.calendar = 'not-configured';
       gear.hidden = true; // the setup form is already on the card
       ctx.setTools(refreshBtn, gear);
-      el.append(h('p', { class: 'cal-intro' }, 'Connect Google Calendar to see the next 3 days.'), calendarsPanel(ctx, calendars, { setup: true }));
+      el.append(h('p', { class: 'cal-intro' }, 'Choose how to add a calendar.'), calendarsPanel(ctx, calendars, { setup: true, google }));
       return;
     }
     el.append(settings);
@@ -618,7 +809,7 @@ export default {
     el.dataset.span = String(win.spanDays);
     if (windowOpen) el.append(windowNote(ctx, win));
     const tz = r.timezone || undefined;
-    const colorOf = calendarColors(calendars);
+    const colorOf = calendarColors(useGoogle ? google.selected : calendars);
     const days3 = threeDays(r.days);
     if (r.noneEnabled) {
       el.append(h('p', { class: 'cal-empty cal-none-enabled' }, 'All calendars are turned off. Turn one on in the calendar settings.'));
@@ -646,7 +837,7 @@ export default {
             : h('p', { class: 'cal-empty' }, 'No events')));
       }
     }
-    el.append(...calendarWarnings(calendars, r));
+    el.append(...calendarWarnings(useGoogle ? google.selected : calendars, r));
     if (r.stale) {
       el.append(h('p', { class: 'notice' }, icon('info'), h('span', {}, 'Couldn\'t refresh, so this is the last saved calendar.')));
     }
