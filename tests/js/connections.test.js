@@ -129,18 +129,18 @@ test('shownConnections: one pair, or every pair when the solo pair is absent', a
   assert.deepEqual(shownConnections(list, 'a', 'a'), list);
   assert.deepEqual(shownConnections(null, 'a', 'b'), []);
 });
-test('stepShownLine: arrows walk the list, and from every line they enter at the matching end', async () => {
-  const { stepShownLine } = await import('../../assets/js/lib/connections.js');
-  const list = [{ a: 'a', b: 'b' }, { a: 'c', b: 'd' }, { a: 'e', b: 'f' }];
-  assert.equal(stepShownLine(list, null, null, 1), list[0]);
-  assert.equal(stepShownLine(list, null, null, -1), list[2]);
-  assert.equal(stepShownLine(list, 'd', 'c', 1), list[2]);
-  assert.equal(stepShownLine(list, 'b', 'a', -1), list[2]);
-  assert.equal(stepShownLine(list, 'e', 'f', 1), list[0]);
-  assert.equal(stepShownLine(list, 'missing', 'nope', 1), list[0]);
-  assert.equal(stepShownLine(list, 'a', 'b', 0), null);
-  assert.equal(stepShownLine([], 'a', 'b', 1), null);
-  assert.equal(stepShownLine(null, null, null, -1), null);
+test('stepShownIndex: arrows walk the legend chains, wrap, and from every line enter at the matching end', async () => {
+  const { stepShownIndex } = await import('../../assets/js/lib/connections.js');
+  assert.equal(stepShownIndex(3, -1, 1), 0);
+  assert.equal(stepShownIndex(3, -1, -1), 2);
+  assert.equal(stepShownIndex(3, 1, 1), 2);
+  assert.equal(stepShownIndex(3, 0, -1), 2);
+  assert.equal(stepShownIndex(3, 2, 1), 0);
+  assert.equal(stepShownIndex(3, 7, 1), 0);
+  assert.equal(stepShownIndex(1, 0, 1), 0);
+  assert.equal(stepShownIndex(3, 0, 0), -1);
+  assert.equal(stepShownIndex(0, -1, 1), -1);
+  assert.equal(stepShownIndex(null, null, -1), -1);
 });
 test('connectionChains: groups linked cards across colors, in screen order, ends first for a single line', async () => {
   const { connectionChains, normalizeConnections } = await import('../../assets/js/lib/connections.js');

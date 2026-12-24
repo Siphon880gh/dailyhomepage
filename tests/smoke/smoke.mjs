@@ -1985,6 +1985,75 @@ check('news show all: "Show all" opens a large modal with pinned stories and all
   return true;
 });
 
+check('Line chains: Left/Right show one chain alone, stepping through the same chains in the same order as the bottom-right legend popover; Esc shows all', async (p) => {
+  const set = (k, v) => p.evaluate(`(async () => { await window.dh.db.setSetting(KEY, VAL); return true; })()`.replace('KEY', JSON.stringify(k)).replace('VAL', JSON.stringify(v)));
+  await set('layout', null);
+  // Three chains: links-sites, stocks-weather, news-calendar.
+  await set('layout.connections', [{ a: 'links', b: 'sites' }, { a: 'stocks', b: 'weather' }, { a: 'news', b: 'calendar' }]);
+  await p.reload();
+  await p.waitFor(`window.dh.ready && document.querySelectorAll('.conn-layer-back .conn').length === 3 && !document.querySelector('.line-legend-toggle').hidden`);
+  const press = async (key) => {
+    // The search box has focus on load, and arrows typed in a field are left alone.
+    await p.evaluate(`document.activeElement && document.activeElement.blur(), true`);
+    const code = key === 'Escape' ? 27 : key === 'ArrowLeft' ? 37 : 39;
+    await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, windowsVirtualKeyCode: code });
+    await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: code });
+    await new Promise((r) => setTimeout(r, 250));
+  };
+  if (!(await p.evaluate(`!!document.querySelector('.line-legend-popover')`))) {
+    await p.evaluate(`document.querySelector('.line-legend-toggle').click(), true`);
+    await p.waitFor(`!!document.querySelector('.line-legend-popover')`);
+  }
+  const state = async () => {
+    if (!(await p.evaluate(`!!document.querySelector('.line-legend-popover')`))) {
+      await p.evaluate(`document.querySelector('.line-legend-toggle').click(), true`);
+      await p.waitFor(`!!document.querySelector('.line-legend-popover')`);
+    }
+    return p.evaluate(`(() => ({
+    chains: [...document.querySelectorAll('.line-legend-popover .line-legend-chain')].map((r) => r.dataset.chain),
+    solo: [...document.querySelectorAll('.line-legend-popover .line-legend-chain.is-solo')].map((r) => r.dataset.chain),
+    drawn: [...document.querySelectorAll('.conn-layer-back .conn')].map((g) => [g.dataset.a, g.dataset.b].sort().join('|')).sort(),
+    live: document.getElementById('line-solo-status')?.textContent || '',
+    btn: document.querySelector('.line-legend-toggle').getAttribute('aria-label'),
+  }))()`);
+  };
+  const expectChain = async (label, s, want) => {
+    if (s.solo.length !== 1 || s.solo[0] !== want) throw new Error(label + ': solo ' + JSON.stringify(s.solo) + ', want ' + want);
+    const ids = want.split('|');
+    const inChain = (pair) => pair.split('|').every((id) => ids.includes(id));
+    if (!s.drawn.length || !s.drawn.every(inChain)) throw new Error(label + ': drawn ' + JSON.stringify(s.drawn) + ' not only in ' + want);
+    if (!/^Showing only /.test(s.live)) throw new Error(label + ': announcement ' + JSON.stringify(s.live));
+  };
+  let s = await state();
+  if (s.chains.length !== 3 || s.solo.length) throw new Error('initial: ' + JSON.stringify(s));
+  const [c0, c1, c2] = s.chains;
+  const steps = [];
+  await press('ArrowRight'); s = await state(); await expectChain('Right from all', s, c0); steps.push(s.solo[0]);
+  await press('ArrowRight'); s = await state(); await expectChain('Right to second', s, c1); steps.push(s.solo[0]);
+  await press('ArrowRight'); s = await state(); await expectChain('Right to third', s, c2); steps.push(s.solo[0]);
+  await press('ArrowRight'); s = await state(); await expectChain('Right wraps to first', s, c0);
+  await press('ArrowLeft'); s = await state(); await expectChain('Left wraps to last', s, c2);
+  await press('Escape'); // while the legend popover is open, Esc first closes the popover
+  if (await p.evaluate(`!!document.querySelector('.line-legend-popover')`)) throw new Error('Esc did not close the legend popover');
+  await press('Escape'); s = await state();
+  if (s.solo.length || s.drawn.length !== 3) throw new Error('Esc did not show all: ' + JSON.stringify(s));
+  await press('ArrowLeft'); s = await state(); await expectChain('Left from all', s, c2);
+  // Clicking the active chain's Only button in the popover shows all again.
+  await p.evaluate(`[...document.querySelectorAll('.line-legend-popover .line-legend-chain.is-solo .line-legend-only')][0].click(), true`);
+  await new Promise((r) => setTimeout(r, 250));
+  s = await state();
+  if (s.solo.length || s.drawn.length !== 3) throw new Error('clicking the active chain did not show all: ' + JSON.stringify(s));
+  // Clicking a chain's Only button, then Right, continues from that chain.
+  await p.evaluate(`document.querySelectorAll('.line-legend-popover .line-legend-chain .line-legend-only')[0].click(), true`);
+  await new Promise((r) => setTimeout(r, 250));
+  await press('ArrowRight'); s = await state(); await expectChain('Right after picking the first chain', s, c1);
+  await press('Escape');
+  await p.evaluate(`document.querySelector('.line-legend-popover') ? document.querySelector('.line-legend-toggle').click() : null, true`);
+  await set('layout.connections', []);
+  await p.reload();
+  return 'order ' + s.chains.join(', ') + '; Right ' + steps.join(' -> ');
+});
+
 // @checks-end
 
 const p = await launch();
