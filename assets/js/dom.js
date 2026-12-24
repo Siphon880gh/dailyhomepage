@@ -137,7 +137,8 @@ export function openPopoverMenu(trigger, items) {
       onclick: () => { if (!item.disabled) item.onclick?.(); close(); },
     }, item.label)));
 
-  document.body.append(menu);
+  // Inside an open modal <dialog>, append there so the menu shows above it (dialogs sit in the top layer).
+  (trigger.closest('dialog[open]') || document.body).append(menu);
   const rect = trigger.getBoundingClientRect();
   menu.style.top = (rect.bottom + 6) + 'px';
   menu.style.right = (window.innerWidth - rect.right) + 'px';
@@ -182,7 +183,8 @@ export function openPopover(trigger, content, { label = '', className = '', poin
   // One popover at a time, unless this one is stacked on the one already open.
   if (!nested) while (popoverStack.length) popoverStack[popoverStack.length - 1](false);
   const pop = h('div', { class: 'popover' + (className ? ' ' + className : ''), role: 'dialog', 'aria-label': label || null, tabindex: '-1' }, content);
-  document.body.append(pop);
+  // Inside an open modal <dialog>, append there so the popover shows above it (dialogs sit in the top layer).
+  (trigger.closest('dialog[open]') || document.body).append(pop);
   // `point` ({ x, y } in viewport px) anchors at a click spot instead of under the whole trigger.
   const r0 = trigger.getBoundingClientRect();
   const offset = point ? { x: point.x - r0.left, y: point.y - r0.top } : null;
