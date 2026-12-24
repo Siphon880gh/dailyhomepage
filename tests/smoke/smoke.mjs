@@ -473,6 +473,83 @@ check('expand toggle: card expanded in Customize stays full row outside it and a
   return true;
 });
 
+check('Esc restores: expanding a module shows a brief Esc flag below the collapse icon; Escape collapses the most recently expanded module, unless a popover is open', async (p) => {
+  const pressEsc = async () => {
+    await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  };
+  const expanded = (id) => 'document.querySelector(\'[data-module="' + id + '"]\').classList.contains(\'expanded\')';
+  const clickToggle = (id) => p.evaluate('document.querySelector(\'[data-module="' + id + '"] .expand-toggle\').click(), true');
+  await setCustomize(p, false);
+  try {
+    await clickToggle('weather');
+    await p.waitFor(expanded('weather'));
+    await p.waitFor('!!document.querySelector(\'[data-module="weather"] > .esc-restore-flag\')');
+    await new Promise((r) => setTimeout(r, 450));
+    const f = await p.evaluate(`(() => {
+      const card = document.querySelector('[data-module="weather"]');
+      const flag = card.querySelector(':scope > .esc-restore-flag');
+      const btn = card.querySelector(':scope > .card-head > .expand-toggle').getBoundingClientRect();
+      const fr = flag.getBoundingClientRect();
+      const cs = getComputedStyle(flag);
+      return { text: flag.textContent.trim(), position: cs.position, pointerEvents: cs.pointerEvents, opacity: +cs.opacity,
+        // Tucked just under the icon, and ending above the card body so it never covers content.
+        below: fr.top < btn.bottom && fr.top > btn.top + btn.height / 2,
+        aboveBody: fr.bottom <= card.querySelector('.card-body').getBoundingClientRect().top + 1,
+        centered: Math.abs((fr.left + fr.right) / 2 - (btn.left + btn.right) / 2) < 3 || Math.abs(fr.right - card.getBoundingClientRect().right) < 12 };
+    })()`);
+    if (f.text !== 'Esc' || f.position !== 'absolute' || f.pointerEvents !== 'none' || !f.below || !f.aboveBody || !f.centered || f.opacity < 0.9) throw new Error('flag: ' + JSON.stringify(f));
+    await p.waitFor('!document.querySelector(\'.esc-restore-flag\')', 5000);
+
+    // A second expansion: Escape restores only the most recent one first.
+    await clickToggle('calendar');
+    await p.waitFor(expanded('calendar'));
+    await p.evaluate('document.activeElement?.blur(), true');
+
+    // An open popover takes Escape first; the expanded module stays expanded.
+    await p.evaluate('document.querySelector(\'.theme-trigger\').click(), true');
+    await p.waitFor('!!document.querySelector(\'.theme-popover\')');
+    await pressEsc();
+    await p.waitFor('!document.querySelector(\'.theme-popover\')');
+    if (!(await p.evaluate(expanded('calendar'))) || !(await p.evaluate(expanded('weather')))) throw new Error('Escape closed the popover but also collapsed a module');
+
+    await pressEsc();
+    await p.waitFor('!(' + expanded('calendar') + ')');
+    if (!(await p.evaluate(expanded('weather')))) throw new Error('Escape collapsed the earlier module before the most recent one');
+    await pressEsc();
+    await p.waitFor('!(' + expanded('weather') + ')');
+
+    // Typing in a field keeps Escape for the field.
+    await clickToggle('weather');
+    await p.waitFor(expanded('weather'));
+    const typed = await p.evaluate(`(() => { const i = document.querySelector('input[type="search"], input[type="text"]'); if (!i) return false; i.focus(); return document.activeElement === i; })()`);
+    if (typed) {
+      await pressEsc();
+      await new Promise((r) => setTimeout(r, 300));
+      if (!(await p.evaluate(expanded('weather')))) throw new Error('Escape collapsed the module while typing in a field');
+      await p.evaluate('document.activeElement?.blur(), true');
+    }
+    await pressEsc();
+    await p.waitFor('!(' + expanded('weather') + ')');
+
+    // A module expanded before a reload is not "recently expanded": Escape leaves it alone.
+    await clickToggle('weather');
+    await p.waitFor(expanded('weather'));
+    await new Promise((r) => setTimeout(r, 400));
+    await p.reload();
+    await p.waitFor('!!document.querySelector(\'[data-module="weather"]\') && ' + expanded('weather'));
+    await pressEsc();
+    await new Promise((r) => setTimeout(r, 300));
+    if (!(await p.evaluate(expanded('weather')))) throw new Error('Escape collapsed a module that was expanded before the reload');
+  } finally {
+    for (const id of ['weather', 'calendar']) {
+      if (await p.evaluate(expanded(id))) { await clickToggle(id); await p.waitFor('!(' + expanded(id) + ')'); }
+    }
+    await p.evaluate('document.activeElement?.blur(), true');
+  }
+  return true;
+});
+
 check('expanded Weather: next-24-hours strip (Now first, equal columns, trend line) and 7-day rows with range bars; compact card keeps 3 days', async (p) => {
   await p.waitFor(`['ready','error'].includes(document.querySelector('[data-module="weather"]').dataset.state)`, 20000);
   await p.evaluate(`document.querySelector('[data-module="weather"] .expand-toggle').click(), true`);
