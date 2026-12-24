@@ -278,6 +278,7 @@ async function main() {
   });
 
   async function resetLayout() {
+    recentlyExpanded.length = 0;
     connections = [];
     db.setSetting('layout.connections', connections);
     lineLegend = {};
@@ -327,12 +328,90 @@ async function main() {
         h('div', { class: 'row' }, button('Reset layout', () => update(defaultLayout(allModules)), 'btn primary', 'reset')))));
   }
 
-  async function toggleCardExpand(id) {
+  // Modules the user expanded this visit, most recent last. Escape collapses the most recent one.
+  // Only user expansions count: modules that were already expanded on load stay as they are.
+  const recentlyExpanded = [];
+  const forgetExpanded = (id) => { const i = recentlyExpanded.lastIndexOf(id); if (i >= 0) recentlyExpanded.splice(i, 1); };
+
+  async function toggleCardExpand(id, { byEscape = false } = {}) {
+    const wasExpanded = !!layout.find((x) => x.id === id)?.expanded;
     layout = toggleExpanded(layout, id);
     await db.setSetting('layout', layout);
     const item = layout.find((x) => x.id === id);
-    flipCards(grid, () => { shell.setExpanded(id, !!(item && item.expanded)); settle(); });
+    const expanded = !!(item && item.expanded);
+    flipCards(grid, () => { shell.setExpanded(id, expanded); settle(); });
+    forgetExpanded(id);
+    if (expanded && !wasExpanded) {
+      recentlyExpanded.push(id);
+      showEscFlag(id);
+    } else {
+      removeEscFlag(id);
+      // After Escape restores a module, keep keyboard focus on its expand button.
+      if (byEscape) shell.cards.get(id)?.querySelector(':scope > .card-head > .expand-toggle')?.focus({ preventScroll: true });
+    }
   }
+
+  // Brief "Esc" keycap below the collapse icon, hinting that Escape restores the module.
+  const ESC_FLAG_MS = 2200;
+  function removeEscFlag(id) {
+    shell.cards.get(id)?.querySelector(':scope > .esc-restore-flag')?.remove();
+  }
+  function showEscFlag(id) {
+    const card = shell.cards.get(id);
+    const btn = card?.querySelector(':scope > .card-head > .expand-toggle');
+    removeEscFlag(id);
+    if (!btn) return;
+    const flag = h('span', { class: 'esc-restore-flag', 'aria-hidden': 'true' }, h('kbd', {}, 'Esc'));
+    card.append(flag);
+    const place = () => {
+      if (!flag.isConnected || !btn.isConnected) return;
+      const cr = card.getBoundingClientRect();
+      const br = btn.getBoundingClientRect();
+      // Centered under the collapse icon, kept inside the card's right edge.
+      const half = flag.offsetWidth / 2;
+      const center = br.left - cr.left + br.width / 2;
+      flag.style.left = Math.min(Math.max(center, half + 6), cr.width - half - 6) + 'px';
+      // Tuck it up against the icon: start inside the button's bottom padding so the flag stays in the
+      // header's gap and doesn't drop onto the card's content.
+      flag.style.top = (br.bottom - cr.top - 12) + 'px';
+    };
+    place();
+    // The card may still be resizing to the full row; follow the icon while the flag is shown.
+    const ro = new ResizeObserver(place);
+    ro.observe(card);
+    ro.observe(btn);
+    const done = () => { ro.disconnect(); flag.remove(); };
+    flag.addEventListener('animationend', done);
+    setTimeout(done, ESC_FLAG_MS + 800);
+  }
+
+  // Escape belongs to whatever is open or focused first: popovers, menus, dialogs, text fields,
+  // a flashcard review, an open calendar day, a selected or soloed connection line, a drag.
+  const escapeTakenElsewhere = (e) => {
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return true;
+    const t = e.target instanceof Element ? e.target : document.activeElement;
+    const typing = (el) => !!(el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)));
+    if (typing(t) || typing(document.activeElement)) return true;
+    return !!document.querySelector([
+      'dialog[open]', '.popover', '.popover-menu', '.review-display-menu:not([hidden])',
+      '.card.is-flash-review', '.end-session', '.cal-day-panel',
+      '.conn.is-selected', '.conn-delete', '.card.is-chain-faded', '.is-dragging', '.is-connecting',
+    ].join(', '));
+  };
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !recentlyExpanded.length || escapeTakenElsewhere(e)) return;
+    // Drop entries that were collapsed, hidden or removed since.
+    let id = null;
+    while (recentlyExpanded.length) {
+      const cand = recentlyExpanded[recentlyExpanded.length - 1];
+      const item = layout.find((x) => x.id === cand);
+      if (item && item.expanded && !item.hidden && shell.cards.get(cand)) { id = cand; break; }
+      recentlyExpanded.pop();
+    }
+    if (!id) return;
+    e.preventDefault();
+    toggleCardExpand(id, { byEscape: true });
+  });
 
   toggleBtn.addEventListener('click', () => { customizing = !customizing; draw(); });
   draw();
