@@ -1763,7 +1763,7 @@ check('flashcards nudge: while cards are due, shows days since none were due and
     await setCards('due');
     await p.waitFor(`document.getElementById('due-count').dataset.count === '2' && !!document.querySelector('${fc} .due-nudge')`);
     const dueText = await p.evaluate(`document.querySelector('${fc} .due-nudge').textContent.trim()`);
-    if (!dueText.startsWith('3 days since none were due · Last done: ') || dueText.endsWith('Never')) throw new Error('nudge text: ' + dueText);
+    if (!/^3 days since none were due\s*Last done: /.test(dueText) || dueText.endsWith('Never') || dueText.includes('null')) throw new Error('nudge text: ' + dueText);
     await setCards('none');
     await p.waitFor(`document.getElementById('due-count').dataset.count === '0' && !!document.querySelector('${fc} .caught-up')`);
     if (await p.evaluate(`!!document.querySelector('${fc} .due-nudge')`)) throw new Error('nudge still shown with nothing due');
