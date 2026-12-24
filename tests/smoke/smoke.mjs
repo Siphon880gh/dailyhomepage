@@ -1730,6 +1730,50 @@ check('customize: Layout and Feature labels have an info popover', async (p) => 
   return true;
 });
 
+check('flashcards nudge: while cards are due, shows days since none were due and the last review time; hidden once nothing is due', async (p) => {
+  const fc = '[data-module="flashcards"]';
+  await p.evaluate(`document.querySelector('${fc} .end-session')?.click(), true`);
+  const saved = await p.evaluate(`(async () => (await window.dh.db.getAll('cards')).map((c) => ({ id: c.id, due: c.due ?? null, lastReviewedAt: c.lastReviewedAt ?? null })))()`);
+  const setCards = async (mode) => p.evaluate(`(async () => {
+    const db = window.dh.db, D = 86400000, now = Date.now();
+    const saved = ${JSON.stringify(saved)};
+    const decks = await db.getAll('decks');
+    const archived = decks.find((d) => d.name === 'Archived')?.id;
+    const cards = await db.getAll('cards');
+    let i = 0;
+    for (const c of cards) {
+      const orig = saved.find((s) => s.id === c.id);
+      if (orig) { c.due = orig.due; c.lastReviewedAt = orig.lastReviewedAt; }
+      if (${JSON.stringify(mode)} !== 'restore' && c.deckId !== archived) {
+        if (${JSON.stringify(mode)} === 'due') {
+          // Oldest due card became due 3 days ago; last review was 5 days ago.
+          c.due = i === 0 ? now - 3 * D - 3600000 : i === 1 ? now - D : now + 10 * D;
+          c.lastReviewedAt = i === 2 ? now - 5 * D : null;
+        } else {
+          c.due = now + 10 * D;
+        }
+        i++;
+      }
+      await db.put('cards', c);
+    }
+    await window.dh.shell.refresh('flashcards');
+    return i;
+  })()`);
+  try {
+    await setCards('due');
+    await p.waitFor(`document.getElementById('due-count').dataset.count === '2' && !!document.querySelector('${fc} .due-nudge')`);
+    const dueText = await p.evaluate(`document.querySelector('${fc} .due-nudge').textContent.trim()`);
+    if (!dueText.startsWith('3 days since none were due · Last done: ') || dueText.endsWith('Never')) throw new Error('nudge text: ' + dueText);
+    await setCards('none');
+    await p.waitFor(`document.getElementById('due-count').dataset.count === '0' && !!document.querySelector('${fc} .caught-up')`);
+    if (await p.evaluate(`!!document.querySelector('${fc} .due-nudge')`)) throw new Error('nudge still shown with nothing due');
+  } finally {
+    await setCards('restore');
+    await p.waitFor(`!!document.querySelector('${fc} .deck-list')`);
+  }
+  return true;
+});
+
 // @checks-end
 
 const p = await launch();
