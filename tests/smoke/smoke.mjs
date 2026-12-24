@@ -1851,6 +1851,91 @@ check('flashcards nudge: while cards are due, shows days since none were due and
   return true;
 });
 
+// News: "Show all" opens a large modal with the pinned stories and every headline; pinning stays in sync with the card
+check('news show all: "Show all" opens a large modal with pinned stories and all news; pin/unpin syncs with the card; Esc and the close button close it', async (p) => {
+  const now = Date.now();
+  const items = Array.from({ length: 24 }, (_, i) => ({ title: 'Example headline ' + (i + 1), link: 'https://news.google.com/rss/articles/showall-' + i, source: 'Example', published: now - i * 3600000, image: null, sourceIcon: null }));
+  const pins = [
+    { title: 'Pinned example story', link: 'https://news.google.com/rss/articles/showall-pin', source: 'Example', published: now, pinnedAt: now, pinnedUntil: null },
+    { title: 'Example headline 3', link: items[2].link, source: 'Example', published: now, pinnedAt: now, pinnedUntil: now + 20 * 3600000 },
+  ];
+  const esc = async () => {
+    await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  };
+  const N = '[data-module="news"]';
+  const D = 'dialog.news-modal';
+  const storedPins = async () => p.evaluate(`JSON.parse(localStorage.getItem('dh.news.pins') || '[]').length`);
+  try {
+    await p.evaluate(`(() => {
+      const f = window.__newsFetch || window.fetch;
+      window.__newsFetch = f;
+      window.fetch = (u, o) => String(u).includes('api/news.php')
+        ? Promise.resolve(new Response(JSON.stringify({ ok: true, topic: '', items: ${JSON.stringify(items)} }), { status: 200 }))
+        : f(u, o);
+      localStorage.setItem('dh.news.pins', ${JSON.stringify(JSON.stringify(pins))});
+      window.dh.shell.refresh('news');
+      return true;
+    })()`);
+    await p.waitFor(`!!document.querySelector('${N} .news-show-all')`, 20000);
+    const btn = await p.evaluate(`document.querySelector('${N} .news-show-all').textContent.trim()`);
+    if (btn !== 'Show all (24)') throw new Error('button label: ' + btn);
+
+    await p.evaluate(`document.querySelector('${N} .news-show-all').click(), true`);
+    await p.waitFor(`!!document.querySelector('${D}[open]')`);
+    const m = await p.evaluate(`(() => {
+      const d = document.querySelector('${D}'); const b = d.getBoundingClientRect();
+      return {
+        wRatio: b.width / innerWidth, hRatio: b.height / innerHeight,
+        headings: [...d.querySelectorAll('.news-modal-heading')].map((x) => x.textContent.trim()),
+        pinned: [...d.querySelectorAll('.news-modal-section:first-child .is-pin-tile .headline-title')].map((x) => x.textContent),
+        all: d.querySelectorAll('.has-thumbs > li').length,
+        highlighted: [...d.querySelectorAll('.has-thumbs > li.is-pinned .headline-title')].map((x) => x.textContent),
+        focusClose: document.activeElement.classList.contains('news-modal-close'),
+        lock: document.body.classList.contains('has-modal'),
+        scrollable: ['auto', 'scroll'].includes(getComputedStyle(d.querySelector('.news-modal-body')).overflowY),
+      };
+    })()`);
+    if (!(m.wRatio > 0.85 && m.hRatio > 0.85)) throw new Error('modal not large: ' + JSON.stringify(m));
+    if (JSON.stringify(m.headings) !== JSON.stringify(['Pinned 2', 'All news 24'])) throw new Error('sections: ' + JSON.stringify(m.headings));
+    if (JSON.stringify(m.pinned) !== JSON.stringify(['Pinned example story', 'Example headline 3'])) throw new Error('pinned: ' + JSON.stringify(m.pinned));
+    if (m.all !== 24) throw new Error('all news count: ' + m.all);
+    if (JSON.stringify(m.highlighted) !== JSON.stringify(['Example headline 3'])) throw new Error('pinned highlight in all news: ' + JSON.stringify(m.highlighted));
+    if (!m.focusClose || !m.lock || !m.scrollable) throw new Error('modal state: ' + JSON.stringify(m));
+
+    // Pin a story from inside the modal: the modal's Pinned section and the card both update.
+    await p.evaluate(`[...document.querySelectorAll('${D} .has-thumbs > li')].find((li) => li.querySelector('.headline-title').textContent === 'Example headline 5').querySelector('.pin-btn').click(), true`);
+    await p.waitFor(`!!document.querySelector('${D} .popover-menu')`);
+    await p.evaluate(`[...document.querySelectorAll('${D} .popover-menu [role="menuitem"]')].find((b) => b.textContent === 'Pin permanently').click(), true`);
+    await p.waitFor(`document.querySelectorAll('${D} .is-pin-tile').length === 3`);
+    if ((await storedPins()) !== 3) throw new Error('pin not stored');
+    if (!(await p.evaluate(`[...document.querySelectorAll('${N} .is-pin-tile .headline-title')].some((x) => x.textContent === 'Example headline 5') || [...document.querySelectorAll('${N} .news-page-btn')].some((b) => b.textContent === 'Pins 3')`))) throw new Error('card did not pick up the pin');
+
+    // Unpin it again from the modal's pinned tile.
+    await p.evaluate(`[...document.querySelectorAll('${D} .is-pin-tile')].find((li) => li.querySelector('.headline-title').textContent === 'Example headline 5').querySelector('.pin-btn').click(), true`);
+    await p.waitFor(`!!document.querySelector('${D} .pin-type-popover .pin-pop-unpin')`);
+    await p.evaluate(`document.querySelector('${D} .pin-type-popover .pin-pop-unpin').click(), true`);
+    await p.waitFor(`document.querySelectorAll('${D} .is-pin-tile').length === 2`);
+    if ((await storedPins()) !== 2) throw new Error('unpin not stored');
+
+    // Escape closes the modal and returns focus to "Show all".
+    await esc();
+    await p.waitFor(`!document.querySelector('${D}')`);
+    const after = await p.evaluate(`({ lock: document.body.classList.contains('has-modal'), focus: document.activeElement.classList.contains('news-show-all') })`);
+    if (after.lock || !after.focus) throw new Error('after Esc: ' + JSON.stringify(after));
+
+    // The close button closes it too.
+    await p.evaluate(`document.querySelector('${N} .news-show-all').click(), true`);
+    await p.waitFor(`!!document.querySelector('${D}[open]')`);
+    await p.evaluate(`document.querySelector('${D} .news-modal-close').click(), true`);
+    await p.waitFor(`!document.querySelector('${D}')`);
+    if (await p.evaluate(`document.body.classList.contains('has-modal')`)) throw new Error('scroll lock left after close button');
+  } finally {
+    await p.evaluate(`(() => { if (window.__newsFetch) { window.fetch = window.__newsFetch; delete window.__newsFetch; } localStorage.removeItem('dh.news.pins'); document.querySelector('${D} .news-modal-close')?.click(); window.dh.shell.refresh('news'); return true; })()`);
+  }
+  return true;
+});
+
 // @checks-end
 
 const p = await launch();
