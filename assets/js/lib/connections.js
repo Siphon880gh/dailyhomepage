@@ -357,16 +357,13 @@ export function shownConnections(list, soloA = null, soloB = null) {
   return matches.length ? matches : all;
 }
 
-// The line Left/Right should show alone. step 1 moves forward, -1 backward, wrapping.
-// With no current pair, forward starts at the first line and backward at the last.
-// An unknown current pair is treated the same as showing every line.
-export function stepShownLine(list, currentA = null, currentB = null, step = 1) {
-  const all = (Array.isArray(list) ? list : []).filter((c) => c && typeof c.a === 'string' && typeof c.b === 'string' && c.a !== c.b);
-  if (!all.length || (step !== 1 && step !== -1)) return null;
-  const cur = typeof currentA === 'string' && typeof currentB === 'string' && currentA !== currentB ? keyOf(currentA, currentB) : '';
-  const i = cur ? all.findIndex((c) => keyOf(c.a, c.b) === cur) : -1;
-  const start = i >= 0 ? i : (step > 0 ? -1 : 0);
-  return all[(start + step + all.length) % all.length];
+// The chain Left/Right should show alone, as an index into the legend's list of chains.
+// step 1 moves forward, -1 backward, wrapping. With no current chain (currentIndex -1),
+// forward starts at the first chain and backward at the last.
+export function stepShownIndex(length, currentIndex = -1, step = 1) {
+  if (!Number.isInteger(length) || length <= 0 || (step !== 1 && step !== -1)) return -1;
+  const i = Number.isInteger(currentIndex) && currentIndex >= 0 && currentIndex < length ? currentIndex : (step > 0 ? -1 : 0);
+  return (i + step + length) % length;
 }
 
 /**

@@ -4,7 +4,7 @@
 // a "Connect…" picker for keyboard use, and clicking a line selects it for deletion.
 import { h, icon, openPopoverMenu, openPopover } from './dom.js';
 import { routeAround, roundedPath, pointsToPath, addConnection, removeConnection, hasConnection,
-  LINE_COLORS, colorOf, setConnectionColor, recolorConnections, setLegendName, moveLegendName, connectionChains, stepShownLine, LEGEND_NAME_MAX } from './lib/connections.js';
+  LINE_COLORS, colorOf, setConnectionColor, recolorConnections, setLegendName, moveLegendName, connectionChains, stepShownIndex, LEGEND_NAME_MAX } from './lib/connections.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const SIDES = ['top', 'right', 'bottom', 'left'];
@@ -26,12 +26,11 @@ export function createConnections({ grid, getConnections, setConnections, isCust
 
   let selected = null; // key 'a|b' of the selected line
   let solo = null; // module id in the only chain to draw (other cards fade out); null draws every line
-  let soloLine = null; // one connection to draw alone; null draws the chain filter, or every line
   let closeColor = null; // color palette popped over a chain bubble
   let highlight = null; // { key }, { color } or { keys }: emphasize matching lines (hovering a Lines panel row or a legend chain)
   const bar = document.getElementById('customize-bar');
   // Legend editor: a floating button at the bottom right, shown whenever a line is on screen.
-  // The popover renames colors, recolors each line, and shows one line or all of them.
+  // The popover renames colors, recolors each line, and shows one chain or all of them.
   const legendEl = h('div', { class: 'line-legend' });
   const legendBtn = h('button', {
     type: 'button', class: 'btn line-legend-toggle', 'aria-haspopup': 'dialog', 'aria-expanded': 'false',
@@ -87,15 +86,13 @@ export function createConnections({ grid, getConnections, setConnections, isCust
     const hitFrag = document.createDocumentFragment();
     let selectedMid = null;
     syncSolo();
-    const line = activeLine();
-    if (soloLine && !line) soloLine = null;
-    const chain = line ? null : soloChain();
+    const chain = soloChain();
     for (const card of cards()) {
       const id = card.dataset.module;
-      const faded = line ? id !== line.a && id !== line.b : !!chain && !chain.ids.includes(id);
+      const faded = !!chain && !chain.ids.includes(id);
       card.classList.toggle('is-chain-faded', faded);
     }
-    const drawing = line ? [line] : (chain ? chain.connections : getConnections());
+    const drawing = chain ? chain.connections : getConnections();
     for (const c of drawing) {
       const a = cardOf(c.a); const b = cardOf(c.b);
       if (!a || !b || a.classList.contains('drag-placeholder') || b.classList.contains('drag-placeholder')) continue;
@@ -105,13 +102,13 @@ export function createConnections({ grid, getConnections, setConnections, isCust
       const d = roundedPath(route.points);
       const color = colorOf(c);
       const lit = highlight && (highlight.key === k || highlight.color === color || !!highlight.keys?.has(k));
-      const cls = 'conn' + (customizing && selected === k ? ' is-selected' : '') + (lit ? ' is-highlight' : '') + (highlight && !lit && !solo && !line ? ' is-dim' : '');
+      const cls = 'conn' + (customizing && selected === k ? ' is-selected' : '') + (lit ? ' is-highlight' : '') + (highlight && !lit && !solo ? ' is-dim' : '');
       const colorStyle = 'stroke: var(--line-' + color + ')';
       const g = svgEl('g', { class: cls, 'data-a': c.a, 'data-b': c.b, 'data-kind': route.kind, 'data-color': color, 'data-points': JSON.stringify(route.points) });
       g.append(svgEl('path', { class: 'conn-line', d, style: colorStyle }));
       frag.append(g);
       // End dots live in the top layer so the cards (above the stroke layer) don't clip them in half.
-      const eg = svgEl('g', { class: 'conn-ends' + (lit ? ' is-highlight' : '') + (highlight && !lit && !solo && !line ? ' is-dim' : ''), 'data-color': color, 'aria-hidden': 'true' });
+      const eg = svgEl('g', { class: 'conn-ends' + (lit ? ' is-highlight' : '') + (highlight && !lit && !solo ? ' is-dim' : ''), 'data-color': color, 'aria-hidden': 'true' });
       for (const p of [route.points[0], route.points[route.points.length - 1]]) eg.append(svgEl('circle', { class: 'conn-end', cx: p.x, cy: p.y, r: 4, style: 'fill: var(--line-' + color + ')' }));
       hitFrag.append(eg);
       if (customizing) {
@@ -281,7 +278,7 @@ export function createConnections({ grid, getConnections, setConnections, isCust
       if (drag) { endDrag(); return; }
       if (e.defaultPrevented || typingTarget(e.target)) return;
       if (selected) { selected = null; schedule(); return; }
-      if (solo || soloLine) { e.preventDefault(); showAllLines(); }
+      if (solo) { e.preventDefault(); showAllLines(); }
       return;
     }
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
@@ -289,9 +286,9 @@ export function createConnections({ grid, getConnections, setConnections, isCust
     if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     const pop = document.querySelector('.popover, .popover-menu');
     if (pop && !pop.classList.contains('line-legend-popover')) return;
-    if (!orderedLines().length) return;
+    if (!chains().length) return;
     e.preventDefault();
-    cycleLine(e.key === 'ArrowRight' ? 1 : -1);
+    cycleChain(e.key === 'ArrowRight' ? 1 : -1);
   });
 
   // --- keep lines in place as the layout changes ---
@@ -318,22 +315,6 @@ export function createConnections({ grid, getConnections, setConnections, isCust
   function syncSolo() {
     if (solo && !soloChain()) solo = null;
   }
-  // Screen order: each chain, then the lines inside it. Hidden cards are already gone.
-  function orderedLines() {
-    const vis = new Set(visibleConnections().map((c) => key(c.a, c.b)));
-    const out = [];
-    const seen = new Set();
-    for (const ch of chains()) {
-      for (const c of ch.connections) {
-        const k = key(c.a, c.b);
-        if (!vis.has(k) || seen.has(k)) continue;
-        seen.add(k);
-        out.push(c);
-      }
-    }
-    return out;
-  }
-  const activeLine = () => (soloLine && orderedLines().find((c) => key(c.a, c.b) === key(soloLine.a, soloLine.b))) || null;
   function announceLines(text) {
     let live = document.getElementById('line-solo-status');
     if (!live) {
@@ -378,25 +359,25 @@ export function createConnections({ grid, getConnections, setConnections, isCust
     window.scrollBy({ left: dx, top: dy, behavior: reduce ? 'auto' : 'smooth' });
   }
   function showAllLines() {
-    if (!solo && !soloLine) return;
+    if (!solo) return;
     solo = null;
-    soloLine = null;
     announceLines('Showing all lines');
     draw();
     drawLegend();
   }
-  function cycleLine(step) {
-    const list = orderedLines();
+  // Left/Right: show one chain alone, stepping through the chains in the same order as the legend popover.
+  function cycleChain(step) {
+    const list = chains();
     if (!list.length) return;
-    const cur = activeLine();
-    const next = stepShownLine(list, cur && cur.a, cur && cur.b, step);
-    if (!next) return;
-    solo = null;
-    soloLine = next;
-    announceLines('Showing only ' + pairLabel(next));
+    const cur = soloChain();
+    const i = stepShownIndex(list.length, cur ? list.indexOf(cur) : -1, step);
+    if (i < 0) return;
+    const next = list[i];
+    solo = next.ids[0];
+    announceLines('Showing only ' + chainLabel(next));
     draw();
     drawLegend();
-    scrollCardsIntoView([next.a, next.b]);
+    scrollCardsIntoView(next.ids);
   }
   const setHighlight = (next) => { highlight = next; schedule(); };
   const pairLabel = (c) => titleOf(c.a) + ' \u2194 ' + titleOf(c.b);
@@ -467,21 +448,18 @@ export function createConnections({ grid, getConnections, setConnections, isCust
     dismissColor(false);
     const conns = visibleConnections();
     const allChains = chains();
-    const line = activeLine();
-    const current = line ? null : soloChain();
+    const current = soloChain();
     legendBtn.hidden = conns.length === 0;
-    legendBtn.classList.toggle('is-filtering', !!(current || line));
-    if (line) legendBtn.style.setProperty('--filter', 'var(--line-' + colorOf(line) + ')');
-    else if (current) legendBtn.style.setProperty('--filter', 'var(--line-' + chainColors(current)[0] + ')');
+    legendBtn.classList.toggle('is-filtering', !!current);
+    if (current) legendBtn.style.setProperty('--filter', 'var(--line-' + chainColors(current)[0] + ')');
     else legendBtn.style.removeProperty('--filter');
-    const btnLabel = line ? 'Line legend, showing only ' + pairLabel(line)
-      : current ? 'Line legend, showing ' + chainLabel(current) : 'Line legend';
+    const btnLabel = current ? 'Line legend, showing ' + chainLabel(current) : 'Line legend';
     legendBtn.title = btnLabel;
     legendBtn.setAttribute('aria-label', btnLabel);
     if (!conns.length && closeLegend && legendBtn.getAttribute('aria-expanded') === 'true') { closeLegend(false); closeLegend = null; }
     const savedFocus = captureLegendFocus();
     const allBtn = h('button', {
-      type: 'button', class: 'line-legend-all', 'aria-pressed': String(!current && !line), 'aria-label': 'Show all lines', dataset: { focus: 'lg-all' },
+      type: 'button', class: 'line-legend-all', 'aria-pressed': String(!current), 'aria-label': 'Show all lines', dataset: { focus: 'lg-all' },
       onclick: () => showAllLines(),
     }, 'All');
     const chainRows = allChains.map((ch) => {
@@ -492,7 +470,6 @@ export function createConnections({ grid, getConnections, setConnections, isCust
         'aria-label': on ? 'Show all lines' : 'Show only ' + label,
         title: on ? 'Show all lines' : 'Show only this chain',
         onclick: () => {
-          soloLine = null;
           solo = on ? null : ch.ids[0];
           announceLines(solo ? 'Showing only ' + label : 'Showing all lines');
           draw();
