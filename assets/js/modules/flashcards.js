@@ -6,7 +6,7 @@ import { duration } from '../lib/visits.js';
 import { initWeights, adjustWeights, toggleWeight, buildWeightedQueue } from '../lib/deckWeights.js';
 import {
   normalizeReviewDisplay, displayModeLabel, removeCardFromQueue, tileBatchComplete, TILE_FACES, stepTileFace,
-  deckDueQueue, quizQueue, scoreQuiz, allSessionTiles,
+  deckDueQueue, quizQueue, scoreQuiz, allSessionTiles, dueNudge,
 } from '../lib/flashcardReview.js';
 import { flashActionButton, appendFlashKeyChrome, syncFlashcardCardChrome, wireFlashcardKeys } from '../lib/flashcardKeys.js';
 import { ensureArchivedDeck, isArchivedDeck, visibleDecks } from '../lib/flashcardDecks.js';
@@ -240,6 +240,13 @@ function nextUngradedTileId() {
   if (!view.tileBatchCards) return null;
   const pending = view.tileBatchCards.find((c) => !view.tileSaved[c.id]);
   return pending?.id ?? null;
+}
+
+// Nudge under "Start global review" while cards are due: days since cards started waiting, and the last review.
+function dueNudgeLine(due, cards, now) {
+  const n = dueNudge(due, cards, now);
+  if (!n) return null;
+  return h('p', { class: 'due-nudge', role: 'status' }, icon('clock'), h('span', {}, n.text));
 }
 
 function renderReviewDisplayCta(el, ctx, due, startReview, displayPref, go) {
@@ -763,8 +770,9 @@ export default {
     el.append(
       addDeckForm,
       weightsPanel,
-      renderReviewDisplayCta(el, ctx, due, () => startReview(), view.displayPref, go)
-        ?? (() => {
+      renderReviewDisplayCta(el, ctx, due, () => startReview(), view.displayPref, go),
+      due.length ? dueNudgeLine(due, cards.filter((c) => c.deckId !== archived.id), now) : null,
+      due.length ? null : (() => {
           const nextDueAt = cards.filter((c) => c.deckId !== archived.id).reduce((min, c) => (c.due ?? 0) > now ? Math.min(min, c.due) : min, Infinity);
           return h('p', { class: 'caught-up' }, icon('check'),
             Number.isFinite(nextDueAt) ? 'All caught up! Next review in ' + timeUntil(nextDueAt - now) + '.' : 'All caught up across all decks.');
