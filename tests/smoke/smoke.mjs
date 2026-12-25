@@ -2275,6 +2275,121 @@ check('Solo groups: clicking a standalone card\'s connector dot offers Cancel / 
   return 'cycled ' + steps.join(' -> ');
 });
 
+
+check('Chain order: dragging a grip (or Up/Down on it) in the bottom-right legend rearranges groups, Left/Right cycling follows the new order, the focused group stays focused, the order persists across reload, and Reset layout clears it', async (p) => {
+  const set = (k, v) => p.evaluate('(async () => { await window.dh.db.setSetting(' + JSON.stringify(k) + ', ' + JSON.stringify(v) + '); return true; })()');
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  await setCustomize(p, false);
+  await set('layout', null);
+  await set('layout.connections', [{ a: 'links', b: 'sites' }, { a: 'news', b: 'calendar' }, { a: 'weather', b: 'stocks' }]);
+  await set('layout.soloGroups', [{ id: 'notes' }]);
+  await set('layout.chainOrder', []);
+  await p.reload();
+  await p.waitFor('window.dh.ready && document.querySelectorAll(".conn-layer-back .conn").length === 3');
+  const press = async (key, target = null) => {
+    if (target) await p.evaluate('document.querySelector(' + JSON.stringify(target) + ').focus(), true');
+    else await p.evaluate('document.activeElement && document.activeElement.blur(), true');
+    const codes = { Escape: 27, ArrowLeft: 37, ArrowRight: 39, ArrowUp: 38, ArrowDown: 40 };
+    await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, windowsVirtualKeyCode: codes[key] });
+    await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: codes[key] });
+    await sleep(250);
+  };
+  const mouse = (type, x, y, extra = {}) => p.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', ...extra });
+  const openLegend = async () => {
+    if (!(await p.evaluate('!!document.querySelector(".line-legend-popover")'))) {
+      await p.evaluate('document.querySelector(".line-legend-toggle").click(), true');
+      await p.waitFor('!!document.querySelector(".line-legend-popover")');
+    }
+    await sleep(150);
+  };
+  const rows = () => p.evaluate('[...document.querySelectorAll(".line-legend-popover .line-legend-chain")].map((r) => r.dataset.key)');
+  const focused = () => p.evaluate('[...document.querySelectorAll(".line-legend-popover .line-legend-chain.is-solo")].map((r) => r.dataset.key)');
+  const savedOrder = () => p.evaluate('window.dh.db.getSetting("layout.chainOrder", null)');
+  const keyOf = (ids) => ids.slice().sort().join('|');
+  await openLegend();
+  const initial = await rows();
+  if (initial.length !== 4) throw new Error('expected 4 groups: ' + JSON.stringify(initial));
+  const grips = await p.evaluate('document.querySelectorAll(".line-legend-popover .line-legend-grip").length');
+  if (grips !== 4) throw new Error('expected a grip per row, got ' + grips);
+
+  // Drag the last row's grip above the first row.
+  const pts = await p.evaluate('(() => { const rs = [...document.querySelectorAll(".line-legend-popover .line-legend-chain")]; const g = rs[rs.length - 1].querySelector(".line-legend-grip").getBoundingClientRect(); const f = rs[0].getBoundingClientRect(); return { x0: g.left + g.width / 2, y0: g.top + g.height / 2, x1: f.left + f.width / 2, y1: f.top + 2 }; })()');
+  await mouse('mouseMoved', pts.x0, pts.y0);
+  await mouse('mousePressed', pts.x0, pts.y0, { clickCount: 1 });
+  for (let i = 1; i <= 6; i++) { await mouse('mouseMoved', pts.x0 + (pts.x1 - pts.x0) * i / 6, pts.y0 + (pts.y1 - pts.y0) * i / 6, { button: 'left', buttons: 1 }); await sleep(30); }
+  const marked = await p.evaluate('document.querySelectorAll(".line-legend-popover .line-legend-chain.drop-before").length');
+  await mouse('mouseReleased', pts.x1, pts.y1, { clickCount: 1 });
+  await sleep(250);
+  const dragged = [initial[3], initial[0], initial[1], initial[2]];
+  let now = await rows();
+  if (!eq(now, dragged)) throw new Error('after drag: ' + JSON.stringify(now) + ' expected ' + JSON.stringify(dragged) + ' (drop marker ' + marked + ')');
+  if (!eq(await savedOrder(), dragged)) throw new Error('saved order after drag: ' + JSON.stringify(await savedOrder()));
+  if (!marked) throw new Error('no drop indicator while dragging');
+  // Dragging must not have focused/soloed a group.
+  if ((await focused()).length) throw new Error('drag changed the focused group');
+
+  // Keyboard: focus the grip of the second row and move it down.
+  const gripSel = '.line-legend-popover .line-legend-chain[data-key="' + dragged[1] + '"] .line-legend-grip';
+  await press('ArrowDown', gripSel);
+  const keyed = [dragged[0], dragged[2], dragged[1], dragged[3]];
+  now = await rows();
+  if (!eq(now, keyed)) throw new Error('after ArrowDown on grip: ' + JSON.stringify(now) + ' expected ' + JSON.stringify(keyed));
+  const gripFocused = await p.evaluate('document.activeElement && document.activeElement.classList.contains("line-legend-grip") ? document.activeElement.closest(".line-legend-chain").dataset.key : null');
+  if (gripFocused !== dragged[1]) throw new Error('focus not kept on moved grip: ' + gripFocused);
+
+  // Focus the second group with Only, then move it to the top; it stays focused.
+  await p.evaluate('document.querySelectorAll(".line-legend-popover .line-legend-chain .line-legend-only")[1].click(), true');
+  await sleep(250);
+  let f = await focused();
+  if (!eq(f, [keyed[1]])) throw new Error('Only did not focus second group: ' + JSON.stringify(f));
+  await press('ArrowUp', '.line-legend-popover .line-legend-chain[data-key="' + keyed[1] + '"] .line-legend-grip');
+  const reordered = [keyed[1], keyed[0], keyed[2], keyed[3]];
+  now = await rows();
+  if (!eq(now, reordered)) throw new Error('after ArrowUp on grip: ' + JSON.stringify(now) + ' expected ' + JSON.stringify(reordered));
+  f = await focused();
+  if (!eq(f, [keyed[1]])) throw new Error('focused group lost after reorder: ' + JSON.stringify(f));
+
+  // Left/Right cycles in the legend's order, starting from the focused group's new position.
+  const cycle = [];
+  for (let i = 0; i < 4; i++) { await press('ArrowRight'); cycle.push((await focused())[0]); }
+  if (!eq(cycle, [reordered[1], reordered[2], reordered[3], reordered[0]])) throw new Error('cycling order: ' + JSON.stringify(cycle) + ' expected from ' + JSON.stringify(reordered));
+  await press('Escape');
+
+  // Persists across reload.
+  await p.reload();
+  await p.waitFor('window.dh.ready && document.querySelectorAll(".conn-layer-back .conn").length === 3');
+  await openLegend();
+  now = await rows();
+  if (!eq(now, reordered)) throw new Error('order after reload: ' + JSON.stringify(now));
+  const cyc2 = [];
+  for (let i = 0; i < 4; i++) { await press('ArrowRight'); cyc2.push((await focused())[0]); }
+  if (!eq(cyc2, reordered)) throw new Error('cycling after reload: ' + JSON.stringify(cyc2));
+  await press('Escape');
+
+  // A new group is appended after the ordered ones.
+  await set('layout.soloGroups', [{ id: 'notes' }, { id: 'habits' }]);
+  await p.reload();
+  await p.waitFor('window.dh.ready && document.querySelectorAll(".conn-layer-back .conn").length === 3');
+  await openLegend();
+  now = await rows();
+  if (!eq(now, [...reordered, 'habits'])) throw new Error('new group not appended: ' + JSON.stringify(now));
+
+  // Reset layout clears the custom order.
+  await setCustomize(p, true);
+  await p.evaluate('document.getElementById("reset-layout").click(), true');
+  await sleep(500);
+  const afterReset = await savedOrder();
+  if (afterReset && afterReset.length) throw new Error('Reset layout kept chain order: ' + JSON.stringify(afterReset));
+  await setCustomize(p, false);
+
+  await set('layout.connections', []);
+  await set('layout.soloGroups', []);
+  await set('layout.chainOrder', []);
+  await p.reload();
+  return 'drag ' + initial.join(',') + ' -> ' + dragged.join(',') + '; cycled ' + cycle.join(' -> ');
+});
+
 // @checks-end
 
 const p = await launch();
