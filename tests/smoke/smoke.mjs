@@ -2390,6 +2390,41 @@ check('Chain order: dragging a grip (or Up/Down on it) in the bottom-right legen
   return 'drag ' + initial.join(',') + ' -> ' + dragged.join(',') + '; cycled ' + cycle.join(' -> ');
 });
 
+check('Shortcuts: the modifier shortcut sheet lists Left/Right once, with card-group cycling and flashcard sides together, and the bottom-right chains popover shows the Left/Right/Esc hint', async (p) => {
+  const set = (k, v) => p.evaluate('(async () => { await window.dh.db.setSetting(' + JSON.stringify(k) + ', ' + JSON.stringify(v) + '); return true; })()');
+  await setCustomize(p, false);
+  await set('layout.connections', [{ a: 'links', b: 'sites' }, { a: 'news', b: 'calendar' }]);
+  await set('layout.soloGroups', []);
+  await set('layout.chainOrder', []);
+  await p.reload();
+  await p.waitFor('window.dh.ready && document.querySelectorAll(".conn-layer-back .conn").length === 2');
+  await p.evaluate('document.activeElement && document.activeElement.blur(), true');
+  await p.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Alt', code: 'AltLeft', windowsVirtualKeyCode: 18, modifiers: 1 });
+  await p.waitFor(`document.querySelector('.shortcuts-lower-third').classList.contains('is-visible')`);
+  const rows = await p.evaluate(`[...document.querySelectorAll('.shortcuts-list li')].map((li) => ({ keys: [...li.querySelectorAll('kbd')].map((k) => k.textContent), lines: li.querySelector('.shortcuts-label-multi') ? [...li.querySelectorAll('.shortcuts-label-multi > span')].map((s) => s.textContent) : [li.querySelector('.shortcuts-label').textContent] }))`);
+  await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Alt', code: 'AltLeft', windowsVirtualKeyCode: 18 });
+  const arrows = rows.filter((r) => r.keys.includes('\u2190') || r.keys.includes('\u2192'));
+  if (arrows.length !== 1) throw new Error('expected one Left/Right entry, got ' + JSON.stringify(arrows));
+  if (arrows[0].keys.join('') !== '\u2190\u2192') throw new Error('Left/Right keys: ' + JSON.stringify(arrows[0].keys));
+  const want = ['Cycle card groups into focus', 'Previous or next flashcard side, while reviewing a tile'];
+  if (JSON.stringify(arrows[0].lines) !== JSON.stringify(want)) throw new Error('Left/Right labels: ' + JSON.stringify(arrows[0].lines));
+  if (rows.some((r) => r.lines.includes('Show only the previous or next line'))) throw new Error('old Left/Right wording still shown');
+
+  if (!(await p.evaluate('!!document.querySelector(".line-legend-popover")'))) {
+    await p.evaluate(`document.querySelector('.line-legend-toggle').click(), true`);
+    await p.waitFor('!!document.querySelector(".line-legend-popover")');
+  }
+  const hint = await p.evaluate(`(() => { const h = document.querySelector('.line-legend-popover .line-legend-keys'); return h ? { keys: [...h.querySelectorAll('kbd')].map((k) => k.textContent), text: h.textContent.replace(/\\s+/g, ' ').trim(), visible: h.getBoundingClientRect().height > 0 } : null; })()`);
+  if (!hint || !hint.visible) throw new Error('legend shortcut hint missing: ' + JSON.stringify(hint));
+  if (hint.keys.join('|') !== '\u2190|\u2192|Esc') throw new Error('legend hint keys: ' + JSON.stringify(hint));
+  if (!/cycle groups/.test(hint.text) || !/show all/.test(hint.text)) throw new Error('legend hint text: ' + JSON.stringify(hint));
+  await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await set('layout.connections', []);
+  await p.reload();
+  return 'sheet ' + arrows[0].keys.join('') + ' ' + arrows[0].lines.join(' / ') + '; legend ' + hint.text;
+});
+
 // @checks-end
 
 const p = await launch();
