@@ -639,6 +639,10 @@ export function createConnections({ grid, getConnections, setConnections, isCust
     legendEl.replaceChildren(
       h('div', { class: 'line-legend-bar' }, h('span', { class: 'line-legend-heading' }, 'Chains'), allBtn),
       h('div', { class: 'line-legend-chains' }, chainRows),
+      h('p', { class: 'line-legend-keys' },
+        h('kbd', {}, '←'), h('kbd', {}, '→'), h('span', {}, 'cycle groups'),
+        h('span', { class: 'line-legend-keys-sep', 'aria-hidden': 'true' }, '·'),
+        h('kbd', {}, 'Esc'), h('span', {}, 'show all')),
     );
     restoreLegendFocus(savedFocus);
     placeLegend();
