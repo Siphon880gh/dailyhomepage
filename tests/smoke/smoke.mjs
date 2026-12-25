@@ -2129,6 +2129,152 @@ check('Self-Care Trackers: saved layout without it gets the card right after ADH
   return true;
 });
 
+
+check('Solo groups: clicking a standalone card\'s connector dot offers Cancel / Make its own group; the card gets a colored border, joins Left/Right cycling and the legend, persists, and can be removed or merged by connecting', async (p) => {
+  const set = (k, v) => p.evaluate('(async () => { await window.dh.db.setSetting(' + JSON.stringify(k) + ', ' + JSON.stringify(v) + '); return true; })()');
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  await set('layout', null);
+  await set('layout.connections', [{ a: 'links', b: 'sites' }]);
+  await set('layout.soloGroups', []);
+  await p.reload();
+  await p.waitFor('window.dh.ready && document.querySelectorAll(".conn-layer-back .conn").length === 1');
+  const press = async (key) => {
+    await p.evaluate('document.activeElement && document.activeElement.blur(), true');
+    const code = key === 'Escape' ? 27 : key === 'ArrowLeft' ? 37 : 39;
+    await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, windowsVirtualKeyCode: code });
+    await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: code });
+    await sleep(250);
+  };
+  const mouse = (type, x, y, extra = {}) => p.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', ...extra });
+  const clickDot = async (id, side = 'top') => {
+    const pt = await p.evaluate('(() => { const d = document.querySelector(' + JSON.stringify('[data-module="' + id + '"] .conn-dot-' + side) + '); d.scrollIntoView({ block: "center" }); const r = d.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()');
+    await mouse('mouseMoved', pt.x, pt.y);
+    await mouse('mousePressed', pt.x, pt.y, { clickCount: 1 });
+    await mouse('mouseReleased', pt.x, pt.y, { clickCount: 1 });
+    await sleep(250);
+  };
+  const menuItems = () => p.evaluate('[...document.querySelectorAll(".popover-menu [role=menuitem]")].map((b) => b.textContent)');
+  const pick = async (label) => {
+    const ok = await p.evaluate('(() => { const b = [...document.querySelectorAll(".popover-menu [role=menuitem]")].find((x) => x.textContent === ' + JSON.stringify(label) + '); if (!b) return false; b.click(); return true; })()');
+    if (!ok) throw new Error('menu item missing: ' + label);
+    await sleep(250);
+  };
+  const soloCards = () => p.evaluate('[...document.querySelectorAll(".grid > .card.is-solo-group")].map((c) => c.dataset.module)');
+  const savedSolo = () => p.evaluate('window.dh.db.getSetting("layout.soloGroups", null)');
+  const customizing = () => p.evaluate('document.body.classList.contains("is-customizing")');
+  const setCustomize = async (on) => {
+    if ((await customizing()) !== on) await p.evaluate('document.getElementById("customize-toggle").click(), true');
+    await p.waitFor('document.body.classList.contains("is-customizing") === ' + on);
+    await sleep(300);
+  };
+
+  await setCustomize(true);
+  // Clicking a connected card's dot does nothing.
+  await clickDot('links');
+  if ((await menuItems()).length) throw new Error('menu opened on a connected card: ' + JSON.stringify(await menuItems()));
+  // Standalone card: Cancel + Make its own group.
+  await clickDot('notes');
+  let items = await menuItems();
+  if (JSON.stringify(items) !== JSON.stringify(['Cancel', 'Make its own group'])) throw new Error('standalone menu: ' + JSON.stringify(items));
+  // Escape closes the menu without changing anything.
+  await press('Escape');
+  if ((await menuItems()).length) throw new Error('Esc did not close the menu');
+  if ((await soloCards()).length) throw new Error('Esc made a solo group');
+  await clickDot('notes');
+  await pick('Cancel');
+  if ((await menuItems()).length || (await soloCards()).length) throw new Error('Cancel did not just close the menu');
+  await clickDot('notes');
+  await pick('Make its own group');
+  let solos = await soloCards();
+  if (JSON.stringify(solos) !== JSON.stringify(['notes'])) throw new Error('solo border missing: ' + JSON.stringify(solos));
+  const border = await p.evaluate('(() => { const c = document.querySelector("[data-module=notes]"); const s = getComputedStyle(c); const probe = document.createElement("span"); probe.style.color = "var(--line-pine)"; document.body.append(probe); const pine = getComputedStyle(probe).color; probe.remove(); return { color: s.borderTopColor, width: s.borderTopWidth, style: s.borderTopStyle, pine }; })()');
+  if (border.color !== border.pine || border.style !== 'solid' || parseFloat(border.width) < 2) throw new Error('solo border style: ' + JSON.stringify(border));
+  if (JSON.stringify(await savedSolo()) !== JSON.stringify([{ id: 'notes' }])) throw new Error('saved solo: ' + JSON.stringify(await savedSolo()));
+  // Lines panel lists the solo group.
+  await p.evaluate('document.querySelector(".lines-toggle") && document.querySelector(".lines-toggle").getAttribute("aria-expanded") !== "true" ? document.querySelector(".lines-toggle").click() : null, true');
+  await sleep(200);
+  const panelSolo = await p.evaluate('[...document.querySelectorAll(".lines-panel .lines-row-solo")].map((r) => r.dataset.solo)');
+  if (JSON.stringify(panelSolo) !== JSON.stringify(['notes'])) throw new Error('Lines panel solo rows: ' + JSON.stringify(panelSolo));
+
+  // Persists across reload.
+  await p.reload();
+  await p.waitFor('window.dh.ready && document.querySelectorAll(".grid > .card.is-solo-group").length === 1');
+
+  // Outside Customize: legend lists the solo group, Left/Right cycles into it.
+  await setCustomize(false);
+  const legendChains = async () => {
+    if (!(await p.evaluate('!!document.querySelector(".line-legend-popover")'))) {
+      await p.evaluate('document.querySelector(".line-legend-toggle").click(), true');
+      await p.waitFor('!!document.querySelector(".line-legend-popover")');
+    }
+    return p.evaluate('({ chains: [...document.querySelectorAll(".line-legend-popover .line-legend-chain")].map((r) => r.dataset.chain), solo: [...document.querySelectorAll(".line-legend-popover .line-legend-chain.is-solo")].map((r) => r.dataset.chain), faded: [...document.querySelectorAll(".grid > .card.is-chain-faded")].map((c) => c.dataset.module), notesFaded: document.querySelector("[data-module=notes]").classList.contains("is-chain-faded") })');
+  };
+  if (await p.evaluate('document.querySelector(".line-legend-toggle").hidden')) throw new Error('legend button hidden');
+  let lg = await legendChains();
+  if (lg.chains.length !== 2 || !lg.chains.includes('notes')) throw new Error('legend chains: ' + JSON.stringify(lg));
+  const steps = [];
+  for (let i = 0; i < 2; i++) {
+    await press('ArrowRight');
+    lg = await legendChains();
+    if (lg.solo.length !== 1) throw new Error('Right step ' + i + ': ' + JSON.stringify(lg));
+    steps.push(lg.solo[0]);
+  }
+  if (!steps.includes('notes')) throw new Error('cycling never focused the solo group: ' + steps.join(', '));
+  if (lg.solo[0] === 'notes' && (lg.notesFaded || !lg.faded.length)) throw new Error('solo group focus: ' + JSON.stringify(lg));
+  if (lg.solo[0] !== 'notes' && !lg.notesFaded) throw new Error('solo card not faded while another chain is shown: ' + JSON.stringify(lg));
+  await press('Escape');
+  await press('Escape');
+
+  // Click again: Cancel + Remove own group.
+  await setCustomize(true);
+  await clickDot('notes');
+  items = await menuItems();
+  if (JSON.stringify(items) !== JSON.stringify(['Cancel', 'Remove own group'])) throw new Error('own-group menu: ' + JSON.stringify(items));
+  // Outside click closes.
+  await mouse('mousePressed', 5, 400, { clickCount: 1 });
+  await mouse('mouseReleased', 5, 400, { clickCount: 1 });
+  await sleep(200);
+  if ((await menuItems()).length) throw new Error('outside click did not close the menu');
+  await clickDot('notes');
+  await pick('Remove own group');
+  if ((await soloCards()).length || (await savedSolo()).length) throw new Error('Remove own group left it: ' + JSON.stringify(await savedSolo()));
+
+  // Dragging from a standalone dot onto another card still connects, and no menu opens.
+  const pts = await p.evaluate('(() => { const d = document.querySelector("[data-module=notes] .conn-dot-left"); d.scrollIntoView({ block: "center" }); const a = d.getBoundingClientRect(); const t = document.querySelector("[data-module=links]").getBoundingClientRect(); return { x1: a.left + a.width / 2, y1: a.top + a.height / 2, x2: t.left + t.width / 2, y2: t.top + t.height / 2 }; })()');
+  await mouse('mouseMoved', pts.x1, pts.y1);
+  await mouse('mousePressed', pts.x1, pts.y1, { clickCount: 1 });
+  for (let i = 1; i <= 6; i++) await mouse('mouseMoved', pts.x1 + (pts.x2 - pts.x1) * i / 6, pts.y1 + (pts.y2 - pts.y1) * i / 6, { button: 'left', buttons: 1 });
+  await mouse('mouseReleased', pts.x2, pts.y2, { clickCount: 1 });
+  await sleep(300);
+  if ((await menuItems()).length) throw new Error('menu opened after a drag');
+  const nLines = await p.evaluate('document.querySelectorAll(".conn-layer-back .conn").length');
+  if (nLines !== 2) throw new Error('drag from standalone dot did not connect: ' + nLines + ' lines');
+
+  // A solo group that gets connected merges into that chain.
+  await p.evaluate('[...document.querySelectorAll(".conn-layer-front .conn-hit")][0].dispatchEvent(new MouseEvent("click", { bubbles: true })), true');
+  await set('layout.connections', [{ a: 'links', b: 'sites' }]);
+  await set('layout.soloGroups', [{ id: 'notes', color: 'blue' }]);
+  await p.reload();
+  await p.waitFor('window.dh.ready && document.querySelectorAll(".grid > .card.is-solo-group").length === 1');
+  await setCustomize(true);
+  const pts2 = await p.evaluate('(() => { const d = document.querySelector("[data-module=notes] .conn-dot-left"); d.scrollIntoView({ block: "center" }); const a = d.getBoundingClientRect(); const t = document.querySelector("[data-module=links]").getBoundingClientRect(); return { x1: a.left + a.width / 2, y1: a.top + a.height / 2, x2: t.left + t.width / 2, y2: t.top + t.height / 2 }; })()');
+  await mouse('mouseMoved', pts2.x1, pts2.y1);
+  await mouse('mousePressed', pts2.x1, pts2.y1, { clickCount: 1 });
+  for (let i = 1; i <= 6; i++) await mouse('mouseMoved', pts2.x1 + (pts2.x2 - pts2.x1) * i / 6, pts2.y1 + (pts2.y2 - pts2.y1) * i / 6, { button: 'left', buttons: 1 });
+  await mouse('mouseReleased', pts2.x2, pts2.y2, { clickCount: 1 });
+  await sleep(300);
+  solos = await soloCards();
+  const saved2 = await savedSolo();
+  const lines2 = await p.evaluate('document.querySelectorAll(".conn-layer-back .conn").length');
+  if (lines2 !== 2 || solos.length || (saved2 && saved2.length)) throw new Error('connected solo group did not merge: ' + JSON.stringify({ lines2, solos, saved2 }));
+
+  await setCustomize(false);
+  await set('layout.connections', []);
+  await set('layout.soloGroups', []);
+  await p.reload();
+  return 'cycled ' + steps.join(' -> ');
+});
+
 // @checks-end
 
 const p = await launch();
