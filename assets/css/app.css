@@ -1384,6 +1384,7 @@ label.habit-label { cursor: pointer; }
 .cal-refresh-pair { display: inline-flex; align-items: stretch; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .cal-refresh-pair > .btn { border-radius: 0; }
 .cal-refresh-pair .cal-window-toggle { border-left: 1px solid var(--line); width: 30px; padding: 0; }
+a.calendar-open-google:hover { text-decoration: none; }
 .cal-window-toggle.is-on .icon { transform: rotate(180deg); }
 .cal-window { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 14px; margin: 0 0 12px; font-size: 13px; color: var(--muted); }
 .cal-window b { color: var(--ink); font-weight: 700; }
