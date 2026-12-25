@@ -130,6 +130,40 @@ function typingTarget(el) {
   return el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 }
 
+// Rate-page keyboard highlight: card id -> index of the highlighted rating button.
+const ratePick = new Map();
+
+// The tile for a card that is showing its Rate page. While the "Open all" modal is open, use its copy.
+function rateTileFor(id) {
+  const sel = '.review-tile.is-face-rate[data-card-id="' + CSS.escape(String(id)) + '"]';
+  const modal = document.querySelector('dialog.tiles-modal[open]');
+  return (modal || document).querySelector(sel);
+}
+
+function rateButtons(tile) {
+  return [...tile.querySelectorAll('.tile-rate button.grade')].filter((b) => !b.disabled);
+}
+
+function paintRatePicks() {
+  for (const b of document.querySelectorAll('.tile-rate button.grade.is-rate-selected')) {
+    b.classList.remove('is-rate-selected');
+  }
+  for (const [id, idx] of ratePick) {
+    const tile = rateTileFor(id);
+    if (!tile) continue;
+    const btn = rateButtons(tile)[idx];
+    if (btn) btn.classList.add('is-rate-selected');
+  }
+}
+
+// Tiles re-render after stepping or grading, so put the highlight back on the new buttons.
+let rateObserver = null;
+function watchRatePicks() {
+  if (rateObserver) return;
+  rateObserver = new MutationObserver(() => { if (ratePick.size) paintRatePicks(); });
+  rateObserver.observe(document.body, { childList: true, subtree: true });
+}
+
 function keyToken(e) {
   if (e.key === ' ' || e.code === 'Space') return 'Space';
   if (e.key === 'Enter') return 'Enter';
@@ -236,6 +270,34 @@ export function wireFlashcardKeys(rootEl, {
       if (tileMode()) {
         const id = activeCardId();
         if (!id) return;
+        // On the Rate page, Shift+Left / Shift+Right move a highlight across the ratings and Enter confirms it.
+        const rateTile = rateTileFor(id);
+        if (rateTile && e.shiftKey && (tok === 'Left' || tok === 'Right')) {
+          const buttons = rateButtons(rateTile);
+          if (buttons.length) {
+            e.preventDefault();
+            e.stopPropagation();
+            const n = buttons.length;
+            const cur = ratePick.has(id) ? ratePick.get(id) : null;
+            const next = cur == null || cur >= n
+              ? (tok === 'Right' ? 0 : n - 1)
+              : (cur + (tok === 'Right' ? 1 : -1) + n) % n;
+            ratePick.set(id, next);
+            watchRatePicks();
+            paintRatePicks();
+          }
+          return;
+        }
+        if (rateTile && tok === 'Enter' && !e.shiftKey && ratePick.has(id)) {
+          const btn = rateButtons(rateTile)[ratePick.get(id)];
+          if (btn) {
+            e.preventDefault();
+            e.stopPropagation();
+            ratePick.delete(id);
+            btn.click();
+            return;
+          }
+        }
         if (tok === 'Space' || tok === 'Enter') {
           // A focused button (chevron, grade) keeps its own Space/Enter press.
           if (document.activeElement?.tagName === 'BUTTON') return;

@@ -1776,6 +1776,12 @@ body:has(.shortcuts-lower-third.is-visible) .line-legend-toggle {
 .shortcuts-or { color: var(--ink-3); font-size: var(--text-xs); }
 .shortcuts-label { color: var(--ink-2); min-width: 0; }
 .shortcuts-label-multi { display: grid; gap: 0.15rem; }
+/* Keyboard-highlighted rating on a tile's Rate page (Shift+Left / Shift+Right). */
+.tile-rate .grade.is-rate-selected {
+  outline: 2.5px solid var(--pine);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px light-dark(oklch(55% 0.1 172 / 0.28), oklch(75% 0.12 172 / 0.38));
+}
 /* Showing one chain: cards outside it fade back. */
 .grid > .card { transition: opacity var(--t-mid) var(--ease-out); }
 .grid > .card.is-chain-faded { opacity: 0.25; }
