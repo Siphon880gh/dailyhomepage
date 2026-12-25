@@ -890,10 +890,10 @@ export default {
           if (closeDeckMenu) { closeDeckMenu(); closeDeckMenu = null; return; }
           const btn = e.currentTarget;
           closeDeckMenu = openPopoverMenu(btn, [
-            { label: dd ? `Review · ${dd} due` : 'Review · nothing due', disabled: !dd, onclick: () => startReview('deck', d.id) },
-            { label: dc.length ? `Quiz me · ${dc.length} card${dc.length === 1 ? '' : 's'}` : 'Quiz me · no cards yet', disabled: !dc.length, onclick: () => startReview('quiz', d.id) },
-            { label: 'Manage cards', onclick: () => go({ ...sessionReset(), mode: 'manage', manageDeckId: d.id }) },
-            ...(!isArchivedDeck(d) ? [{ label: 'Delete deck…', danger: true, onclick: () => deleteDeck(d, dc) }] : []),
+            { label: dd ? `Review · ${dd} due` : 'Review · nothing due', icon: 'play', disabled: !dd, onclick: () => startReview('deck', d.id) },
+            { label: dc.length ? `Quiz me · ${dc.length} card${dc.length === 1 ? '' : 's'}` : 'Quiz me · no cards yet', icon: 'book', disabled: !dc.length, onclick: () => startReview('quiz', d.id) },
+            { label: 'Manage cards', icon: 'pencil', onclick: () => go({ ...sessionReset(), mode: 'manage', manageDeckId: d.id }) },
+            ...(!isArchivedDeck(d) ? [{ label: 'Delete deck…', icon: 'trash', danger: true, onclick: () => deleteDeck(d, dc) }] : []),
           ].map((item) => ({ ...item, onclick: () => { closeDeckMenu = null; item.onclick(); } })));
           // Outside click / Esc close it inside openPopoverMenu; forget the handle then.
           const forget = () => { closeDeckMenu = null; };
