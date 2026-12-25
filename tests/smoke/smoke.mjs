@@ -2828,6 +2828,51 @@ check('flashcards tiles: a Reviewed tile keeps an Undo button next to "Reviewed"
   return notes.join('; ');
 });
 
+// Status Trackers: Markdown file source opens a modal; task checkboxes toggle on the page only
+check('Status Trackers: Markdown file source opens a modal with checkboxes that do not change the file', async (p) => {
+  const { readFileSync, statSync } = await import('node:fs');
+  const mdPath = new URL('../../private/checklist.example.md', import.meta.url);
+  const before = readFileSync(mdPath, 'utf8');
+  const beforeMtime = statSync(mdPath).mtimeMs;
+  const sel = '[data-module="sites"]';
+  await p.waitFor(`document.querySelector('${sel}').dataset.state === 'ready'`);
+  await p.evaluate(`document.querySelector('${sel} .card-tools button[aria-label="Add checker"]').click(), true`);
+  await p.waitFor(`!!document.querySelector('${sel} form [name=target]')`);
+  const hint = await p.evaluate(`(() => { const f = document.querySelector('${sel} form'); f.querySelector('[name=title]').value = 'Smoke checklist'; const t = f.querySelector('[name=target]'); t.value = 'private/checklist.example.md'; t.dispatchEvent(new Event('input')); const hint = f.querySelector('.kind-hint').textContent; f.requestSubmit(); return hint; })()`);
+  if (!/Markdown file/.test(hint)) throw new Error('hint: ' + hint);
+  await p.waitFor(`[...document.querySelectorAll('${sel} .checker-md')].some((b) => b.textContent === 'Smoke checklist')`);
+  const rec = await p.evaluate(`window.dh.db.getAll('sites').then((all) => all.find((s) => s.title === 'Smoke checklist'))`);
+  if (rec.kind !== 'md' || rec.md !== 'checklist.example.md' || rec.url) throw new Error('record: ' + JSON.stringify(rec));
+  await p.reload();
+  await p.waitFor(`[...document.querySelectorAll('${sel} .checker-md')].some((b) => b.textContent === 'Smoke checklist')`);
+  await p.evaluate(`[...document.querySelectorAll('${sel} .checker-md')].find((b) => b.textContent === 'Smoke checklist').click(), true`);
+  await p.waitFor(`document.querySelectorAll('dialog.md-modal .md-task-check').length === 2`);
+  const opened = await p.evaluate(`({ open: document.querySelector('dialog.md-modal').open, title: document.querySelector('.md-modal-title').textContent, h1: document.querySelector('dialog.md-modal h1')?.textContent, checked: [...document.querySelectorAll('dialog.md-modal .md-task-check')].map((c) => c.checked), link: document.querySelector('dialog.md-modal .md-content a')?.target })`);
+  if (!opened.open || opened.title !== 'Smoke checklist' || opened.h1 !== 'Example checklist') throw new Error('modal: ' + JSON.stringify(opened));
+  if (JSON.stringify(opened.checked) !== '[false,true]' || opened.link !== '_blank') throw new Error('rendered: ' + JSON.stringify(opened));
+  await p.evaluate(`document.querySelectorAll('dialog.md-modal .md-task-check')[0].click(), true`);
+  const toggled = await p.evaluate(`(() => { const c = document.querySelectorAll('dialog.md-modal .md-task-check')[0]; return { checked: c.checked, struck: c.closest('.md-task').classList.contains('is-checked') }; })()`);
+  if (!toggled.checked || !toggled.struck) throw new Error('toggle: ' + JSON.stringify(toggled));
+  // Escape closes.
+  for (const type of ['keyDown', 'keyUp']) await p.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await p.waitFor(`!document.querySelector('dialog.md-modal')`);
+  // Reopening resets checkboxes to the file; Close button closes.
+  await p.evaluate(`[...document.querySelectorAll('${sel} .checker-md')].find((b) => b.textContent === 'Smoke checklist').click(), true`);
+  await p.waitFor(`document.querySelectorAll('dialog.md-modal .md-task-check').length === 2`);
+  if (await p.evaluate(`document.querySelectorAll('dialog.md-modal .md-task-check')[0].checked`)) throw new Error('checkbox state persisted');
+  await p.evaluate(`document.querySelector('.md-modal-close').click(), true`);
+  await p.waitFor(`!document.querySelector('dialog.md-modal')`);
+  // Backdrop click closes.
+  await p.evaluate(`[...document.querySelectorAll('${sel} .checker-md')].find((b) => b.textContent === 'Smoke checklist').click(), true`);
+  await p.waitFor(`!!document.querySelector('dialog.md-modal[open]')`);
+  await p.evaluate(`document.querySelector('dialog.md-modal').click(), true`);
+  await p.waitFor(`!document.querySelector('dialog.md-modal')`);
+  const after = readFileSync(mdPath, 'utf8');
+  if (after !== before || statSync(mdPath).mtimeMs !== beforeMtime) throw new Error('Markdown file changed on disk');
+  await p.evaluate(`(async () => { const all = await window.dh.db.getAll('sites'); for (const s of all) if (s.title === 'Smoke checklist') await window.dh.db.delete('sites', s.id); await window.dh.shell.refresh('sites'); return true; })()`);
+  return true;
+});
+
 // @checks-end
 
 const p = await launch();
