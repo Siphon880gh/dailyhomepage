@@ -1384,7 +1384,11 @@ label.habit-label { cursor: pointer; }
 .cal-refresh-pair { display: inline-flex; align-items: stretch; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .cal-refresh-pair > .btn { border-radius: 0; }
 .cal-refresh-pair .cal-window-toggle { border-left: 1px solid var(--line); width: 30px; padding: 0; }
-a.calendar-open-google:hover { text-decoration: none; }
+/* A header link sits inline right after the module title; the tools stay at the right edge. */
+.card-head:has(> .card-title-link) h2 { flex: 0 1 auto; }
+.card-title-link { flex: none; width: 26px; height: 26px; margin-left: -4px; margin-right: auto; color: var(--ink-3); }
+.card-title-link .icon { width: 15px; height: 15px; }
+a.card-title-link:hover { text-decoration: none; }
 .cal-window-toggle.is-on .icon { transform: rotate(180deg); }
 .cal-window { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 14px; margin: 0 0 12px; font-size: 13px; color: var(--muted); }
 .cal-window b { color: var(--ink); font-weight: 700; }

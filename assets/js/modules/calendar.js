@@ -734,6 +734,8 @@ export default {
   beforeAutoRefresh() { rangeCache.clear(); },
   hasExpandedView: true, // distinct full-row layout; shows the expand toggle outside Customize
   title: 'Calendar',
+  // External-link icon next to the title (added by the shell) that opens Google Calendar in a new tab.
+  headerLink: { href: 'https://calendar.google.com/', label: 'Open Google Calendar in a new tab', title: 'Open Google Calendar' },
   async render(el, ctx) {
     const force = forceRefresh;
     forceRefresh = false;
@@ -758,16 +760,10 @@ export default {
     horizonBtn.setAttribute('aria-expanded', String(windowOpen));
     horizonBtn.setAttribute('aria-controls', 'cal-window');
     const refreshPair = h('div', { class: 'cal-refresh-pair' }, refreshBtn, horizonBtn);
-    // Opens Google Calendar in a new tab; styled like the other header icon buttons.
-    const openGoogle = h('a', {
-      class: 'btn icon-btn calendar-open-google', href: 'https://calendar.google.com/',
-      target: '_blank', rel: 'noopener noreferrer',
-      'aria-label': 'Open Google Calendar in a new tab', title: 'Open Google Calendar',
-    }, icon('external'));
     const settings = calendarsPanel(ctx, calendars, { google });
     const gear = settingsToggle(settings, 'Calendar address');
     gear.classList.add('calendar-gear');
-    ctx.setTools(refreshPair, openGoogle, gear);
+    ctx.setTools(refreshPair, gear);
 
     if (ctx.expanded && dayPartChoice === null) {
       dayPartChoice = (await ctx.db.getSetting(PART_SETTING, null)) || { part: null, date: null };
@@ -794,7 +790,7 @@ export default {
     if (!r.ok && r.error === 'not_configured') {
       el.dataset.calendar = 'not-configured';
       gear.hidden = true; // the setup form is already on the card
-      ctx.setTools(refreshBtn, openGoogle, gear);
+      ctx.setTools(refreshBtn, gear);
       el.append(h('p', { class: 'cal-intro' }, 'Choose how to add a calendar.'), calendarsPanel(ctx, calendars, { setup: true, google }));
       return;
     }
@@ -822,7 +818,7 @@ export default {
       return;
     }
     if (ctx.expanded) {
-      ctx.setTools(viewToggle(ctx), refreshPair, openGoogle, gear);
+      ctx.setTools(viewToggle(ctx), refreshPair, gear);
       if (monthMode) {
         // Expanded Month (6-week grid) or 2 weeks view, optional day panel with that day's hour grid.
         el.dataset.view = expandedView;

@@ -109,6 +109,11 @@ export function createShell({ grid, modules, makeCtx }) {
             : mod.title),
           // Optional mod.headerInfo { label, text }: an (i) button right after the title that opens an explanation.
           mod.headerInfo ? infoButton(mod.headerInfo.label, mod.headerInfo.text, 'adhd-info card-info', 'adhd-popover') : null,
+          // Optional mod.headerLink { href, label, title }: an external-link icon right after the title that opens href in a new tab.
+          mod.headerLink ? h('a', {
+            class: 'btn icon-btn card-title-link', href: mod.headerLink.href, target: '_blank', rel: 'noopener noreferrer',
+            'aria-label': mod.headerLink.label, title: mod.headerLink.title || mod.headerLink.label,
+          }, icon('external')) : null,
           h('div', { class: 'card-tools' }),
           // Expand to full row / collapse: in Customize for every card (except Search); outside it
           // only for modules with a distinct expanded view (mod.hasExpandedView, e.g. Weather, Calendar).
