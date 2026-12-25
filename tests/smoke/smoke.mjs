@@ -2054,27 +2054,40 @@ check('Line chains: Left/Right show one chain alone, stepping through the same c
   return 'order ' + s.chains.join(', ') + '; Right ' + steps.join(' -> ');
 });
 
-// Calendar: header link opens Google Calendar in a new tab
-check('calendar: header has an Open Google Calendar link to calendar.google.com in a new tab', async (p) => {
-  const sel = '[data-module="calendar"] .card-tools a.calendar-open-google';
+// Calendar: header link next to the "Calendar" title opens Google Calendar in a new tab
+check('calendar: Open Google Calendar link sits next to the Calendar title and opens calendar.google.com in a new tab', async (p) => {
+  const sel = '[data-module="calendar"] > .card-head > a.card-title-link';
   const present = '!!document.querySelector(' + JSON.stringify(sel) + ')';
   await p.waitFor(present);
-  const read = () => p.evaluate('(() => { const a = document.querySelector(' + JSON.stringify(sel) + '); return a ? { href: a.getAttribute("href"), target: a.getAttribute("target"), rel: a.getAttribute("rel") || "", label: a.getAttribute("aria-label") || "", title: a.getAttribute("title") || "", icon: !!a.querySelector("svg"), visible: a.getClientRects().length > 0 } : null; })()');
+  const read = () => p.evaluate('(() => { const a = document.querySelector(' + JSON.stringify(sel) + '); if (!a) return null; const head = a.parentElement; const h2 = head.querySelector("h2"); const t = h2.getBoundingClientRect(); const l = a.getBoundingClientRect(); const tools = head.querySelector(".card-tools").getBoundingClientRect(); return { href: a.getAttribute("href"), target: a.getAttribute("target"), rel: a.getAttribute("rel") || "", label: a.getAttribute("aria-label") || "", title: a.getAttribute("title") || "", icon: !!a.querySelector("svg"), visible: a.getClientRects().length > 0, afterTitle: h2.nextElementSibling === a, inTools: !!a.closest(".card-tools"), gapToTitle: Math.round(l.left - t.right), gapToTools: Math.round(tools.left - l.right), sameRow: Math.abs((l.top + l.bottom) / 2 - (t.top + t.bottom) / 2) < 12 }; })()');
+  const ok = (a, where) => {
+    if (!a) throw new Error('link missing ' + where);
+    if (a.href !== 'https://calendar.google.com/') throw new Error('href ' + a.href);
+    if (a.target !== '_blank') throw new Error('target ' + a.target);
+    if (!a.rel.split(/\s+/).includes('noopener')) throw new Error('rel ' + a.rel);
+    if (!a.label || !a.title || !a.icon || !a.visible) throw new Error('link not accessible/visible ' + where + ': ' + JSON.stringify(a));
+    if (!a.afterTitle || a.inTools) throw new Error('link not right after the title ' + where + ': ' + JSON.stringify(a));
+    if (!a.sameRow || a.gapToTitle < 0 || a.gapToTitle > 16) throw new Error('link not next to the title ' + where + ': ' + JSON.stringify(a));
+  };
   const a = await read();
-  if (!a) throw new Error('link missing');
-  if (a.href !== 'https://calendar.google.com/') throw new Error('href ' + a.href);
-  if (a.target !== '_blank') throw new Error('target ' + a.target);
-  if (!a.rel.split(/\s+/).includes('noopener')) throw new Error('rel ' + a.rel);
-  if (!a.label || !a.title || !a.icon || !a.visible) throw new Error('link not accessible/visible: ' + JSON.stringify(a));
+  ok(a, 'in normal view');
+  // On the narrow compact card the header is full, so only check the link is not inside the tools group.
+  if (a.gapToTools < 0) throw new Error('link overlaps the header tools: ' + JSON.stringify(a));
   const toggle = () => p.evaluate('document.querySelector(\'[data-module="calendar"] .expand-toggle\').click(), true');
   await toggle();
   await p.waitFor('document.querySelector(\'[data-module="calendar"]\').classList.contains("expanded")');
   await p.waitFor(present);
-  const e = await read();
-  if (!e || e.href !== 'https://calendar.google.com/' || e.target !== '_blank' || !e.visible) throw new Error('link missing when expanded: ' + JSON.stringify(e));
+  ok(await read(), 'when expanded');
   await toggle();
   await p.waitFor('!document.querySelector(\'[data-module="calendar"]\').classList.contains("expanded")');
-  return 'href ' + a.href + ', target ' + a.target + ', rel ' + a.rel + '; also shown when expanded';
+  const customize = () => p.evaluate('document.getElementById("customize-toggle").click(), true');
+  await customize();
+  await p.waitFor('document.body.classList.contains("is-customizing")');
+  await p.waitFor(present);
+  ok(await read(), 'in Customize');
+  await customize();
+  await p.waitFor('!document.body.classList.contains("is-customizing")');
+  return 'href ' + a.href + ', target ' + a.target + ', rel ' + a.rel + '; ' + a.gapToTitle + 'px from the title, ' + a.gapToTools + 'px from the tools; also next to the title when expanded and in Customize';
 });
 
 // @checks-end
