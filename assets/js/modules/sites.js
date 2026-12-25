@@ -13,6 +13,7 @@ import {
 } from '../lib/checkerCategories.js';
 import { moveForm } from '../lib/moveForm.js';
 import { moveCategory, moveInList, orderCheckers } from '../lib/checkerOrder.js';
+import { normalizeMdFile, renderMarkdown, MD_ENDPOINT } from '../lib/markdown.js';
 
 const CATS_KEY = 'sites.categories';
 const SEED_HASH_KEY = 'sites.seedHash';
@@ -43,9 +44,25 @@ function syncSeed(ctx) {
   return seedSync;
 }
 
-const KIND_HINTS = { url: 'Web link', deeplink: 'Opens an app', text: 'Text reminder' };
+const KIND_HINTS = { url: 'Web link', deeplink: 'Opens an app', text: 'Text reminder', md: 'Markdown file in private/ (opens in a modal)' };
+const MD_ERROR = 'Enter a Markdown file name in private/, like notes.md.';
 
 function recordFromForm(values) {
+  const mdFile = normalizeMdFile(values.targetRaw);
+  const override = values.kindOverride || 'auto';
+  if (override === 'md' || (override === 'auto' && mdFile)) {
+    if (!mdFile) return { error: MD_ERROR };
+    return { data: {
+      title: values.title.trim(),
+      interval: values.interval,
+      categoryId: values.categoryId || DEFAULT_CATEGORY_ID,
+      kind: 'md',
+      md: mdFile,
+      url: undefined,
+      text: undefined,
+      note: values.note?.trim() || '',
+    } };
+  }
   const classified = classifyTarget(values.targetRaw);
   if (!classified.ok) {
     return { error: classified.error === 'unsafe' ? 'That link type is not allowed.' : 'Enter a link, app link, or reminder.' };
@@ -68,7 +85,7 @@ function recordFromForm(values) {
 
 function siteForm(initial, categories, onSave, onCancel) {
   const targetVal = h('input', {
-    type: 'text', name: 'target', placeholder: 'https://…, obsidian://…, or reminder text',
+    type: 'text', name: 'target', placeholder: 'https://…, obsidian://…, notes.md, or reminder text',
     value: checkerTarget(initial), required: true,
   });
   const title = h('input', { type: 'text', name: 'title', placeholder: 'Name', value: initial.title || '' });
@@ -88,18 +105,24 @@ function siteForm(initial, categories, onSave, onCancel) {
     h('option', { value: 'auto', selected: !initial.kind }, 'Auto'),
     h('option', { value: 'url', selected: initial.kind === 'url' }, 'Web link'),
     h('option', { value: 'deeplink', selected: initial.kind === 'deeplink' }, 'App link'),
-    h('option', { value: 'text', selected: initial.kind === 'text' }, 'Text'));
+    h('option', { value: 'text', selected: initial.kind === 'text' }, 'Text'),
+    h('option', { value: 'md', selected: initial.kind === 'md' }, 'Markdown file'));
   const kindHint = h('p', { class: 'meta kind-hint' }, '');
   const startDate = h('input', { type: 'date', name: 'startDate', value: normalizeStartDate(initial.startDate) || '' });
   const note = h('textarea', { name: 'note', rows: '2', placeholder: 'Optional note' }, initial.note || '');
   const err = h('p', { class: 'form-error', hidden: true }, '');
 
   const refreshHint = () => {
+    if (kindOverride.value === 'md' || (kindOverride.value === 'auto' && normalizeMdFile(targetVal.value))) {
+      kindHint.textContent = normalizeMdFile(targetVal.value) ? KIND_HINTS.md : MD_ERROR;
+      return;
+    }
     const c = classifyTarget(targetVal.value);
     if (!c.ok) kindHint.textContent = c.error === 'unsafe' ? 'Blocked link type' : '';
     else kindHint.textContent = KIND_HINTS[c.kind] || '';
   };
   targetVal.addEventListener('input', refreshHint);
+  kindOverride.addEventListener('change', refreshHint);
   refreshHint();
 
   return h('form', { class: 'form', onsubmit: (e) => {
@@ -123,7 +146,7 @@ function siteForm(initial, categories, onSave, onCancel) {
     onSave(data, category.value === NEW_CATEGORY ? newCatName.value : null);
   } },
   field('Name', title),
-  field('Link, app link, or text', targetVal),
+  field('Link, app link, Markdown file, or text', targetVal),
   kindHint,
   field('Type', kindOverride),
   h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Remind me every'),
@@ -161,6 +184,62 @@ function nextCell(site, left, now) {
     return h('span', { class: 'checker-next is-late' }, icon('alert'), duration(left) + ' late');
   }
   return h('span', { class: 'checker-next' }, 'in ' + duration(left));
+}
+
+// Markdown source modal: reads private/<file>.md through the endpoint and renders it.
+// Checkboxes toggle on the page only; nothing is written back to the file.
+let mdModal = null;
+function closeMdModal() {
+  if (!mdModal) return;
+  const { dialog, opener } = mdModal;
+  mdModal = null;
+  dialog.close();
+  dialog.remove();
+  if (!document.querySelector('dialog[open]')) document.body.classList.remove('has-modal');
+  if (opener && opener.isConnected) opener.focus({ preventScroll: true });
+}
+
+async function openMdModal(site, opener) {
+  closeMdModal();
+  const file = checkerTarget(site);
+  const name = checkerDisplayName(site);
+  const body = h('div', { class: 'md-modal-body md-content' }, h('p', { class: 'meta' }, 'Loading…'));
+  body.addEventListener('change', (e) => {
+    const box = e.target;
+    if (!(box instanceof HTMLInputElement) || !box.classList.contains('md-task-check')) return;
+    box.closest('.md-task')?.classList.toggle('is-checked', box.checked);
+  });
+  const dialog = h('dialog', {
+    class: 'md-modal', 'aria-labelledby': 'md-modal-title',
+    // A click on the backdrop lands on the <dialog> itself; clicks inside land on its children.
+    onclick: (e) => { if (e.target === dialog) closeMdModal(); },
+    oncancel: (e) => { e.preventDefault(); closeMdModal(); },
+  },
+  h('div', { class: 'md-modal-panel' },
+    h('div', { class: 'md-modal-head' },
+      h('div', { class: 'md-modal-heading' },
+        h('h2', { class: 'md-modal-title', id: 'md-modal-title' }, name),
+        h('span', { class: 'meta md-modal-file' }, file)),
+      iconButton('x', 'Close ' + name, () => closeMdModal(), 'md-modal-close')),
+    body));
+  document.body.append(dialog);
+  dialog.showModal();
+  document.body.classList.add('has-modal');
+  mdModal = { dialog, opener };
+  dialog.querySelector('.md-modal-close').focus({ preventScroll: true });
+  let res = null;
+  try {
+    const r = await fetch(MD_ENDPOINT + '?file=' + encodeURIComponent(file), { cache: 'no-store' });
+    res = await r.json();
+  } catch (e) { res = null; }
+  if (!mdModal || mdModal.dialog !== dialog) return;
+  if (res && res.ok && typeof res.markdown === 'string') {
+    body.innerHTML = renderMarkdown(res.markdown);
+    if (!body.childNodes.length) body.append(h('p', { class: 'meta' }, 'This Markdown file is empty.'));
+  } else {
+    body.replaceChildren(h('p', { class: 'form-error md-modal-error', role: 'alert' },
+      (res && res.error) || 'Could not load ' + file + '.'));
+  }
 }
 
 export default {
@@ -214,6 +293,8 @@ export default {
       const next = { ...site, ...patch };
       delete next.intervalDays;
       if (next.note === '') delete next.note;
+      if (next.kind !== 'md') delete next.md;
+      if (next.kind === 'md') { delete next.url; delete next.text; }
       if (!next.startDate) delete next.startDate;
       await ctx.db.put('sites', next);
       ctx.refresh();
@@ -257,6 +338,16 @@ export default {
             setTimeout(() => { textFlash = null; draw(); }, 1200);
           },
         }, name);
+      } else if (kind === 'md') {
+        activator = h('button', {
+          type: 'button', class: 'checker-text checker-md', 'aria-haspopup': 'dialog',
+          title: 'Open ' + target,
+          onclick: async (e) => {
+            const opener = e.currentTarget;
+            await logClick(s, 'click');
+            openMdModal(s, document.querySelector('tr[data-id="' + CSS.escape(s.id) + '"] .checker-md') || opener);
+          },
+        }, name, h('span', { class: 'checker-app-glyph', title: 'Markdown file' }, icon('note')));
       } else if (kind === 'deeplink') {
         activator = h('a', {
           class: 'checker-link', href: target, rel: 'noopener',

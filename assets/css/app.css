@@ -1877,3 +1877,36 @@ dialog.news-modal::backdrop { background: light-dark(rgba(20, 30, 26, .38), rgba
 .selfcare-glyph .icon { width: 17px; height: 17px; }
 .selfcare-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .selfcare-desc { font-size: 12.5px; color: var(--ink-3); line-height: 1.35; }
+
+/* Status Trackers: Markdown source modal */
+dialog.md-modal {
+  width: min(760px, calc(100vw - 32px)); max-height: min(86vh, 900px); padding: 0;
+  border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--ink);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .25);
+}
+dialog.md-modal::backdrop { background: light-dark(rgba(20, 30, 26, .38), rgba(0, 0, 0, .6)); }
+.md-modal-panel { display: flex; flex-direction: column; max-height: min(86vh, 900px); }
+.md-modal-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px 12px 22px; border-bottom: 1px solid var(--line); }
+.md-modal-heading { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.md-modal-title { margin: 0; font-family: var(--font-display); font-size: 1.15rem; font-weight: 720; }
+.md-modal-file { font-size: 12px; }
+.md-modal-body { overflow-y: auto; overscroll-behavior: contain; padding: 16px 22px 22px; line-height: 1.55; }
+.md-content > :first-child { margin-top: 0; }
+.md-content h1, .md-content h2, .md-content h3 { font-family: var(--font-display); margin: 1.1em 0 .4em; line-height: 1.25; }
+.md-content h1 { font-size: 1.35rem; }
+.md-content h2 { font-size: 1.12rem; }
+.md-content h3 { font-size: 1rem; }
+.md-content p { margin: .5em 0; }
+.md-content a { color: var(--pine-ink); }
+.md-content code { font-size: .9em; padding: 1px 5px; border-radius: 5px; background: var(--surface-2, light-dark(#eef1ef, #26302c)); }
+.md-content pre { overflow-x: auto; padding: 10px 12px; border-radius: 8px; background: var(--surface-2, light-dark(#eef1ef, #26302c)); }
+.md-content pre code { padding: 0; background: none; }
+.md-content blockquote { margin: .6em 0; padding: 2px 12px; border-left: 3px solid var(--line-strong); color: var(--ink-2); }
+.md-content ul, .md-content ol { margin: .4em 0; padding-left: 1.4em; }
+.md-content ul.md-tasks { list-style: none; padding-left: .2em; }
+.md-task { margin: .35em 0; }
+.md-task label { display: inline-flex; align-items: flex-start; gap: 9px; cursor: pointer; }
+.md-task-check { flex: none; width: 17px; height: 17px; margin: 3px 0 0; accent-color: var(--pine, #2f6f5e); cursor: pointer; }
+.md-task.is-checked .md-task-text { text-decoration: line-through; color: var(--ink-3); }
+.md-task-extra { margin: 6px 0 4px 26px; }
+.md-content img.md-image { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; }
