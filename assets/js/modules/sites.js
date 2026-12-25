@@ -252,6 +252,10 @@ async function openMdModal(site, opener) {
   if (!mdModal || mdModal.dialog !== dialog) return;
   if (res && res.ok && typeof res.markdown === 'string') {
     body.innerHTML = renderMarkdown(res.markdown);
+    const firstHeading = body.firstElementChild;
+    if (firstHeading && firstHeading.tagName === 'H1' && firstHeading.textContent.trim().toLowerCase() === String(name || '').trim().toLowerCase()) {
+      firstHeading.remove();
+    }
     if (!body.childNodes.length) body.append(h('p', { class: 'meta' }, 'This Markdown file is empty.'));
   } else {
     body.replaceChildren(h('p', { class: 'form-error md-modal-error', role: 'alert' },
