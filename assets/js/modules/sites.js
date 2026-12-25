@@ -282,6 +282,7 @@ export default {
 
     let editing = null;
     let moving = null;
+    let moveToArchived = false; // Archive opens the Move form with Archived preselected
     let logsFor = null;
     let rollbackFor = null;
     let noteFor = null;
@@ -409,25 +410,39 @@ export default {
         if (closeMenu) { closeMenu(); closeMenu = null; return; }
         const items = [];
         if (!overdue) {
-          items.push({ label: 'Mark visited', onclick: () => logClick(s, 'manual') });
+          items.push({ label: 'Mark visited', icon: 'check', onclick: () => logClick(s, 'manual') });
         }
         items.push({
+          icon: 'note',
           label: s.note ? 'Edit note…' : 'Add note…',
           onclick: () => { noteFor = s.id; logsFor = null; draw(); },
         });
         items.push({
           label: 'Undo logs…',
+          icon: 'undo',
           disabled: !logs.length,
           onclick: () => { logsFor = s.id; noteFor = null; draw(); },
         });
-        items.push({ label: 'Roll back done time…', onclick: () => {
+        items.push({ label: 'Roll back done time…', icon: 'history', onclick: () => {
           rollbackFor = s.id; noteFor = null; logsFor = null; moving = null; closeMenu = null; draw();
         } });
-        items.push({ label: 'Edit', onclick: () => { editing = s.id; draw(); } });
-        items.push({ label: 'Move to category…', onclick: () => { moving = s.id; closeMenu = null; draw(); } });
-        items.push({ label: 'Delete', danger: true, onclick: async () => { await ctx.db.delete('sites', s.id); ctx.refresh(); } });
+        items.push({ label: 'Edit', icon: 'pencil', onclick: () => { editing = s.id; draw(); } });
+        items.push({ label: 'Move to category…', icon: 'folder', onclick: () => { moving = s.id; moveToArchived = false; closeMenu = null; draw(); } });
+        if (!archived) {
+          items.push({ label: 'Archive', icon: 'archive', onclick: () => { moving = s.id; moveToArchived = true; closeMenu = null; draw(); } });
+        }
+        items.push({ label: 'Delete', icon: 'trash', danger: true, onclick: async () => { await ctx.db.delete('sites', s.id); ctx.refresh(); } });
         closeMenu = openPopoverMenu(e.currentTarget, items);
       }, 'small checker-more');
+
+      // Archive opens the same Move form, but with Archived preselected. The form still compares
+      // against the checker's current category, so pressing Move archives it.
+      const moveFormFor = (site, cats, onMove, onCancel) => {
+        const form = moveForm(cats, categoryIdOf(site, cats), 'Move to category', onMove, onCancel);
+        const archivedCat = moveToArchived && cats.find(isArchivedCategory);
+        if (archivedCat) form.querySelector('select').value = archivedCat.id;
+        return form;
+      };
 
       const rows = [
         h('tr', { class: overdue ? 'overdue' : '', dataset: { id: s.id } },
@@ -488,12 +503,13 @@ export default {
 
       if (moving === s.id) {
         rows.push(h('tr', { class: 'checker-move' }, h('td', { colspan: '5' },
-          moveForm(categories, categoryIdOf(s, categories), 'Move to category', async (categoryId) => {
+          moveFormFor(s, categories, async (categoryId) => {
             await ctx.db.setSetting(CATS_KEY, categories);
             await ctx.db.put('sites', { ...s, categoryId });
             moving = null;
+            moveToArchived = false;
             ctx.refresh();
-          }, () => { moving = null; draw(); }))));
+          }, () => { moving = null; moveToArchived = false; draw(); }))));
       }
 
       if (noteFor === s.id) {
