@@ -2958,6 +2958,52 @@ check('Prototype: bottom-left button saves browser data to files and loads it ba
   return notes.join('; ');
 });
 
+// Context menu icons: Status Trackers row menu has icons + Archive (opens Move with Archived preselected); Flashcards deck menu has icons
+check('Context menus: Status Trackers items show icons and Archive opens Move to category preselected to Archived; Flashcards deck menu items show icons', async (p) => {
+  const notes = [];
+  const key = (type) => p.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  const menuItems = () => p.evaluate(`[...document.querySelectorAll('.popover-menu [role="menuitem"]')].map((b) => ({ label: b.textContent.trim(), icon: b.querySelector('svg.icon')?.getAttribute('class') || null, danger: b.classList.contains('danger') }))`);
+  await p.evaluate(`(async () => { await window.dh.db.put('sites', { id: 'smoke-menu-icons', title: 'Smoke menu icons', url: 'https://example.com/menu', intervalDays: 30, createdAt: Date.now() - 86400000, logs: [{ id: 'v1', at: Date.now(), source: 'manual' }] }); await window.dh.shell.refresh('sites'); return true; })()`);
+  await p.waitFor(`!!document.querySelector('tr[data-id="smoke-menu-icons"] .checker-more')`);
+  await p.evaluate(`document.querySelector('tr[data-id="smoke-menu-icons"] .checker-more').click(), true`);
+  await p.waitFor(`!!document.querySelector('.popover-menu')`);
+  await new Promise((r) => setTimeout(r, 50));
+  const items = await menuItems();
+  const labels = items.map((i) => i.label);
+  const moveIdx = labels.indexOf('Move to category…');
+  if (moveIdx < 0 || labels[moveIdx + 1] !== 'Archive') throw new Error('Archive not right under Move to category: ' + JSON.stringify(labels));
+  const noIcon = items.filter((i) => !i.icon);
+  if (noIcon.length) throw new Error('Status Trackers menu items without icons: ' + JSON.stringify(noIcon));
+  if (!items.find((i) => i.label === 'Delete')?.danger) throw new Error('Delete lost danger style');
+  notes.push('Status Trackers menu: ' + items.map((i) => i.label + ' [' + i.icon.replace('icon ', '') + ']').join(', '));
+  await p.evaluate(`[...document.querySelectorAll('.popover-menu [role="menuitem"]')].find((b) => b.textContent.trim() === 'Archive').click(), true`);
+  await p.waitFor(`!!document.querySelector('tr.checker-move .move-form select')`);
+  const sel = await p.evaluate(`(() => { const s = document.querySelector('tr.checker-move .move-form select'); return { value: s.value, text: s.selectedOptions[0]?.textContent }; })()`);
+  if (sel.value !== 'archived' || sel.text !== 'Archived') throw new Error('Archive did not preselect Archived: ' + JSON.stringify(sel));
+  await p.evaluate(`document.querySelector('tr.checker-move .move-form').requestSubmit(), true`);
+  await p.waitFor(`!!document.querySelector('.checkers-group.is-archived tr[data-id="smoke-menu-icons"]')`);
+  const moved = await p.evaluate(`window.dh.db.get('sites', 'smoke-menu-icons').then((s) => s.categoryId)`);
+  if (moved !== 'archived') throw new Error('Move after Archive did not archive: ' + moved);
+  // Already archived: Archive is hidden.
+  await p.evaluate(`document.querySelector('tr[data-id="smoke-menu-icons"] .checker-more').click(), true`);
+  await p.waitFor(`!!document.querySelector('.popover-menu')`);
+  const archivedLabels = (await menuItems()).map((i) => i.label);
+  if (archivedLabels.includes('Archive')) throw new Error('Archive shown for an archived checker: ' + JSON.stringify(archivedLabels));
+  await key('keyDown'); await key('keyUp');
+  await p.waitFor(`!document.querySelector('.popover-menu')`);
+  notes.push('Archive preselected Archived and Move archived it; hidden once archived');
+  await p.evaluate(`(async () => { await window.dh.db.delete('sites', 'smoke-menu-icons'); await window.dh.shell.refresh('sites'); return true; })()`);
+
+  await p.evaluate(`document.querySelector('[data-module="flashcards"] .deck-row:not(.is-archived) .deck-row-btn').click(), true`);
+  await p.waitFor(`!!document.querySelector('.popover-menu')`);
+  const deck = await menuItems();
+  if (!deck.length || deck.some((i) => !i.icon)) throw new Error('Flashcards deck menu items without icons: ' + JSON.stringify(deck));
+  notes.push('Flashcards deck menu: ' + deck.map((i) => i.label + ' [' + i.icon.replace('icon ', '') + ']').join(', '));
+  await key('keyDown'); await key('keyUp');
+  await p.waitFor(`!document.querySelector('.popover-menu')`);
+  return notes.join('; ');
+});
+
 // @checks-end
 
 const p = await launch();
