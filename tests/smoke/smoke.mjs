@@ -2054,6 +2054,29 @@ check('Line chains: Left/Right show one chain alone, stepping through the same c
   return 'order ' + s.chains.join(', ') + '; Right ' + steps.join(' -> ');
 });
 
+// Calendar: header link opens Google Calendar in a new tab
+check('calendar: header has an Open Google Calendar link to calendar.google.com in a new tab', async (p) => {
+  const sel = '[data-module="calendar"] .card-tools a.calendar-open-google';
+  const present = '!!document.querySelector(' + JSON.stringify(sel) + ')';
+  await p.waitFor(present);
+  const read = () => p.evaluate('(() => { const a = document.querySelector(' + JSON.stringify(sel) + '); return a ? { href: a.getAttribute("href"), target: a.getAttribute("target"), rel: a.getAttribute("rel") || "", label: a.getAttribute("aria-label") || "", title: a.getAttribute("title") || "", icon: !!a.querySelector("svg"), visible: a.getClientRects().length > 0 } : null; })()');
+  const a = await read();
+  if (!a) throw new Error('link missing');
+  if (a.href !== 'https://calendar.google.com/') throw new Error('href ' + a.href);
+  if (a.target !== '_blank') throw new Error('target ' + a.target);
+  if (!a.rel.split(/\s+/).includes('noopener')) throw new Error('rel ' + a.rel);
+  if (!a.label || !a.title || !a.icon || !a.visible) throw new Error('link not accessible/visible: ' + JSON.stringify(a));
+  const toggle = () => p.evaluate('document.querySelector(\'[data-module="calendar"] .expand-toggle\').click(), true');
+  await toggle();
+  await p.waitFor('document.querySelector(\'[data-module="calendar"]\').classList.contains("expanded")');
+  await p.waitFor(present);
+  const e = await read();
+  if (!e || e.href !== 'https://calendar.google.com/' || e.target !== '_blank' || !e.visible) throw new Error('link missing when expanded: ' + JSON.stringify(e));
+  await toggle();
+  await p.waitFor('!document.querySelector(\'[data-module="calendar"]\').classList.contains("expanded")');
+  return 'href ' + a.href + ', target ' + a.target + ', rel ' + a.rel + '; also shown when expanded';
+});
+
 // @checks-end
 
 const p = await launch();
