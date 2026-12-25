@@ -4,7 +4,7 @@ A sample Markdown source for a Status Tracker. Checkboxes toggle in the modal on
 
 ## Sources
 
-- [ ] First example source
+- [ ] First example source with a [link](https://example.com/source)
 - [x] Second example source
 
 Plain **bold**, *italic*, and `code`, plus a [link](https://example.com/).

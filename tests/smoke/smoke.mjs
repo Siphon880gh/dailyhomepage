@@ -2873,6 +2873,31 @@ check('Status Trackers: Markdown file source opens a modal with checkboxes that 
   return true;
 });
 
+// Status Trackers: a link inside a Markdown task item opens in a new tab without ticking the checkbox
+check('Status Trackers: clicking a link inside a Markdown checkbox item does not check or strike it out', async (p) => {
+  const sel = '[data-module="sites"]';
+  await p.evaluate(`(async () => { await window.dh.db.put('sites', { id: 'smoke-md-link', title: 'Smoke md link', kind: 'md', md: 'checklist.example.md', createdAt: Date.now() }); await window.dh.shell.refresh('sites'); return true; })()`);
+  await p.waitFor(`!!document.querySelector('tr[data-id="smoke-md-link"] .checker-md')`);
+  await p.evaluate(`document.querySelector('tr[data-id="smoke-md-link"] .checker-md').click(), true`);
+  await p.waitFor(`!!document.querySelector('dialog.md-modal .md-task a')`);
+  const link = await p.evaluate(`(() => { const a = document.querySelector('dialog.md-modal .md-task a'); const r = a.getBoundingClientRect(); return { target: a.target, rel: a.rel, href: a.getAttribute('href'), x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  if (link.target !== '_blank' || link.rel !== 'noopener noreferrer') throw new Error('link attrs: ' + JSON.stringify(link));
+  for (const type of ['mousePressed', 'mouseReleased']) await p.send('Input.dispatchMouseEvent', { type, x: link.x, y: link.y, button: 'left', clickCount: 1 });
+  await new Promise((r) => setTimeout(r, 400));
+  const state = await p.evaluate(`(() => { const li = document.querySelector('dialog.md-modal .md-task a').closest('.md-task'); return { checked: li.querySelector('input').checked, struck: li.classList.contains('is-checked') }; })()`);
+  if (state.checked || state.struck) throw new Error('link click toggled the checkbox: ' + JSON.stringify(state));
+  // Clicking the item's non-link text still toggles it.
+  const t = await p.evaluate(`(() => { const s = document.querySelector('dialog.md-modal .md-task .md-task-text'); const r = s.getBoundingClientRect(); return { x: r.left + 4, y: r.y + r.height / 2 }; })()`);
+  for (const type of ['mousePressed', 'mouseReleased']) await p.send('Input.dispatchMouseEvent', { type, x: t.x, y: t.y, button: 'left', clickCount: 1 });
+  await new Promise((r) => setTimeout(r, 300));
+  const text = await p.evaluate(`(() => { const li = document.querySelector('dialog.md-modal .md-task'); return { checked: li.querySelector('input').checked, struck: li.classList.contains('is-checked') }; })()`);
+  if (!text.checked || !text.struck) throw new Error('text click did not toggle: ' + JSON.stringify(text));
+  await p.evaluate(`document.querySelector('.md-modal-close').click(), true`);
+  await p.waitFor(`!document.querySelector('dialog.md-modal')`);
+  await p.evaluate(`(async () => { await window.dh.db.delete('sites', 'smoke-md-link'); await window.dh.shell.refresh('sites'); return true; })()`);
+  return true;
+});
+
 // @checks-end
 
 const p = await launch();

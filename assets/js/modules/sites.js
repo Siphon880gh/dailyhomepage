@@ -209,6 +209,23 @@ async function openMdModal(site, opener) {
     if (!(box instanceof HTMLInputElement) || !box.classList.contains('md-task-check')) return;
     box.closest('.md-task')?.classList.toggle('is-checked', box.checked);
   });
+  // A link inside a task item opens in a new tab and must not tick or strike out the checkbox,
+  // even if a browser treats the click as activating the surrounding <label>. The link's own
+  // navigation is left alone (no preventDefault).
+  body.addEventListener('click', (e) => {
+    const link = e.target instanceof Element ? e.target.closest('a') : null;
+    if (!link || !body.contains(link)) return;
+    const task = link.closest('.md-task');
+    const box = task?.querySelector('.md-task-check');
+    if (!box) return;
+    const before = box.checked;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    setTimeout(() => {
+      if (box.checked !== before) box.checked = before;
+      task.classList.toggle('is-checked', before);
+    }, 0);
+  });
   const dialog = h('dialog', {
     class: 'md-modal', 'aria-labelledby': 'md-modal-title',
     // A click on the backdrop lands on the <dialog> itself; clicks inside land on its children.

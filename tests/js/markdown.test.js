@@ -61,3 +61,9 @@ test('markdown checkers: seed imports md items and keeps their history', () => {
   assert.equal(again.sites[0].id, first.sites[0].id);
   assert.equal(again.sites[0].logs.length, 1);
 });
+
+test('markdown: a link inside a task item opens in a new tab and sits inside the task label', () => {
+  const html = renderMarkdown('- [ ] Inbox [mail](https://example.com/inbox)');
+  assert.ok(html.includes('<a href="https://example.com/inbox" target="_blank" rel="noopener noreferrer">mail</a>'), html);
+  assert.ok(html.includes('<label>') && html.indexOf('<a ') > html.indexOf('<label>') && html.indexOf('<a ') < html.indexOf('</label>'), html);
+});
