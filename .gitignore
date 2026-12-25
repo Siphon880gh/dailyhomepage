@@ -3,8 +3,11 @@ node_modules/
 vendor/
 vendors/
 .env
-# Private data (Status Checkers seed with personal URLs); only the example is committed.
+# Private data (Status Checkers seed with personal URLs, private Markdown sources and images);
+# only the example files are committed.
 private/*
 !private/status-checkers.example.json
+!private/*.example.md
+!private/*.example.png
 # File storage (app data). Never committed.
 data/
