@@ -507,6 +507,9 @@ body:not(.is-customizing) .card[data-module='search'] .card-head { position: abs
   display: block; width: 100%; text-align: left; padding: 8px 10px; border: none; border-radius: 8px;
   background: transparent; font: inherit; cursor: pointer;
 }
+.popover-menu-item:has(> .icon) { display: flex; align-items: center; gap: 9px; }
+.popover-menu-item > .icon { width: 15px; height: 15px; stroke-width: 2; color: var(--ink-2); }
+.popover-menu-item.danger > .icon { color: inherit; }
 .popover-menu-item:hover:not(:disabled) { background: var(--surface-2); }
 .popover-menu-item.danger { color: var(--brick-ink); }
 .popover-menu-item:disabled { opacity: 0.45; cursor: default; }

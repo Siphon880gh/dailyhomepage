@@ -123,7 +123,7 @@ export function disclosure(summary, ...content) {
 /**
  * Floating menu anchored to a trigger (shared by news pin menu and checker row menu).
  * @param {HTMLElement} trigger
- * @param {{ label: string, onclick?: () => void, disabled?: boolean, danger?: boolean }[]} items
+ * @param {{ label: string, icon?: string, onclick?: () => void, disabled?: boolean, danger?: boolean }[]} items
  * @returns {() => void} close function
  */
 export function openPopoverMenu(trigger, items) {
@@ -135,7 +135,7 @@ export function openPopoverMenu(trigger, items) {
       disabled: item.disabled || false,
       tabindex: i === 0 ? '0' : '-1',
       onclick: () => { if (!item.disabled) item.onclick?.(); close(); },
-    }, item.label)));
+    }, ...(item.icon ? [icon(item.icon)] : []), h('span', { class: 'popover-menu-label' }, item.label))));
 
   // Inside an open modal <dialog>, append there so the menu shows above it (dialogs sit in the top layer).
   (trigger.closest('dialog[open]') || document.body).append(menu);
