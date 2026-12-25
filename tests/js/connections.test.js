@@ -179,3 +179,64 @@ test('legend: only colors in use, in palette order, with their names', async () 
   ]);
   assert.deepEqual(legendColorsInUse([], { rose: 'Family' }), []);
 });
+
+test('solo groups: normalize drops bad, unknown, duplicate and connected entries', async () => {
+  const { normalizeSoloGroups } = await import('../../assets/js/lib/connections.js');
+  assert.deepEqual(normalizeSoloGroups([{ id: 'notes' }, { id: 'notes', color: 'blue' }, null, { id: 3 }, 'x', { id: 'gone' }, { id: 'links', color: 'rose' }], ['notes', 'links']),
+    [{ id: 'notes' }, { id: 'links', color: 'rose' }]);
+  assert.deepEqual(normalizeSoloGroups([{ id: 'notes' }, { id: 'links' }], null, [{ a: 'links', b: 'sites' }]), [{ id: 'notes' }]);
+  assert.deepEqual(normalizeSoloGroups([{ id: 'notes', color: 'pine' }, { id: 'a', color: 'neon' }]), [{ id: 'notes' }, { id: 'a' }]);
+  assert.deepEqual(normalizeSoloGroups('nope'), []);
+});
+test('solo groups: add, remove, recolor, and a connected card cannot become one', async () => {
+  const { addSoloGroup, removeSoloGroup, setSoloGroupColor, isSoloGroup, isStandalone, DEFAULT_LINE_COLOR } = await import('../../assets/js/lib/connections.js');
+  const conns = [{ a: 'links', b: 'sites' }];
+  assert.equal(isStandalone(conns, 'notes'), true);
+  assert.equal(isStandalone(conns, 'sites'), false);
+  let g = addSoloGroup([], 'notes', conns);
+  assert.deepEqual(g, [{ id: 'notes' }]);
+  assert.equal(DEFAULT_LINE_COLOR, 'pine');
+  assert.deepEqual(addSoloGroup(g, 'sites', conns), [{ id: 'notes' }]);
+  g = addSoloGroup(g, 'weather', conns, 'blue');
+  assert.deepEqual(g, [{ id: 'notes' }, { id: 'weather', color: 'blue' }]);
+  assert.equal(isSoloGroup(g, 'weather'), true);
+  assert.equal(isSoloGroup(g, 'links'), false);
+  g = setSoloGroupColor(g, 'notes', 'rose');
+  assert.deepEqual(g, [{ id: 'notes', color: 'rose' }, { id: 'weather', color: 'blue' }]);
+  assert.deepEqual(setSoloGroupColor(g, 'notes', 'pine'), [{ id: 'notes' }, { id: 'weather', color: 'blue' }]);
+  assert.deepEqual(setSoloGroupColor(g, 'notes', 'bogus'), g);
+  assert.deepEqual(removeSoloGroup(g, 'notes'), [{ id: 'weather', color: 'blue' }]);
+});
+test('solo groups: survive a JSON save/load round trip', async () => {
+  const { addSoloGroup, normalizeSoloGroups } = await import('../../assets/js/lib/connections.js');
+  const g = addSoloGroup(addSoloGroup([], 'notes'), 'calendar', [], 'teal');
+  const loaded = normalizeSoloGroups(JSON.parse(JSON.stringify(g)), ['notes', 'calendar']);
+  assert.deepEqual(loaded, [{ id: 'notes' }, { id: 'calendar', color: 'teal' }]);
+});
+test('solo groups: join chains() as one-card chains in screen order, and merge away once connected', async () => {
+  const { connectionChains, normalizeSoloGroups, addConnection } = await import('../../assets/js/lib/connections.js');
+  const order = ['weather', 'news', 'notes', 'links', 'sites', 'calendar'];
+  let conns = [{ a: 'links', b: 'sites' }, { a: 'news', b: 'calendar' }];
+  let solos = [{ id: 'weather', color: 'amber' }, { id: 'notes' }];
+  let chains = connectionChains(conns, order, solos);
+  assert.deepEqual(chains.map((c) => c.ids), [['weather'], ['news', 'calendar'], ['notes'], ['links', 'sites']]);
+  assert.deepEqual(chains[0], { ids: ['weather'], connections: [], path: true, soloGroup: true, color: 'amber' });
+  assert.equal(chains[2].color, 'pine');
+  assert.equal(chains[1].soloGroup, undefined);
+  // Connecting the solo card merges it into the new chain; its solo entry is dropped.
+  conns = addConnection(conns, 'notes', 'links');
+  solos = normalizeSoloGroups(solos, null, conns);
+  assert.deepEqual(solos, [{ id: 'weather', color: 'amber' }]);
+  chains = connectionChains(conns, order, solos);
+  assert.deepEqual(chains.map((c) => c.ids), [['weather'], ['news', 'calendar'], ['notes', 'links', 'sites']]);
+  // A stale solo entry for a connected card is ignored.
+  assert.equal(connectionChains(conns, order, [{ id: 'links' }]).length, 2);
+  assert.deepEqual(connectionChains([], order, [{ id: 'notes' }]).map((c) => c.ids), [['notes']]);
+  assert.deepEqual(connectionChains([], [], []), []);
+});
+test('legend colors in use include solo group colors', async () => {
+  const { legendColorsInUse } = await import('../../assets/js/lib/connections.js');
+  assert.deepEqual(legendColorsInUse([{ a: 'a', b: 'b' }], { blue: 'Solo' }, [{ id: 'notes', color: 'blue' }]), [
+    { id: 'pine', name: '' }, { id: 'blue', name: 'Solo' },
+  ]);
+});

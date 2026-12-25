@@ -369,10 +369,12 @@ export function stepShownIndex(length, currentIndex = -1, step = 1) {
 /**
  * Chains: groups of cards linked to each other, directly or through other cards, whatever the line colors.
  * order: module ids in screen order. Chains, and the cards inside each chain, follow it.
+ * Solo groups (cards with no connections made their own group) join in as one-card chains
+ * { ids: [id], connections: [], path: true, soloGroup: true, color }, placed by screen order.
  * Returns [{ ids, connections, path }]. path is true when the cards form a single line (no branches, no loop);
  * ids then run from one end of it to the other.
  */
-export function connectionChains(list, order = []) {
+export function connectionChains(list, order = [], soloGroups = []) {
   const all = (Array.isArray(list) ? list : []).filter((c) => c && typeof c.a === 'string' && typeof c.b === 'string' && c.a !== c.b);
   const rank = new Map((Array.isArray(order) ? order : []).map((id, i) => [id, i]));
   const cmp = (x, y) => (rank.get(x) ?? Infinity) - (rank.get(y) ?? Infinity) || (x < y ? -1 : x > y ? 1 : 0);
@@ -405,12 +407,65 @@ export function connectionChains(list, order = []) {
     visit(start);
     chains.push({ ids, connections, path });
   }
+  const linked = new Set(adj.keys());
+  const solos = normalizeSoloGroups(soloGroups).filter((g) => !linked.has(g.id));
+  if (solos.length) {
+    for (const g of solos) chains.push({ ids: [g.id], connections: [], path: true, soloGroup: true, color: colorOf(g) });
+    const chainRank = (ch) => Math.min(...ch.ids.map((id) => rank.get(id) ?? Infinity));
+    chains.sort((x, y) => chainRank(x) - chainRank(y) || cmp(x.ids.slice().sort(cmp)[0], y.ids.slice().sort(cmp)[0]));
+  }
   return chains;
 }
 
-// Colors used by at least one connection, in palette order: [{ id, name }] (name '' when unnamed).
-export function legendColorsInUse(connections, legend) {
-  const used = new Set((connections || []).map(colorOf));
+// ---- Solo groups: a card with no connections that is its own group ----
+// Saved as [{ id, color? }] (settings key layout.soloGroups). The default color is left out.
+// A card that has any connection can't be a solo group, so such entries are dropped when connections are given.
+
+export function normalizeSoloGroups(list, knownIds = null, connections = null) {
+  const known = knownIds ? new Set(knownIds) : null;
+  const linked = new Set();
+  for (const c of Array.isArray(connections) ? connections : []) {
+    if (c && typeof c.a === 'string' && typeof c.b === 'string') { linked.add(c.a); linked.add(c.b); }
+  }
+  const seen = new Set();
+  const out = [];
+  for (const g of Array.isArray(list) ? list : []) {
+    if (!g || typeof g.id !== 'string' || !g.id || seen.has(g.id)) continue;
+    if (known && !known.has(g.id)) continue;
+    if (linked.has(g.id)) continue;
+    seen.add(g.id);
+    const entry = { id: g.id };
+    if (isLineColor(g.color) && g.color !== DEFAULT_LINE_COLOR) entry.color = g.color;
+    out.push(entry);
+  }
+  return out;
+}
+
+// True when the card has no connection to another card.
+export function isStandalone(connections, id) {
+  return !(Array.isArray(connections) ? connections : []).some((c) => c && (c.a === id || c.b === id));
+}
+
+export const isSoloGroup = (list, id) => (Array.isArray(list) ? list : []).some((g) => g && g.id === id);
+
+// Make a standalone card its own group, in the color a new connection line would get.
+export function addSoloGroup(list, id, connections = [], color = DEFAULT_LINE_COLOR) {
+  if (typeof id !== 'string' || !id || !isStandalone(connections, id)) return normalizeSoloGroups(list, null, connections);
+  return normalizeSoloGroups([...normalizeSoloGroups(list, null, connections).filter((g) => g.id !== id), { id, color }], null, connections);
+}
+
+export function removeSoloGroup(list, id) {
+  return normalizeSoloGroups(list).filter((g) => g.id !== id);
+}
+
+export function setSoloGroupColor(list, id, color) {
+  if (!isLineColor(color)) return normalizeSoloGroups(list);
+  return normalizeSoloGroups(normalizeSoloGroups(list).map((g) => (g.id === id ? { id, color } : g)));
+}
+
+// Colors used by at least one connection or solo group, in palette order.
+export function legendColorsInUse(connections, legend, soloGroups = []) {
+  const used = new Set([...(connections || []).map(colorOf), ...(soloGroups || []).map(colorOf)]);
   const names = normalizeLegend(legend);
   return LINE_COLORS.filter((c) => used.has(c.id)).map((c) => ({ id: c.id, name: names[c.id] || '' }));
 }
