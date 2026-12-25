@@ -54,8 +54,8 @@ check('seeded internal and external links render', async (p) => {
   return p.evaluate(`!!document.querySelector('[data-module="links"] li[data-kind="internal"] a:not([target])') && !!document.querySelector('[data-module="links"] li[data-kind="external"] a[target="_blank"]')`);
 });
 
-// E4.M2: Status Checkers
-check('Status Checkers table, kinds, notes, deeplinks', async (p) => {
+// E4.M2: Status Trackers
+check('Status Trackers table, kinds, notes, deeplinks', async (p) => {
   await p.evaluate(`(async () => {
     const D = 86400000, now = Date.now();
     await window.dh.db.put('sites', { id: 'smoke-late', title: 'Smoke late', url: 'https://example.com/late', intervalDays: 1, createdAt: now - 10 * D, logs: [{ id: 'm1', at: now - 3 * D, source: 'manual' }] });
@@ -66,7 +66,7 @@ check('Status Checkers table, kinds, notes, deeplinks', async (p) => {
     await window.dh.shell.refresh('sites');
     return true;
   })()`);
-  await p.waitFor(`document.querySelector('[data-module="sites"] h2')?.textContent === 'Status Checkers'`);
+  await p.waitFor(`document.querySelector('[data-module="sites"] h2')?.textContent === 'Status Trackers'`);
   await p.waitFor(`!!document.querySelector('[data-module="sites"] tr[data-id="smoke-late"]')`);
   const r = await p.evaluate(`({
     late: document.querySelector('tr[data-id="smoke-late"]').classList.contains('overdue'),
@@ -93,8 +93,8 @@ check('Status Checkers table, kinds, notes, deeplinks', async (p) => {
   return true;
 });
 
-// RDH-6: Status Checkers categories, interval units, private seed (served from the example in tests)
-check('Status Checkers: seed imports into category groups; legacy intervalDays migrates', async (p) => {
+// RDH-6: Status Trackers categories, interval units, private seed (served from the example in tests)
+check('Status Trackers: seed imports into category groups; legacy intervalDays migrates', async (p) => {
   await p.waitFor(`document.querySelector('[data-module="sites"]').dataset.state === 'ready'`);
   const r = await p.evaluate(`(async () => ({
     groups: [...document.querySelectorAll('[data-module="sites"] .checkers-group')].map((g) => g.querySelector('.checkers-heading-name').textContent + ':' + g.querySelectorAll('tbody tr[data-id]').length),
@@ -112,7 +112,7 @@ check('Status Checkers: seed imports into category groups; legacy intervalDays m
   return true;
 });
 
-check('Status Checkers: add with hours + new category, rename it, delete it (inline confirm moves items to Default)', async (p) => {
+check('Status Trackers: add with hours + new category, rename it, delete it (inline confirm moves items to Default)', async (p) => {
   const sel = '[data-module="sites"]';
   await p.waitFor(`document.querySelector('${sel}').dataset.state === 'ready'`);
   await p.evaluate(`document.querySelector('${sel} .card-tools button[aria-label="Add checker"]').click(), true`);
@@ -157,8 +157,8 @@ check('Status Checkers: add with hours + new category, rename it, delete it (inl
   return true;
 });
 
-// Status Checkers follow-up: collapsible categories, start-date marker, solid red overdue row
-check('Status Checkers: category headings collapse/expand, start expanded, remembered across reload', async (p) => {
+// Status Trackers follow-up: collapsible categories, start-date marker, solid red overdue row
+check('Status Trackers: category headings collapse/expand, start expanded, remembered across reload', async (p) => {
   const sel = '[data-module="sites"]';
   await p.evaluate(`(async () => { await window.dh.db.delete('settings', 'sites.collapsed'); await window.dh.shell.refresh('sites'); return true; })()`);
   await p.waitFor(`!!document.querySelector('${sel} .checkers-group[data-category="cat-family"] .checkers-heading-btn')`);
@@ -181,7 +181,7 @@ check('Status Checkers: category headings collapse/expand, start expanded, remem
   return true;
 });
 
-check('Status Checkers: start date sets the schedule, row shows a marker without the date', async (p) => {
+check('Status Trackers: start date sets the schedule, row shows a marker without the date', async (p) => {
   const r = await p.evaluate(`(async () => {
     const s = (await window.dh.db.getAll('sites')).find((x) => x.title === 'Package lockers');
     const tr = document.querySelector('[data-module="sites"] tr[data-id="' + s.id + '"]');
@@ -202,7 +202,7 @@ check('Status Checkers: start date sets the schedule, row shows a marker without
   return true;
 });
 
-check('Status Checkers: overdue rows are solid red across the whole line', async (p) => {
+check('Status Trackers: overdue rows are solid red across the whole line', async (p) => {
   await p.evaluate(`(async () => { const D = 86400000, now = Date.now(); await window.dh.db.put('sites', { id: 'smoke-red', title: 'Smoke red', url: 'https://example.com/red', interval: { n: 1, unit: 'days' }, createdAt: now - 10 * D, logs: [{ id: 'r1', at: now - 3 * D, source: 'manual' }] }); await window.dh.shell.refresh('sites'); return true; })()`);
   await p.waitFor(`!!document.querySelector('tr[data-id="smoke-red"]')`);
   const c = await p.evaluate(`(() => {
@@ -1723,7 +1723,7 @@ check('Line colors and legend: change a line color and rename its legend in Cust
   await p.evaluate(`document.querySelector('.lines-toggle').click(), true`);
   await p.waitFor(`!document.querySelector('.lines-panel').hidden && document.querySelectorAll('.lines-row').length === 2`);
   const pine = await strokeOf('links');
-  // Change Quick Links - Status Checkers to blue.
+  // Change Quick Links - Status Trackers to blue.
   await p.evaluate(`(() => { const row = [...document.querySelectorAll('.lines-row')].find((r) => r.dataset.key === 'links|sites'); row.querySelector('.line-swatch[data-color="blue"]').click(); return true; })()`);
   await p.waitFor(`document.querySelector('.conn-layer-back .conn[data-a="links"]')?.dataset.color === 'blue'`);
   const blue = await strokeOf('links');

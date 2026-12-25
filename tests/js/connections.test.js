@@ -52,7 +52,7 @@ test('routeAround: adjacent cards keep the straight line', async () => {
 
 test('routeAround: Stocks-News case in a 4-column layout never crosses another card', async () => {
   const { routeAround, pathHitsRect } = await import('../../assets/js/lib/connections.js');
-  // Weather (2 wide) | News (2 wide) on top; below: Stocks, Status Checkers, Learning, Flashcards.
+  // Weather (2 wide) | News (2 wide) on top; below: Stocks, Status Trackers, Learning, Flashcards.
   const cards = [
     { id: 'weather', ...rect(0, 0, 618, 260) }, { id: 'news', ...rect(636, 0, 618, 420) },
     { id: 'stocks', ...rect(0, 278, 300, 300) }, { id: 'sites', ...rect(318, 278, 300, 520) },
