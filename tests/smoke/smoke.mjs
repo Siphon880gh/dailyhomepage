@@ -2476,13 +2476,9 @@ check('flashcards tiles: on the Rate page Shift+Left/Right move the rating highl
   }
   let st = await tileState();
   if (st.face !== 'is-face-rate' || st.grades.length !== 4) throw new Error('not on Rate page: ' + JSON.stringify(st));
-  if (st.selected !== -1) throw new Error('highlight before any Shift+arrow: ' + JSON.stringify(st));
+  if (st.selected !== 2 || st.grades[st.selected] !== 'Good') throw new Error('Rate page did not preselect the default rating (Good): ' + JSON.stringify(st));
+  if (!/^solid/.test(st.outline || '')) throw new Error('preselected default not visibly outlined: ' + JSON.stringify(st));
   const rateId = st.id;
-
-  // Enter with nothing highlighted does not grade.
-  await key('Enter');
-  st = await tileState();
-  if (st.reviewed !== 0 || st.id !== rateId || st.face !== 'is-face-rate') throw new Error('Enter without highlight changed the tile: ' + JSON.stringify(st));
 
   const seen = [];
   const expectSel = async (label, want) => {
@@ -2493,14 +2489,16 @@ check('flashcards tiles: on the Rate page Shift+Left/Right move the rating highl
     if (st.face !== 'is-face-rate' || st.id !== rateId) throw new Error(label + ': tile changed: ' + JSON.stringify(st));
   };
   await key('ArrowRight', { shift: true });
-  await expectSel('Shift+Right from none highlights the first rating', 0);
+  await expectSel('Shift+Right from the preselected Good moves to Easy', 3);
   if (!/^solid/.test(st.outline || '')) throw new Error('highlight not visibly outlined: ' + JSON.stringify(st));
   await key('ArrowRight', { shift: true });
-  await expectSel('Shift+Right to second', 1);
-  await key('ArrowRight', { shift: true });
-  await expectSel('Shift+Right to third', 2);
+  await expectSel('Shift+Right wraps to first', 0);
   await key('ArrowLeft', { shift: true });
-  await expectSel('Shift+Left back to second', 1);
+  await expectSel('Shift+Left wraps to last', 3);
+  await key('ArrowLeft', { shift: true });
+  await expectSel('Shift+Left to third', 2);
+  await key('ArrowLeft', { shift: true });
+  await expectSel('Shift+Left to second', 1);
   await key('ArrowLeft', { shift: true });
   await expectSel('Shift+Left to first', 0);
   await key('ArrowLeft', { shift: true });
@@ -2508,7 +2506,7 @@ check('flashcards tiles: on the Rate page Shift+Left/Right move the rating highl
   await key('ArrowRight', { shift: true });
   await expectSel('Shift+Right wraps to first', 0);
 
-  // Shift+Left with nothing highlighted starts on the last rating (checked on another tile's Rate page).
+  // Highlight outline in both themes.
   const outlineOf = (theme) => p.evaluate(`(() => { document.documentElement.setAttribute('data-theme', '${theme}'); const b = document.querySelector('${fc} .tile-rate .grade.is-rate-selected'); if (!b) return null; const cs = getComputedStyle(b); return cs.outlineStyle + ' ' + cs.outlineWidth + ' ' + cs.outlineColor; })()`);
   const themeBefore = await p.evaluate(`document.documentElement.getAttribute('data-theme')`);
   const darkOutline = await outlineOf('dark');
@@ -2531,7 +2529,139 @@ check('flashcards tiles: on the Rate page Shift+Left/Right move the rating highl
   await set('flashcards.reviewDisplay', pref);
   await set('layout.connections', []);
   await p.reload();
-  return 'highlight steps ' + seen.join(',') + '; Enter submitted ' + chosen + '; outline light ' + lightOutline + ', dark ' + darkOutline;
+  return 'preselected Good; highlight steps ' + seen.join(',') + '; Enter submitted ' + chosen + '; outline light ' + lightOutline + ', dark ' + darkOutline;
+});
+
+check('flashcards tiles: landing on a tile Rate page preselects the default rating (Good; Got it in a quiz), and Enter right away submits it, in the card, in Open all, and after Undo', async (p) => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const fc = '[data-module="flashcards"]';
+  const set = (k, v) => p.evaluate('(async () => { await window.dh.db.setSetting(' + JSON.stringify(k) + ', ' + JSON.stringify(v) + '); return true; })()');
+  const key = async (k, { shift = false } = {}) => {
+    await p.evaluate('document.activeElement && document.activeElement.blur(), true');
+    const code = k === 'Enter' ? 13 : k === 'ArrowLeft' ? 37 : 39;
+    const mods = shift ? 8 : 0;
+    if (shift) await p.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16, modifiers: 8 });
+    await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: code, modifiers: mods });
+    await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: code, modifiers: mods });
+    if (shift) await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16 });
+    await sleep(300);
+  };
+  const notes = [];
+  const pref = await p.evaluate("window.dh.db.getSetting('flashcards.reviewDisplay', 'single')");
+  await p.evaluate("document.querySelector('" + fc + " .end-session')?.click(), true");
+  await sleep(300);
+  await set('flashcards.reviewDisplay', 'tiles');
+  await p.reload();
+  await p.waitFor("window.dh.ready && !!document.querySelector('" + fc + " .start-review')");
+
+  const tsel = (scope, id) => scope + ' .review-tile[data-card-id="' + id + '"]';
+  const state = (scope, id) => p.evaluate("(() => { const t = document.querySelector(" + JSON.stringify(tsel(scope, id)) + "); if (!t) return { present: false }; const grades = [...t.querySelectorAll('.tile-rate .grade')]; return { present: true, reviewed: t.classList.contains('is-reviewed'), face: [...t.classList].find((c) => c.startsWith('is-face-')), grades: grades.map((b) => b.querySelector('.btn-label')?.textContent.trim()), selected: grades.findIndex((b) => b.classList.contains('is-rate-selected')), selectedCount: grades.filter((b) => b.classList.contains('is-rate-selected')).length }; })()");
+  const ids = (scope) => p.evaluate("[...document.querySelectorAll('" + scope + " .review-tile')].map((t) => t.dataset.cardId)");
+  const clickIn = (scope, id, sel) => p.evaluate("document.querySelector(" + JSON.stringify(tsel(scope, id) + ' ' + sel) + ").click(), true");
+  const activate = async (scope, id) => { await p.evaluate("document.querySelector(" + JSON.stringify(tsel(scope, id)) + ").click(), true"); await sleep(150); };
+  const toRate = async (scope, id) => {
+    for (let i = 0; i < 3; i++) {
+      if ((await state(scope, id)).face === 'is-face-rate') return;
+      await clickIn(scope, id, '.tile-next');
+      await sleep(300);
+    }
+    throw new Error('could not reach Rate page for ' + id);
+  };
+  const expectDefault = async (scope, id, label, want) => {
+    await sleep(200);
+    const st = await state(scope, id);
+    if (st.face !== 'is-face-rate' || st.selectedCount !== 1 || st.grades[st.selected] !== want) throw new Error(label + ': expected ' + want + ' preselected: ' + JSON.stringify(st));
+    return st;
+  };
+  const reviewedIn = (id) => p.evaluate("[...document.querySelectorAll('.review-tile[data-card-id=\"" + id + "\"]')].some((x) => x.classList.contains('is-reviewed'))");
+  const dbCard = (id) => p.evaluate("window.dh.db.getAll('cards').then((cs) => { const c = cs.find((c) => c.id === " + JSON.stringify(id) + "); return c ? { reps: c.reps ?? 0, interval: c.interval ?? 0 } : null; })");
+
+  // --- Card view: chevron click to the Rate page ---
+  await p.evaluate("document.querySelector('" + fc + " .start-review').click(), true");
+  await p.waitFor("!!document.querySelector('" + fc + " .review-tiles .review-tile')");
+  await sleep(300);
+  const cardIds = await ids(fc + ' .review-tiles');
+  const a = cardIds[0];
+  await activate(fc, a);
+  await toRate(fc, a);
+  await expectDefault(fc, a, 'card view Rate page', 'Good');
+  await activate(fc, a);
+  await key('ArrowLeft', { shift: true });
+  let st = await state(fc, a);
+  if (st.grades[st.selected] !== 'Hard') throw new Error('Shift+Left from preselected Good did not move to Hard: ' + JSON.stringify(st));
+  await key('ArrowRight', { shift: true });
+  st = await state(fc, a);
+  if (st.grades[st.selected] !== 'Good') throw new Error('Shift+Right back to Good: ' + JSON.stringify(st));
+  notes.push('card view preselects Good; Shift+Left/Right move from it');
+
+  const before = await dbCard(a);
+  await key('Enter');
+  await sleep(400);
+  if (!(await reviewedIn(a))) throw new Error('Enter on the preselected Good did not submit: ' + JSON.stringify(await state(fc, a)));
+  const afterGood = await dbCard(a);
+  if (!afterGood || afterGood.reps !== before.reps + 1) throw new Error('Enter did not save a Good review: ' + JSON.stringify({ before, afterGood }));
+  notes.push('Enter submitted Good right away');
+
+  // Undo returns to the Rate page with the default preselected again.
+  await clickIn(fc, a, '.tile-undo');
+  await sleep(500);
+  await expectDefault(fc, a, 'after Undo', 'Good');
+  notes.push('after Undo preselects Good');
+
+  // --- Open all modal ---
+  if (await p.evaluate("!!document.querySelector('" + fc + " .open-all-tiles')")) {
+    await p.evaluate("document.querySelector('" + fc + " .open-all-tiles').click(), true");
+    await p.waitFor("!!document.querySelector('dialog.tiles-modal[open]')");
+    const scope = 'dialog.tiles-modal';
+    const mids = await ids(scope);
+    const m = mids.find((x) => x !== a) || mids[0];
+    await activate(scope, m);
+    await toRate(scope, m);
+    await expectDefault(scope, m, 'Open all Rate page', 'Good');
+    await activate(scope, m);
+    await key('ArrowRight', { shift: true });
+    st = await state(scope, m);
+    if (st.grades[st.selected] !== 'Easy') throw new Error('modal Shift+Right from preselected Good did not move to Easy: ' + JSON.stringify(st));
+    await key('ArrowLeft', { shift: true });
+    await key('Enter');
+    await sleep(400);
+    if (!(await reviewedIn(m))) throw new Error('modal Enter on the preselected Good did not submit: ' + JSON.stringify(await state(scope, m)));
+    await p.evaluate("document.querySelector('.tiles-modal-close')?.click(), true");
+    await sleep(300);
+    notes.push('Open all preselects Good; Enter submitted it');
+  } else notes.push('no Open all button (3 or fewer tiles)');
+
+  // --- Quiz tiles: Got it is the default ---
+  await p.evaluate("document.querySelector('" + fc + " .end-session')?.click(), true");
+  await sleep(400);
+  await p.evaluate("document.querySelector('" + fc + "').closest('.card').querySelector('.card-title-btn')?.click(), true");
+  await sleep(400);
+  const opened = await p.evaluate("(() => { const b = [...document.querySelectorAll('" + fc + " .deck-row:not(.is-archived) .deck-row-btn')]; if (!b.length) return 'no deck rows: ' + [...document.querySelectorAll('" + fc + " button')].map((x) => x.className).join('|'); b[0].click(); return 'menu'; })()");
+  await sleep(300);
+  const quiz = await p.evaluate("(() => { const t = [...document.querySelectorAll('[role=menu] button, .popover-menu button, button')].find((x) => /^Quiz me/.test(x.textContent.trim()) && !x.disabled); if (t) { t.click(); return t.textContent.trim(); } return null; })()");
+  await sleep(600);
+  if (!quiz) throw new Error('could not start a quiz (' + opened + ')');
+  if (!(await p.evaluate("!!document.querySelector('" + fc + " .review-tiles .review-tile')"))) throw new Error('quiz did not open in tiles');
+  const qids = await ids(fc + ' .review-tiles');
+  await activate(fc, qids[0]);
+  await toRate(fc, qids[0]);
+  const q = await expectDefault(fc, qids[0], 'quiz Rate page', 'Got it');
+  if (q.grades.join('|') !== 'Missed|Got it') throw new Error('quiz Rate page buttons: ' + JSON.stringify(q));
+  await activate(fc, qids[0]);
+  await key('ArrowLeft', { shift: true });
+  st = await state(fc, qids[0]);
+  if (st.grades[st.selected] !== 'Missed') throw new Error('quiz Shift+Left from preselected Got it did not move to Missed: ' + JSON.stringify(st));
+  await key('ArrowRight', { shift: true });
+  await key('Enter');
+  await sleep(400);
+  const qDone = await p.evaluate("(() => { const t = document.querySelector('" + fc + " .review-tile[data-card-id=\"" + qids[0] + "\"]'); return t ? t.querySelector('.review-tile-done')?.textContent.trim() : null; })()");
+  if (!(await reviewedIn(qids[0]))) throw new Error('quiz Enter on preselected Got it did not submit: ' + qDone);
+  notes.push('quiz preselects Got it; Enter submitted it (' + qDone + ')');
+
+  await p.evaluate("document.querySelector('" + fc + " .end-session')?.click(), true");
+  await set('flashcards.reviewDisplay', pref);
+  await p.reload();
+  return notes.join('; ');
 });
 
 check('Shortcuts: the modifier shortcut sheet has a Flashcards section with Shift+Left/Right and Enter for the Rate page', async (p) => {
