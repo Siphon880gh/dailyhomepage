@@ -20,7 +20,7 @@ check('setting persists across reload', async (p) => {
 check('every registered module renders a card', async (p) => {
   await p.waitFor(`[...document.querySelectorAll('[data-module]')].every((c) => c.dataset.state !== 'loading')`);
   const r = await p.evaluate(`({ ids: window.dh.modules.map((m) => m.id), cards: [...document.querySelectorAll('[data-module]')].map((c) => c.dataset.module) })`);
-  if (r.ids.length !== 12) throw new Error('expected 12 modules, got ' + r.ids.length);
+  if (r.ids.length !== 13) throw new Error('expected 13 modules, got ' + r.ids.length);
   const missing = r.ids.filter((id) => !r.cards.includes(id));
   if (missing.length) throw new Error('missing cards: ' + missing.join(','));
   return true;
@@ -2088,6 +2088,45 @@ check('calendar: Open Google Calendar link sits next to the Calendar title and o
   await customize();
   await p.waitFor('!document.body.classList.contains("is-customizing")');
   return 'href ' + a.href + ', target ' + a.target + ', rel ' + a.rel + '; ' + a.gapToTitle + 'px from the title, ' + a.gapToTools + 'px from the tools; also next to the title when expanded and in Customize';
+});
+
+check('Self-Care Trackers: card right after ADHD Focus Techniques, with both tracker links opening in a new tab', async (p) => {
+  await p.waitFor(`document.querySelector('[data-module="selfcare"]')?.dataset.state === 'ready'`);
+  const r = await p.evaluate(`(() => {
+    const cards = [...document.querySelectorAll('#grid > [data-module]')].map((c) => c.dataset.module);
+    const card = document.querySelector('[data-module="selfcare"]');
+    return {
+      title: card.querySelector('.card-head h2').textContent,
+      afterAdhd: cards[cards.indexOf('adhd') + 1],
+      rows: [...card.querySelectorAll('.selfcare-row')].map((li) => {
+        const a = li.querySelector('a');
+        return { name: a.querySelector('.link-label span').textContent.trim(), desc: a.querySelector('.selfcare-desc')?.textContent.trim() || '', href: a.getAttribute('href'), target: a.getAttribute('target'), rel: a.getAttribute('rel') || '' };
+      }),
+    };
+  })()`);
+  if (r.title !== 'Self-Care Trackers' || r.afterAdhd !== 'selfcare') throw new Error('placement/title: ' + JSON.stringify(r));
+  const want = [
+    ['Work/Life/Burnout Balance', 'https://wengindustries.com/app/persist-tally/?open=balance'],
+    ['Nutrients', 'http://localhost:8888/weng/app/nutrients/'],
+  ];
+  if (r.rows.length !== 2) throw new Error('rows: ' + r.rows.length);
+  r.rows.forEach((row, i) => {
+    if (row.name !== want[i][0] || row.href !== want[i][1] || row.target !== '_blank' || !/\bnoopener\b/.test(row.rel)) throw new Error('link ' + i + ': ' + JSON.stringify(row));
+    if (!row.desc) throw new Error('missing description ' + i);
+  });
+  return r.rows.map((x) => x.name + ' -> ' + x.href).join('; ');
+});
+
+check('Self-Care Trackers: saved layout without it gets the card right after ADHD Focus Techniques', async (p) => {
+  await p.evaluate(`(async () => { const l = window.dh.getLayout().filter((x) => x.id !== 'selfcare'); await window.dh.db.setSetting('layout', l); return true; })()`);
+  await p.reload();
+  await p.waitFor(`window.dh.ready && !!document.querySelector('[data-module="selfcare"]')`);
+  const order = await p.evaluate(`window.dh.getLayout().map((x) => x.id)`);
+  await p.evaluate(`(async () => { await window.dh.db.setSetting('layout', null); return true; })()`);
+  await p.reload();
+  await p.waitFor(`window.dh.ready && !!document.querySelector('[data-module="selfcare"]')`);
+  if (order[order.indexOf('adhd') + 1] !== 'selfcare') throw new Error('order: ' + order.join(','));
+  return true;
 });
 
 // @checks-end
