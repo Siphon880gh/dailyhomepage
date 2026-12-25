@@ -1913,6 +1913,7 @@ dialog.md-modal::backdrop { background: light-dark(rgba(20, 30, 26, .38), rgba(0
 .md-task.is-checked .md-task-text { text-decoration: line-through; color: var(--ink-3); }
 .md-task-extra { margin: 6px 0 4px 26px; }
 .md-content img.md-image { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; }
+.md-content img.md-image[src*="gmail-promotions-relevant"] { max-width: min(100%, 320px); }
 
 /* Prototype: floating button, bottom left. Explains the prototype stage and syncs browser data to files. */
 .prototype-toggle {
