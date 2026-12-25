@@ -144,7 +144,25 @@ function rateButtons(tile) {
   return [...tile.querySelectorAll('.tile-rate button.grade')].filter((b) => !b.disabled);
 }
 
+// Default rating on a tile's Rate page: the primary button (Good for flashcards, Got it for quizzes).
+function defaultRateIndex(buttons) {
+  const i = buttons.findIndex((b) => b.classList.contains('primary'));
+  return i >= 0 ? i : 0;
+}
+
+// Every tile showing its Rate page starts with the default rating highlighted, so Enter submits it right away.
+function preselectDefaultRatings() {
+  for (const tile of document.querySelectorAll('.review-tile.is-face-rate[data-card-id]')) {
+    const id = tile.dataset.cardId;
+    if (ratePick.has(id)) continue;
+    const buttons = rateButtons(tile);
+    if (!buttons.length) continue;
+    ratePick.set(id, defaultRateIndex(buttons));
+  }
+}
+
 function paintRatePicks() {
+  preselectDefaultRatings();
   for (const b of document.querySelectorAll('.tile-rate button.grade.is-rate-selected')) {
     b.classList.remove('is-rate-selected');
   }
@@ -160,7 +178,10 @@ function paintRatePicks() {
 let rateObserver = null;
 function watchRatePicks() {
   if (rateObserver) return;
-  rateObserver = new MutationObserver(() => { if (ratePick.size) paintRatePicks(); });
+  rateObserver = new MutationObserver(() => {
+    preselectDefaultRatings();
+    if (ratePick.size) paintRatePicks();
+  });
   rateObserver.observe(document.body, { childList: true, subtree: true });
 }
 
@@ -233,6 +254,8 @@ export function wireFlashcardKeys(rootEl, {
   }
   const ac = new AbortController();
   binders.set(rootEl, ac);
+  watchRatePicks();
+  requestAnimationFrame(() => paintRatePicks());
 
   const getMode = () => (inReview() ? 'review' : 'home');
   const getViewState = () => {
@@ -288,8 +311,9 @@ export function wireFlashcardKeys(rootEl, {
           }
           return;
         }
-        if (rateTile && tok === 'Enter' && !e.shiftKey && ratePick.has(id)) {
-          const btn = rateButtons(rateTile)[ratePick.get(id)];
+        if (rateTile && tok === 'Enter' && !e.shiftKey) {
+          const buttons = rateButtons(rateTile);
+          const btn = buttons[ratePick.has(id) ? ratePick.get(id) : defaultRateIndex(buttons)];
           if (btn) {
             e.preventDefault();
             e.stopPropagation();
