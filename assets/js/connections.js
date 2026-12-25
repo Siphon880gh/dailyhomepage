@@ -5,6 +5,7 @@
 import { h, icon, openPopoverMenu, openPopover } from './dom.js';
 import { routeAround, roundedPath, pointsToPath, addConnection, removeConnection, hasConnection,
   LINE_COLORS, DEFAULT_LINE_COLOR, colorOf, setConnectionColor, recolorConnections, setLegendName, moveLegendName, connectionChains, stepShownIndex, LEGEND_NAME_MAX,
+  chainKey, orderChains, moveChainInOrder,
   isStandalone, isSoloGroup, addSoloGroup, removeSoloGroup, setSoloGroupColor } from './lib/connections.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -16,7 +17,7 @@ function svgEl(tag, attrs = {}) {
   return el;
 }
 
-export function createConnections({ grid, getConnections, setConnections, isCustomizing, titleOf, getLegend = () => ({}), setLegend = () => {}, getSoloGroups = () => [], setSoloGroups = () => {} }) {
+export function createConnections({ grid, getConnections, setConnections, isCustomizing, titleOf, getLegend = () => ({}), setLegend = () => {}, getSoloGroups = () => [], setSoloGroups = () => {}, getChainOrder = () => [], setChainOrder = () => {} }) {
   // Visible strokes sit behind the cards (cards have opaque backgrounds), so a line can never
   // draw over card content. Hit areas, the preview and the delete button live in a top layer.
   const svg = svgEl('svg', { class: 'conn-svg', 'aria-hidden': 'true' });
@@ -335,7 +336,8 @@ export function createConnections({ grid, getConnections, setConnections, isCust
     return a && b;
   });
   const visibleSoloGroups = () => getSoloGroups().filter((g) => g && cardOf(g.id) && isStandalone(getConnections(), g.id));
-  const chains = () => connectionChains(visibleConnections(), cards().map((c) => c.dataset.module), visibleSoloGroups());
+  // Chains in the user's custom cycling order (legend popover), new groups after in screen order.
+  const chains = () => orderChains(connectionChains(visibleConnections(), cards().map((c) => c.dataset.module), visibleSoloGroups()), getChainOrder());
   const soloChain = () => (solo && chains().find((ch) => ch.ids.includes(solo))) || null;
   function syncSolo() {
     if (solo && !soloChain()) solo = null;
@@ -489,6 +491,92 @@ export function createConnections({ grid, getConnections, setConnections, isCust
     setConnections(setConnectionColor(getConnections(), c.a, c.b, toId));
   }
 
+  // --- reorder chains in the legend popover (drag the grip, or Up/Down on it) ---
+  let chainDrag = null;
+  const legendRows = () => [...legendEl.querySelectorAll('.line-legend-chain')];
+  function commitChainOrder(key, finalIndex) {
+    const list = chains();
+    const from = list.findIndex((ch) => chainKey(ch) === key);
+    if (from < 0) return;
+    const next = moveChainInOrder(list, getChainOrder(), key, finalIndex);
+    if (next.join('\u0000') === list.map(chainKey).join('\u0000')) return;
+    setChainOrder(next);
+    const pos = next.indexOf(key);
+    announceLines(chainLabel(list[from]) + ' moved to position ' + (pos + 1) + ' of ' + next.length);
+    drawLegend();
+  }
+  function clearDropMarks() {
+    for (const r of legendRows()) r.classList.remove('drop-before', 'drop-after');
+  }
+  // Gap (0..n) the pointer is over: above a row's middle means before it, below means after it.
+  function gapAt(y) {
+    const rows = legendRows();
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i].getBoundingClientRect();
+      if (y < r.top + r.height / 2) return i;
+    }
+    return rows.length;
+  }
+  function markGap(gap) {
+    clearDropMarks();
+    const rows = legendRows();
+    if (!rows.length) return;
+    if (gap < rows.length) rows[gap].classList.add('drop-before');
+    else rows[rows.length - 1].classList.add('drop-after');
+  }
+  legendEl.addEventListener('pointerdown', (e) => {
+    const grip = e.target.closest('.line-legend-grip');
+    if (!grip || chainDrag || e.button !== 0) return;
+    e.preventDefault();
+    grip.focus({ preventScroll: true });
+    chainDrag = { grip, key: grip.dataset.key, pointerId: e.pointerId, startY: e.clientY, started: false, gap: -1 };
+    try { grip.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+  });
+  legendEl.addEventListener('pointermove', (e) => {
+    if (!chainDrag || e.pointerId !== chainDrag.pointerId) return;
+    if (!chainDrag.started) {
+      if (Math.abs(e.clientY - chainDrag.startY) < 4) return;
+      chainDrag.started = true;
+      chainDrag.grip.closest('.line-legend-chain').classList.add('is-dragging');
+      legendEl.classList.add('is-reordering');
+    }
+    chainDrag.gap = gapAt(e.clientY);
+    markGap(chainDrag.gap);
+  });
+  function endChainDrag(e, commit) {
+    if (!chainDrag || (e && e.pointerId !== chainDrag.pointerId)) return;
+    const d = chainDrag;
+    chainDrag = null;
+    clearDropMarks();
+    legendEl.classList.remove('is-reordering');
+    const row = d.grip.closest('.line-legend-chain');
+    if (row) row.classList.remove('is-dragging');
+    if (!commit || !d.started || d.gap < 0) return;
+    const keys = legendRows().map((r) => r.dataset.key);
+    const from = keys.indexOf(d.key);
+    const finalIndex = d.gap > from ? d.gap - 1 : d.gap;
+    commitChainOrder(d.key, finalIndex);
+  }
+  legendEl.addEventListener('pointerup', (e) => endChainDrag(e, true));
+  legendEl.addEventListener('pointercancel', (e) => endChainDrag(e, false));
+  legendEl.addEventListener('keydown', (e) => {
+    const grip = e.target.closest('.line-legend-grip');
+    if (!grip) return;
+    if (e.key === 'Escape' && chainDrag) { e.preventDefault(); e.stopPropagation(); endChainDrag(null, false); return; }
+    const dir = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+    if (!dir || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const keys = legendRows().map((r) => r.dataset.key);
+    const from = keys.indexOf(grip.dataset.key);
+    const to = from + dir;
+    if (from < 0 || to < 0 || to >= keys.length) {
+      announceLines('Already ' + (dir < 0 ? 'first' : 'last') + ' in the cycling order');
+      return;
+    }
+    commitChainOrder(grip.dataset.key, to);
+  });
+
   function drawLegend() {
     syncSolo();
     dismissColor(false);
@@ -532,7 +620,14 @@ export function createConnections({ grid, getConnections, setConnections, isCust
           onclick: (e) => { e.stopPropagation(); openColorPopover(e.currentTarget, ch, id); },
         });
       });
-      const row = h('div', { class: 'line-legend-chain' + (on ? ' is-solo' : ''), dataset: { chain: ch.ids.join('|') } },
+      const reorderable = allChains.length > 1;
+      const grip = reorderable ? h('button', {
+        type: 'button', class: 'line-legend-grip', dataset: { focus: 'lg-grip-' + chainKey(ch), key: chainKey(ch) },
+        'aria-label': 'Reorder ' + label + ': drag, or use the up and down arrow keys',
+        title: 'Drag to reorder, or use Up/Down',
+      }, icon('grip')) : null;
+      const row = h('div', { class: 'line-legend-chain' + (on ? ' is-solo' : '') + (reorderable ? ' is-reorderable' : ''), dataset: { chain: ch.ids.join('|'), key: chainKey(ch) } },
+        ...(grip ? [grip] : []),
         h('span', { class: 'line-legend-chain-colors' }, dots),
         h('span', { class: 'line-legend-pair' }, label),
         only);

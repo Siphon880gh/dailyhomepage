@@ -11,7 +11,7 @@ import { enableMasonry } from './masonry.js';
 import { runSeeds } from './seed.js';
 import { startAutoRefresh } from './lib/autoRefresh.js';
 import { createConnections } from './connections.js';
-import { normalizeConnections, normalizeLegend, normalizeSoloGroups } from './lib/connections.js';
+import { normalizeConnections, normalizeLegend, normalizeSoloGroups, normalizeChainOrder } from './lib/connections.js';
 
 const config = window.DH_CONFIG || {};
 window.dh = { ready: false, db, config, modules: MODULES };
@@ -224,6 +224,8 @@ async function main() {
   // Solo groups: standalone cards made their own group, [{ id, color? }], settings key layout.soloGroups.
   const moduleIds = allModules.map((m) => m.id);
   let soloGroups = normalizeSoloGroups(await db.getSetting('layout.soloGroups', []), moduleIds, connections);
+  // Custom cycling order for the legend's chains: chain keys, settings key layout.chainOrder.
+  let chainOrder = normalizeChainOrder(await db.getSetting('layout.chainOrder', []));
   const conn = createConnections({
     grid,
     getConnections: () => connections,
@@ -239,6 +241,8 @@ async function main() {
     setSoloGroups: (next) => { soloGroups = normalizeSoloGroups(next, moduleIds, connections); db.setSetting('layout.soloGroups', soloGroups); conn.update(); },
     isCustomizing: () => customizing,
     titleOf: (id) => (allModules.find((m) => m.id === id) || {}).title || id,
+    getChainOrder: () => chainOrder,
+    setChainOrder: (next) => { chainOrder = normalizeChainOrder(next); db.setSetting('layout.chainOrder', chainOrder); },
     getLegend: () => lineLegend,
     setLegend: (next) => { lineLegend = normalizeLegend(next); db.setSetting('layout.lineLegend', lineLegend); },
   });
@@ -297,6 +301,8 @@ async function main() {
     db.setSetting('layout.lineLegend', lineLegend);
     soloGroups = [];
     db.setSetting('layout.soloGroups', soloGroups);
+    chainOrder = [];
+    db.setSetting('layout.chainOrder', chainOrder);
     featured = 0;
     db.setSetting('layout.featured', 0);
     if (mode !== 'mosaic') setLayoutMode('mosaic');
