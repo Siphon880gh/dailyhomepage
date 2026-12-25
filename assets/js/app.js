@@ -121,29 +121,39 @@ async function getChromeHistory(sites) {
 // Shift alone waits a moment so a capital letter doesn't flash the sheet.
 function mountShortcutSheet() {
   const command = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl';
-  const rows = [
-    // Both ← → uses share one entry so they sit together.
-    { keys: ['←', '→'], labels: ['Cycle card groups into focus', 'Previous or next flashcard side, while reviewing a tile'] },
-    { keys: ['Esc'], label: 'Show all lines' },
-    { keys: ['/'], label: 'Focus the search box' },
-    { keys: [command, 'Enter'], join: '+', label: 'Add the note in the note box' },
-    { keys: ['R'], label: 'Start a flashcard review' },
-    { keys: ['Space'], label: 'Show the flashcard answer' },
-    { keys: ['1', '2', '3', '4'], label: 'Grade Again, Hard, Good, Easy' },
-    { keys: ['Esc'], label: 'End the flashcard review' },
+  const sections = [
+    { title: null, rows: [
+      { keys: ['←', '→'], label: 'Cycle card groups into focus' },
+      { keys: ['Esc'], label: 'Show all lines' },
+      { keys: ['/'], label: 'Focus the search box' },
+      { keys: [command, 'Enter'], join: '+', label: 'Add the note in the note box' },
+    ] },
+    { title: 'Flashcards', rows: [
+      { keys: ['R'], label: 'Start a flashcard review' },
+      { keys: ['Space'], label: 'Show the flashcard answer' },
+      { keys: ['←', '→'], label: 'Previous or next flashcard side, while reviewing a tile' },
+      { keys: ['Shift', '←', 'Shift', '→'], joins: ['+', '', '+'], label: 'Move the rating highlight on a tile’s Rate page' },
+      { keys: ['Enter'], label: 'Confirm the highlighted rating' },
+      { keys: ['1', '2', '3', '4'], label: 'Grade Again, Hard, Good, Easy' },
+      { keys: ['Esc'], label: 'End the flashcard review' },
+    ] },
   ];
+  const renderRow = (row) => h('li', {},
+    h('span', { class: 'shortcuts-keys' }, row.keys.flatMap((k, i) => {
+      const bits = [];
+      const sep = row.joins ? row.joins[i - 1] : (i && row.join);
+      if (sep) bits.push(h('span', { class: 'shortcuts-or' }, sep === true ? row.join : sep));
+      bits.push(h('kbd', {}, k));
+      return bits;
+    })),
+    row.labels
+      ? h('span', { class: 'shortcuts-label shortcuts-label-multi' }, row.labels.map((t) => h('span', {}, t)))
+      : h('span', { class: 'shortcuts-label' }, row.label));
   const sheet = h('div', { class: 'shortcuts-lower-third', hidden: true, 'aria-hidden': 'true' },
     h('div', { class: 'shortcuts-panel', role: 'region', 'aria-label': 'Keyboard shortcuts' },
-      h('ul', { class: 'shortcuts-list' }, rows.map((row) => h('li', {},
-        h('span', { class: 'shortcuts-keys' }, row.keys.flatMap((k, i) => {
-          const bits = [];
-          if (i && row.join) bits.push(h('span', { class: 'shortcuts-or' }, row.join));
-          bits.push(h('kbd', {}, k));
-          return bits;
-        })),
-        row.labels
-          ? h('span', { class: 'shortcuts-label shortcuts-label-multi' }, row.labels.map((t) => h('span', {}, t)))
-          : h('span', { class: 'shortcuts-label' }, row.label))))));
+      ...sections.map((sec) => h('div', { class: 'shortcuts-section' + (sec.title ? ' shortcuts-section-module' : '') },
+        sec.title ? h('h2', { class: 'shortcuts-section-title' }, sec.title) : null,
+        h('ul', { class: 'shortcuts-list' }, sec.rows.map(renderRow))))));
   document.body.append(sheet);
 
   const HOLD_MS = 400;
