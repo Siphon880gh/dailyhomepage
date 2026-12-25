@@ -2898,6 +2898,64 @@ check('Status Trackers: clicking a link inside a Markdown checkbox item does not
   return true;
 });
 
+// Prototype: bottom-left button explains the prototype stage and syncs IndexedDB + localStorage to files
+check('Prototype: bottom-left button saves browser data to files and loads it back after clearing', async (p) => {
+  const { existsSync, readFileSync, rmSync } = await import('node:fs');
+  const syncFile = new URL('../../data/ns-smoke/prototype-sync.json.php', import.meta.url);
+  rmSync(syncFile, { force: true });
+  const notes = [];
+  const key = (type) => p.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  const pos = await p.evaluate(`(() => { const b = document.querySelector('.prototype-toggle'); if (!b) return null; const r = b.getBoundingClientRect(); return { left: r.left, bottom: innerHeight - r.bottom, w: r.width, h: r.height }; })()`);
+  if (!pos) throw new Error('prototype button missing');
+  if (pos.left > 40 || pos.bottom > 40 || pos.w !== 46 || pos.h !== 46) throw new Error('button position/size: ' + JSON.stringify(pos));
+  await p.evaluate(`document.querySelector('.prototype-toggle').click(), true`);
+  await p.waitFor(`!!document.querySelector('.prototype-popover') && !/Checking/.test(document.querySelector('.prototype-status').textContent)`);
+  const opened = await p.evaluate(`(() => { const pop = document.querySelector('.prototype-popover'); return { text: pop.innerText, status: pop.querySelector('.prototype-status').textContent, loadDisabled: [...pop.querySelectorAll('button')].find((b) => b.textContent === 'Load from files').disabled, expanded: document.querySelector('.prototype-toggle').getAttribute('aria-expanded') }; })()`);
+  for (const phrase of ['prototype', 'no database or AI API', 'IndexedDB', 'localStorage', 'single user']) {
+    if (!opened.text.includes(phrase)) throw new Error('explanation missing "' + phrase + '": ' + opened.text);
+  }
+  if (opened.status !== 'Not synced yet' || !opened.loadDisabled || opened.expanded !== 'true') throw new Error('initial state: ' + JSON.stringify(opened));
+  await key('keyDown'); await key('keyUp');
+  await p.waitFor(`!document.querySelector('.prototype-popover')`);
+  await p.evaluate(`document.querySelector('.prototype-toggle').click(), true`);
+  await p.waitFor(`!!document.querySelector('.prototype-popover')`);
+  await p.evaluate(`document.querySelector('h1').click(), true`);
+  await p.waitFor(`!document.querySelector('.prototype-popover')`);
+  notes.push('opens explanation, closes on Escape and outside click');
+
+  await p.evaluate(`(async () => { await window.dh.db.setSetting('smoke.prototype', 'saved-value'); localStorage.setItem('smoke.prototype.ls', 'saved-ls'); return true; })()`);
+  await p.evaluate(`document.querySelector('.prototype-toggle').click(), true`);
+  await p.waitFor(`!!document.querySelector('.prototype-popover')`);
+  await p.evaluate(`[...document.querySelectorAll('.prototype-popover button')].find((b) => b.textContent === 'Save to files').click(), true`);
+  await p.waitFor(`/^Saved IndexedDB/.test(document.querySelector('.prototype-message')?.textContent || '')`);
+  const saved = await p.evaluate(`document.querySelector('.prototype-status').textContent`);
+  if (!/^Last synced: /.test(saved)) throw new Error('status after save: ' + saved);
+  if (!existsSync(syncFile)) throw new Error('sync file not written');
+  const raw = readFileSync(syncFile, 'utf8');
+  if (!raw.startsWith('<?php http_response_code(404); exit; ?>')) throw new Error('sync file missing guard');
+  const snap = JSON.parse(raw.slice(raw.indexOf('\n') + 1));
+  const savedSetting = (snap.payload.indexedDB.settings || []).find((r) => r.key === 'smoke.prototype');
+  if (!savedSetting || savedSetting.value !== 'saved-value') throw new Error('snapshot missing IndexedDB setting');
+  if (snap.payload.localStorage['smoke.prototype.ls'] !== 'saved-ls') throw new Error('snapshot missing localStorage key');
+  notes.push('saved ' + Object.keys(snap.payload.indexedDB).length + ' stores');
+
+  await p.evaluate(`(async () => { await window.dh.db.setSetting('smoke.prototype', 'changed'); localStorage.setItem('smoke.prototype.ls', 'changed-ls'); localStorage.setItem('smoke.prototype.extra', 'x'); return true; })()`);
+  await p.reload();
+  await p.evaluate(`document.querySelector('.prototype-toggle').click(), true`);
+  await p.waitFor(`/^Last synced: /.test(document.querySelector('.prototype-status')?.textContent || '')`);
+  await p.evaluate(`window.confirm = () => true, true`);
+  await p.evaluate(`[...document.querySelectorAll('.prototype-popover button')].find((b) => b.textContent === 'Load from files').click(), true`);
+  await p.waitFor(`window.dh && window.dh.ready && !document.querySelector('.prototype-popover')`);
+  await p.reload();
+  const after = await p.evaluate(`(async () => ({ setting: await window.dh.db.getSetting('smoke.prototype'), ls: localStorage.getItem('smoke.prototype.ls'), extra: localStorage.getItem('smoke.prototype.extra') }))()`);
+  if (after.setting !== 'saved-value' || after.ls !== 'saved-ls' || after.extra !== null) throw new Error('load did not restore: ' + JSON.stringify(after));
+  notes.push('load restored IndexedDB and localStorage across reloads');
+
+  await p.evaluate(`(async () => { await window.dh.db.delete('settings', 'smoke.prototype'); localStorage.removeItem('smoke.prototype.ls'); return true; })()`);
+  rmSync(syncFile, { force: true });
+  return notes.join('; ');
+});
+
 // @checks-end
 
 const p = await launch();
