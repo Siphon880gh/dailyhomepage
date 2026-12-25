@@ -1,6 +1,7 @@
 // Daily Homepage bootstrap.
 import { db, openDB } from './db.js';
 import { mountStorageStatus } from './storageStatus.js';
+import { mountPrototypeSync } from './prototype.js';
 import { greeting } from './lib/util.js';
 import { normalizeLayout, defaultLayout, reorderVisible, toggleHidden, toggleWide, toggleExpanded, hiddenItems } from './lib/layout.js';
 import { enableDragSort, flipCards } from './dragsort.js';
@@ -198,6 +199,7 @@ async function main() {
   renderThemeSwitch();
   mountShortcutSheet();
   mountStorageStatus(document.querySelector('.topbar-actions'));
+  mountPrototypeSync();
   await openDB();
   await runSeeds(db);
 

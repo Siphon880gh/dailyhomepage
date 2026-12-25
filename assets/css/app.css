@@ -1910,3 +1910,30 @@ dialog.md-modal::backdrop { background: light-dark(rgba(20, 30, 26, .38), rgba(0
 .md-task.is-checked .md-task-text { text-decoration: line-through; color: var(--ink-3); }
 .md-task-extra { margin: 6px 0 4px 26px; }
 .md-content img.md-image { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; }
+
+/* Prototype: floating button, bottom left. Explains the prototype stage and syncs browser data to files. */
+.prototype-toggle {
+  position: fixed; z-index: 40;
+  left: max(16px, env(safe-area-inset-left, 0px));
+  bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  width: 46px; height: 46px; padding: 0; border-radius: 50%;
+  box-shadow: 0 6px 20px light-dark(oklch(25% 0.04 172 / 0.18), oklch(0% 0 0 / 0.5));
+  transition: transform var(--t-mid) var(--ease-out);
+}
+.prototype-toggle .icon { width: 18px; height: 18px; }
+body:has(.shortcuts-lower-third.is-visible) .prototype-toggle {
+  transform: translateY(calc(-1 * var(--shortcut-sheet-space, 0px)));
+}
+.popover.prototype-popover {
+  width: min(320px, calc(100vw - 24px));
+  max-width: min(320px, calc(100vw - 24px));
+  padding: 14px;
+}
+.prototype-panel { display: grid; gap: 8px; }
+.prototype-heading { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 650; font-size: 0.95rem; }
+.prototype-heading .icon { width: 16px; height: 16px; }
+.prototype-text { margin: 0; font-size: var(--text-sm, 0.875rem); color: var(--ink-2); }
+.prototype-status { margin: 2px 0 0; font-size: var(--text-xs, 0.8125rem); color: var(--ink-3); }
+.prototype-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.prototype-message { margin: 0; font-size: var(--text-xs, 0.8125rem); color: var(--pine-ink); }
+.prototype-message.is-error { color: var(--brick-ink); }
