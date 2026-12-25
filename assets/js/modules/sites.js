@@ -165,7 +165,7 @@ function nextCell(site, left, now) {
 
 export default {
   id: 'sites',
-  title: 'Status Checkers',
+  title: 'Status Trackers',
   async render(el, ctx) {
     await syncSeed(ctx);
     let sites = await ctx.db.getAll('sites');
@@ -576,7 +576,7 @@ export default {
 
     function configurationPanel() {
       const movable = categories.filter((c) => !isFixedCategory(c));
-      return h('div', { class: 'cat-manage checkers-config', role: 'region', 'aria-label': 'Status Checkers configuration' },
+      return h('div', { class: 'cat-manage checkers-config', role: 'region', 'aria-label': 'Status Trackers configuration' },
         h('p', { class: 'cat-manage-title' }, 'Configuration'),
         h('p', { class: 'meta' }, 'Use the arrows to arrange sections and their checkers. Changes save automatically. Archived and Default stay pinned at the top.'),
         h('div', { class: 'config-sections' }, ...categories.map((category) => {
