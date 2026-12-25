@@ -122,14 +122,14 @@ async function getChromeHistory(sites) {
 function mountShortcutSheet() {
   const command = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl';
   const rows = [
-    { keys: ['←', '→'], label: 'Show only the previous or next line' },
+    // Both ← → uses share one entry so they sit together.
+    { keys: ['←', '→'], labels: ['Cycle card groups into focus', 'Previous or next flashcard side, while reviewing a tile'] },
     { keys: ['Esc'], label: 'Show all lines' },
     { keys: ['/'], label: 'Focus the search box' },
     { keys: [command, 'Enter'], join: '+', label: 'Add the note in the note box' },
     { keys: ['R'], label: 'Start a flashcard review' },
     { keys: ['Space'], label: 'Show the flashcard answer' },
     { keys: ['1', '2', '3', '4'], label: 'Grade Again, Hard, Good, Easy' },
-    { keys: ['←', '→'], label: 'Previous or next side, while reviewing a tile' },
     { keys: ['Esc'], label: 'End the flashcard review' },
   ];
   const sheet = h('div', { class: 'shortcuts-lower-third', hidden: true, 'aria-hidden': 'true' },
@@ -141,7 +141,9 @@ function mountShortcutSheet() {
           bits.push(h('kbd', {}, k));
           return bits;
         })),
-        h('span', { class: 'shortcuts-label' }, row.label))))));
+        row.labels
+          ? h('span', { class: 'shortcuts-label shortcuts-label-multi' }, row.labels.map((t) => h('span', {}, t)))
+          : h('span', { class: 'shortcuts-label' }, row.label))))));
   document.body.append(sheet);
 
   const HOLD_MS = 400;

@@ -1768,6 +1768,7 @@ body:has(.shortcuts-lower-third.is-visible) .line-legend-toggle {
 .shortcuts-keys { display: inline-flex; align-items: center; gap: 0.3rem; white-space: nowrap; }
 .shortcuts-or { color: var(--ink-3); font-size: var(--text-xs); }
 .shortcuts-label { color: var(--ink-2); min-width: 0; }
+.shortcuts-label-multi { display: grid; gap: 0.15rem; }
 /* Showing one chain: cards outside it fade back. */
 .grid > .card { transition: opacity var(--t-mid) var(--ease-out); }
 .grid > .card.is-chain-faded { opacity: 0.25; }
