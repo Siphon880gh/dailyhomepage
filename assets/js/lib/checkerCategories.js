@@ -1,6 +1,7 @@
 // Status Checkers categories and the private seed file (RDH-6).
 // Archived and Default are fixed at the top. Empty groups are hidden.
 // Each checker carries a categoryId (missing/unknown = Default).
+import { normalizeMdFile } from './markdown.js';
 import { uid } from './util.js';
 import { normalizeInterval, classifyTarget, normalizeStartDate } from './visits.js';
 
@@ -93,14 +94,17 @@ export function applySeed(seed, existing = [], now = Date.now(), makeId = uid) {
 
   const byUrl = new Map();
   for (const s of existing) {
-    const k = urlKey(s.url || s.text);
+    const k = urlKey(s.md || s.url || s.text);
     if (k && !byUrl.has(k)) byUrl.set(k, s);
   }
   const used = new Set();
   const sites = [];
   for (const it of items) {
     if (!it || typeof it !== 'object') continue;
-    const c = classifyTarget(it.url || it.text);
+    // Markdown source: an explicit kind/md field, or a target that is a private .md file name.
+    const md = it.kind === 'md' || it.md ? normalizeMdFile(it.md || it.url || it.text) : normalizeMdFile(it.url);
+    if ((it.kind === 'md' || it.md || md) && !md) continue;
+    const c = md ? { ok: true, kind: 'md' } : classifyTarget(it.url || it.text);
     if (!c.ok) continue;
     const rec = {
       title: cleanName(it.title) || '',
@@ -108,11 +112,12 @@ export function applySeed(seed, existing = [], now = Date.now(), makeId = uid) {
       categoryId: idForName(it.category),
       interval: normalizeInterval(it),
     };
-    if (c.kind === 'text') rec.text = c.text; else rec.url = c.href;
+    if (md) { rec.kind = 'md'; rec.md = md; }
+    else if (c.kind === 'text') rec.text = c.text; else rec.url = c.href;
     if (it.note && String(it.note).trim()) rec.note = String(it.note).trim();
     const startDate = normalizeStartDate(it.startDate);
     if (startDate) rec.startDate = startDate;
-    const k = urlKey(rec.url || rec.text);
+    const k = urlKey(rec.md || rec.url || rec.text);
     const match = byUrl.get(k);
     if (match && !used.has(match.id)) {
       used.add(match.id);

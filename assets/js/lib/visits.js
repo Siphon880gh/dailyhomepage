@@ -143,7 +143,7 @@ export function intervalShort(site) {
 }
 
 export function checkerKind(site) {
-  if (site?.kind === 'text' || site?.kind === 'deeplink' || site?.kind === 'url') return site.kind;
+  if (site?.kind === 'text' || site?.kind === 'deeplink' || site?.kind === 'url' || site?.kind === 'md') return site.kind;
   if (site?.text && !site?.url) return 'text';
   return 'url';
 }
@@ -151,6 +151,7 @@ export function checkerKind(site) {
 export function checkerTarget(site) {
   const kind = checkerKind(site);
   if (kind === 'text') return site.text || site.url || '';
+  if (kind === 'md') return site.md || '';
   return site.url || '';
 }
 
