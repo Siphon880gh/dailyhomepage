@@ -2919,6 +2919,8 @@ check('Prototype: bottom-left button saves browser data to files and loads it ba
   await p.waitFor(`!document.querySelector('.prototype-popover')`);
   await p.evaluate(`document.querySelector('.prototype-toggle').click(), true`);
   await p.waitFor(`!!document.querySelector('.prototype-popover')`);
+  // The outside-click listener is attached on the next timer tick; this reopen returns within a few ms.
+  await new Promise((r) => setTimeout(r, 100));
   await p.evaluate(`document.querySelector('h1').click(), true`);
   await p.waitFor(`!document.querySelector('.prototype-popover')`);
   notes.push('opens explanation, closes on Escape and outside click');
