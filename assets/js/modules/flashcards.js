@@ -34,6 +34,10 @@ const view = {
   tileBatchCards: null,
   tileSaved: {},
   savingIds: {},
+  // Undo for reviewed tiles: cardId -> { card (pre-review copy), laterIds, quizStats } (in memory only).
+  tileUndo: {},
+  // Tiles graded from the "Open all" modal that aren't in the current batch of 3; kept visible so they can be undone.
+  heldGraded: [],
   // 'global' | 'deck' (one deck's due cards) | 'quiz' (whole deck, no scheduling changes)
   sessionKind: 'global',
   sessionDeckId: null,
@@ -52,7 +56,7 @@ const FACE_LABELS = { front: 'Front', back: 'Back', rate: 'Rate' };
 
 // One review tile (front → back → rate, stepped with the side chevrons). Shared by the 3-tile
 // review view and the "Open all" modal.
-function reviewTile(card, decks, go, gradeCard) {
+function reviewTile(card, decks, go, gradeCard, undoCard) {
   const deck = decks.find((d) => d.id === card.deckId);
   const saved = !!view.tileSaved[card.id];
   const saving = !!view.savingIds[card.id];
@@ -69,8 +73,16 @@ function reviewTile(card, decks, go, gradeCard) {
       focus: `${sel} ${(dir > 0 ? next < TILE_FACES.length - 1 : next === 0) ? '.tile-next' : '.tile-prev'}`,
     });
   };
+  const doneLabel = view.sessionKind === 'quiz' ? 'Answered' : 'Reviewed';
   const body = saved
-    ? h('p', { class: 'review-tile-done' }, icon('check'), view.sessionKind === 'quiz' ? 'Answered' : 'Reviewed')
+    ? h('div', { class: 'review-tile-done' }, icon('check'), h('span', {}, doneLabel),
+      view.tileUndo?.[card.id] ? h('button', {
+        type: 'button', class: 'btn small tile-undo',
+        'aria-label': 'Undo: mark this card as not ' + doneLabel.toLowerCase() + ' and choose a rating again',
+        title: 'Undo and choose a rating again',
+        disabled: saving,
+        onclick: (e) => { e.stopPropagation(); undoCard(card.id); },
+      }, icon('refresh'), h('span', {}, 'Undo')) : null)
     : face === 'front'
       ? h('div', { class: 'tile-face tile-front' }, card.front)
       : face === 'back'
@@ -120,8 +132,8 @@ function closeAllTiles(go) {
   else focusLater(document.querySelector('[data-module="flashcards"]') || document.body, back);
 }
 
-function syncAllTilesModal(decks, go, gradeCard) {
-  const tiles = allSessionTiles(view.queue, view.tileBatchCards);
+function syncAllTilesModal(decks, go, gradeCard, undoCard) {
+  const tiles = sessionTilesForModal();
   if (!view.allOpen || view.sessionDisplay !== 'tiles' || view.mode !== 'review' || !tiles.length) {
     if (allModal) closeAllTiles();
     return;
@@ -147,7 +159,7 @@ function syncAllTilesModal(decks, go, gradeCard) {
   const { dialog, scrollEl } = allModal;
   dialog.querySelector('.tiles-modal-title').textContent = 'All tiles (' + tiles.length + ')';
   const top = scrollEl.scrollTop;
-  scrollEl.replaceChildren(h('div', { class: 'review-tiles tiles-modal-grid' }, ...tiles.map((c) => reviewTile(c, decks, go, gradeCard))));
+  scrollEl.replaceChildren(h('div', { class: 'review-tiles tiles-modal-grid' }, ...tiles.map((c) => reviewTile(c, decks, go, gradeCard, undoCard))));
   scrollEl.scrollTop = top;
   // Keep keyboard focus inside the modal: after stepping or grading a tile, follow it there.
   if (modalFocus) {
@@ -178,6 +190,8 @@ function sessionReset() {
     tileBatchCards: null,
     tileSaved: {},
     savingIds: {},
+    tileUndo: {},
+    heldGraded: [],
     sessionKind: 'global',
     sessionDeckId: null,
     quizStats: null,
@@ -234,6 +248,29 @@ function ensureTileBatch() {
   view.tileSaved = {};
   view.tileFaceById = {};
   if (!view.activeTileId) view.activeTileId = view.tileBatchCards[0]?.id ?? null;
+}
+
+// Tiles for the "Open all" modal: the session's tiles plus any graded outside the current batch.
+function sessionTilesForModal() {
+  const tiles = allSessionTiles(view.queue, view.tileBatchCards);
+  const have = new Set(tiles.map((c) => c.id));
+  return [...tiles, ...(view.heldGraded || []).filter((c) => !have.has(c.id))];
+}
+
+// Put an undone card back into the queue before the first card that followed it when it was graded.
+function insertRestoredCard(queue, card, laterIds) {
+  const q = Array.isArray(queue) ? queue : [];
+  if (q.some((c) => c.id === card.id)) return q;
+  const later = new Set(laterIds || []);
+  const i = q.findIndex((c) => later.has(c.id));
+  const next = q.slice();
+  next.splice(i === -1 ? next.length : i, 0, card);
+  return next;
+}
+
+// A finished batch of 3 stays on screen (faded, with Undo) until the user moves on with "Next tiles".
+function tileBatchDone() {
+  return !!view.tileBatchCards?.length && tileBatchComplete(view.tileBatchCards.map((c) => c.id), view.tileSaved);
 }
 
 function nextUngradedTileId() {
@@ -326,31 +363,40 @@ function renderReviewDisplayCta(el, ctx, due, startReview, displayPref, go) {
   return due.length ? wrap : null;
 }
 
-function renderTileReview(el, ctx, decks, go, gradeCard, endSession) {
-  if (view.tileBatchCards && tileBatchComplete(view.tileBatchCards.map((c) => c.id), view.tileSaved)) {
-    view.tileBatchCards = null;
-    view.tileFaceById = {};
-    view.activeTileId = null;
-  }
+function renderTileReview(el, ctx, decks, go, gradeCard, endSession, undoCard) {
   ensureTileBatch();
   if (!view.tileBatchCards?.length) return false;
 
   const tiles = h('div', { class: 'review-tiles' },
-    ...view.tileBatchCards.map((card) => reviewTile(card, decks, go, gradeCard)));
+    ...view.tileBatchCards.map((card) => reviewTile(card, decks, go, gradeCard, undoCard)));
 
   // "Open all (N)" only when the session has more tiles than the 3 shown here.
-  const allCount = allSessionTiles(view.queue, view.tileBatchCards).length;
+  const allCount = sessionTilesForModal().length;
   const openAll = allCount > 3
     ? button('Open all (' + allCount + ')', (e) => {
       view.allOpen = true;
-      syncAllTilesModal(decks, go, gradeCard);
+      syncAllTilesModal(decks, go, gradeCard, undoCard);
     }, 'btn small open-all-tiles', 'expand')
+    : null;
+
+  const nextTiles = tileBatchDone() && view.queue.length
+    ? button('Next tiles', () => {
+      view.tileBatchCards = null;
+      view.tileSaved = {};
+      view.tileUndo = {};
+      view.heldGraded = [];
+      view.tileFaceById = {};
+      view.activeTileId = null;
+      go({ focus: '.review-tile' });
+    }, 'btn small primary next-tiles', 'chevronRight')
     : null;
 
   el.append(
     h('div', { class: 'tiles-toolbar' }, sessionDisclosure(decks, ' · tiles'), openAll),
     tiles,
-    h('div', {}, flashActionButton('End session', 'Esc', endSession, 'btn link small end-session')));
+    h('div', { class: 'tiles-footer' },
+      flashActionButton('End session', 'Esc', endSession, 'btn link small end-session'),
+      nextTiles));
   return true;
 }
 
@@ -496,6 +542,8 @@ export default {
         tileBatchCards: null,
         tileSaved: {},
         savingIds: {},
+        tileUndo: {},
+        heldGraded: [],
         queue: null,
         sessionDisplay: display,
         focus: display === 'tiles' ? '.review-tile' : '.show-answer',
@@ -515,7 +563,10 @@ export default {
         if (!view.sessionDisplay) view.sessionDisplay = view.displayPref;
       }
 
-      if (!view.queue.length) {
+      // Finished tile sessions keep their faded tiles on screen so a review can still be undone.
+      const holdingReviewedTiles = view.sessionDisplay === 'tiles'
+        && ((view.tileBatchCards || []).some((c) => view.tileSaved[c.id]) || (view.heldGraded || []).length > 0);
+      if (!view.queue.length && !holdingReviewedTiles) {
         if (allModal) closeAllTiles(); // session finished while the "Open all" modal was open
         view.queue = null;
         const nextDueAt = cards.reduce((min, c) => (c.due ?? 0) > now ? Math.min(min, c.due) : min, Infinity);
@@ -567,14 +618,25 @@ export default {
 
       const gradeCard = async (cardId, g) => {
         if (view.savingIds[cardId]) return;
+        if (view.tileSaved[cardId]) return;
         const card = view.tileBatchCards?.find((c) => c.id === cardId) || view.queue.find((c) => c.id === cardId);
         if (!card) return;
+        // Remember the card as it was before this rating, so Undo can restore it exactly.
+        const qi = view.queue.findIndex((c) => c.id === cardId);
+        const snapshot = {
+          card: { ...card },
+          laterIds: qi >= 0 ? view.queue.slice(qi + 1).map((c) => c.id) : [],
+          quizStats: view.quizStats ? { ...view.quizStats } : null,
+        };
+        const inBatch = !!view.tileBatchCards?.some((c) => c.id === cardId);
         view.savingIds = { ...view.savingIds, [cardId]: true };
         try {
           if (view.sessionKind === 'quiz') view.quizStats = scoreQuiz(view.quizStats, g);
           else await ctx.db.put('cards', review(card, g, Date.now()));
           view.queue = removeCardFromQueue(view.queue, cardId);
           view.tileSaved = { ...view.tileSaved, [cardId]: true };
+          view.tileUndo = { ...view.tileUndo, [cardId]: snapshot };
+          if (!inBatch) view.heldGraded = [...(view.heldGraded || []).filter((c) => c.id !== cardId), snapshot.card];
           view.reviewedCount = (view.reviewedCount || 0) + 1;
           const { [cardId]: _drop, ...restSaving } = view.savingIds;
           view.savingIds = restSaving;
@@ -585,6 +647,37 @@ export default {
           });
         } catch (err) {
           const { [cardId]: _drop, ...restSaving } = view.savingIds;
+          view.savingIds = restSaving;
+          ctx.refresh();
+        }
+      };
+
+      // Undo a tile's review: restore the pre-review card, put it back in the queue, and return the tile to its Rate page.
+      const undoCard = async (cardId) => {
+        const snap = view.tileUndo?.[cardId];
+        if (!snap || !view.tileSaved[cardId] || view.savingIds[cardId]) return;
+        view.savingIds = { ...view.savingIds, [cardId]: true };
+        try {
+          const restored = { ...snap.card };
+          if (view.sessionKind === 'quiz') view.quizStats = snap.quizStats ? { ...snap.quizStats } : { got: 0, missed: 0 };
+          else await ctx.db.put('cards', restored);
+          view.queue = insertRestoredCard(view.queue, restored, snap.laterIds);
+          if (view.tileBatchCards) view.tileBatchCards = view.tileBatchCards.map((c) => (c.id === cardId ? restored : c));
+          view.heldGraded = (view.heldGraded || []).filter((c) => c.id !== cardId);
+          const { [cardId]: _s, ...restSaved } = view.tileSaved;
+          view.tileSaved = restSaved;
+          const { [cardId]: _u, ...restUndo } = view.tileUndo;
+          view.tileUndo = restUndo;
+          view.reviewedCount = Math.max(0, (view.reviewedCount || 0) - 1);
+          const { [cardId]: _v, ...restSaving } = view.savingIds;
+          view.savingIds = restSaving;
+          go({
+            tileFaceById: { ...view.tileFaceById, [cardId]: TILE_FACES.indexOf('rate') },
+            activeTileId: cardId,
+            focus: `[data-card-id="${cardId}"] .tile-rate .grade`,
+          });
+        } catch (err) {
+          const { [cardId]: _v, ...restSaving } = view.savingIds;
           view.savingIds = restSaving;
           ctx.refresh();
         }
@@ -622,8 +715,20 @@ export default {
           onReveal: () => {},
           onGrade: () => {},
         });
-        renderTileReview(el, ctx, decks, go, gradeCard, endSession);
-        syncAllTilesModal(decks, go, gradeCard);
+        renderTileReview(el, ctx, decks, go, gradeCard, endSession, undoCard);
+        if (!view.queue.length) {
+          // Every card is graded: show the result under the faded tiles, which keep their Undo buttons.
+          if (view.sessionKind === 'quiz') {
+            const st = view.quizStats || { got: 0, missed: 0 };
+            el.append(h('p', { class: 'tiles-session-done', role: 'status' }, icon('party'),
+              view.quizTotal ? `You got ${st.got} of ${view.quizTotal}` : 'This deck has no cards to quiz.'));
+          } else {
+            el.append(h('p', { class: 'tiles-session-done', role: 'status' }, icon('party'),
+              (view.sessionKind === 'deck' ? sessionDeckName(decks) + ': all caught up!' : 'All caught up!')
+              + ' Reviewed this session: ' + (view.reviewedCount || 0) + '.'));
+          }
+        }
+        syncAllTilesModal(decks, go, gradeCard, undoCard);
         appendFlashKeyChrome(el);
         if (view.focus) { if (!view.allOpen) focusLater(el, view.focus); view.focus = null; }
         return;
