@@ -2551,6 +2551,153 @@ check('Shortcuts: the modifier shortcut sheet has a Flashcards section with Shif
   return sheet.map((s) => (s.title || 'General') + ': ' + s.rows.length + ' rows').join('; ') + '; ' + text;
 });
 
+check('flashcards tiles: a Reviewed tile keeps an Undo button next to "Reviewed"; Undo restores the card and due count so another rating can be chosen, in the card and in Open all', async (p) => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const fc = '[data-module="flashcards"]';
+  const set = (k, v) => p.evaluate('(async () => { await window.dh.db.setSetting(' + JSON.stringify(k) + ', ' + JSON.stringify(v) + '); return true; })()');
+  const pref = await p.evaluate(`window.dh.db.getSetting('flashcards.reviewDisplay', 'single')`);
+  await p.evaluate(`document.querySelector('${fc} .end-session')?.click(), true`);
+  await sleep(300);
+  await set('flashcards.reviewDisplay', 'tiles');
+  await p.reload();
+  await p.waitFor(`window.dh.ready && !!document.querySelector('${fc} .start-review')`);
+  const dueBefore = await p.evaluate(`Number(document.querySelector('${fc} #due-count').dataset.count)`);
+  await p.evaluate(`document.querySelector('${fc} .start-review').click(), true`);
+  await p.waitFor(`!!document.querySelector('${fc} .review-tiles .review-tile')`);
+  await sleep(300);
+
+  const FIELDS = ['reps', 'interval', 'ease', 'due', 'lapses', 'lastReviewedAt'];
+  const dbCard = async (id) => {
+    const c = await p.evaluate(`window.dh.db.getAll('cards').then((cs) => cs.find((c) => c.id === ${JSON.stringify(id)}) || null)`);
+    return c && Object.fromEntries(FIELDS.map((f) => [f, c[f] ?? null]));
+  };
+  const dueNow = () => p.evaluate(`Number(document.querySelector('${fc} #due-count').dataset.count)`);
+  const tile = (scope, id) => p.evaluate(`(() => {
+    const t = document.querySelector('${scope} .review-tile[data-card-id="' + ${JSON.stringify(id)} + '"]');
+    if (!t) return { present: false };
+    const done = t.querySelector('.review-tile-done');
+    const undo = done?.querySelector('.tile-undo');
+    const label = done ? [...done.children].filter((c) => c !== undo && c.tagName === 'SPAN').map((c) => c.textContent.trim()).join(' ') : null;
+    let nextTo = false;
+    if (undo) { const spans = [...done.children].filter((c) => c !== undo); const last = spans[spans.length - 1]; nextTo = !!last && undo.getBoundingClientRect().left >= last.getBoundingClientRect().right - 1; }
+    return {
+      present: true, reviewed: t.classList.contains('is-reviewed'), opacity: Number(getComputedStyle(t).opacity),
+      face: [...t.classList].find((c) => c.startsWith('is-face-')), label,
+      undo: undo ? { text: undo.textContent.trim(), nextTo, visible: undo.getBoundingClientRect().width > 0 } : null,
+      rateButtons: t.querySelectorAll('.tile-rate .grade').length,
+    };
+  })()`);
+  const toRate = async (scope, id) => {
+    for (let i = 0; i < 3; i++) {
+      const st = await tile(scope, id);
+      if (st.face === 'is-face-rate') return;
+      await p.evaluate(`document.querySelector('${scope} .review-tile[data-card-id="' + ${JSON.stringify(id)} + '"] .tile-next').click(), true`);
+      await sleep(250);
+    }
+    throw new Error('could not reach Rate page for ' + id);
+  };
+  const clickIn = (scope, id, sel) => p.evaluate(`document.querySelector('${scope} .review-tile[data-card-id="' + ${JSON.stringify(id)} + '"] ${sel}').click(), true`);
+  const grade = async (scope, id, cls) => { await clickIn(scope, id, '.tile-rate .' + cls); await sleep(500); };
+  const undo = async (scope, id) => { await clickIn(scope, id, '.tile-undo'); await sleep(500); };
+  const ids = await p.evaluate(`[...document.querySelectorAll('${fc} .review-tiles .review-tile')].map((t) => t.dataset.cardId)`);
+  if (ids.length !== 3) throw new Error('expected 3 tiles, got ' + ids.length);
+  const notes = [];
+
+  // --- 3-tile view ---
+  const id = ids[0];
+  const orig = await dbCard(id);
+  await toRate(fc, id);
+  await grade(fc, id, 'grade-good');
+  let st = await tile(fc, id);
+  if (!st.present || !st.reviewed || st.label !== 'Reviewed') throw new Error('tile not Reviewed after Good: ' + JSON.stringify(st));
+  if (!(st.opacity < 1)) throw new Error('reviewed tile not faded: ' + JSON.stringify(st));
+  if (!st.undo || st.undo.text !== 'Undo' || !st.undo.nextTo || !st.undo.visible) throw new Error('Undo button missing next to Reviewed: ' + JSON.stringify(st));
+  const afterGood = await dbCard(id);
+  const dueAfterGood = await dueNow();
+  if (JSON.stringify(afterGood) === JSON.stringify(orig)) throw new Error('Good did not change the card: ' + JSON.stringify(afterGood));
+  if (dueAfterGood !== dueBefore - 1) throw new Error('due count after Good: ' + dueAfterGood + ' (before ' + dueBefore + ')');
+  notes.push('reviewed faded ' + st.opacity + ', due ' + dueBefore + '->' + dueAfterGood);
+
+  await undo(fc, id);
+  st = await tile(fc, id);
+  if (!st.present || st.reviewed || st.face !== 'is-face-rate' || st.rateButtons !== 4) throw new Error('Undo did not return the tile to its Rate page: ' + JSON.stringify(st));
+  const restored = await dbCard(id);
+  if (JSON.stringify(restored) !== JSON.stringify(orig)) throw new Error('Undo did not restore the card: ' + JSON.stringify({ orig, restored }));
+  const dueAfterUndo = await dueNow();
+  if (dueAfterUndo !== dueBefore) throw new Error('due count after Undo: ' + dueAfterUndo + ' (expected ' + dueBefore + ')');
+  notes.push('undo restored card, due ' + dueAfterUndo + ', Rate page');
+
+  await grade(fc, id, 'grade-again');
+  st = await tile(fc, id);
+  if (!st.reviewed || !st.undo) throw new Error('re-rating after Undo did not mark Reviewed with Undo: ' + JSON.stringify(st));
+  const afterAgain = await dbCard(id);
+  if (JSON.stringify(afterAgain) === JSON.stringify(orig) || JSON.stringify(afterAgain) === JSON.stringify(afterGood)) throw new Error('Again after Undo not saved as a different rating: ' + JSON.stringify({ orig, afterGood, afterAgain }));
+  await p.reload();
+  await p.waitFor(`window.dh.ready && !!document.querySelector('${fc} .start-review')`);
+  const reloaded = await dbCard(id);
+  if (JSON.stringify(reloaded) !== JSON.stringify(afterAgain)) throw new Error('new rating not persisted: ' + JSON.stringify({ afterAgain, reloaded }));
+  if ((await dueNow()) !== dueBefore - 1) throw new Error('due count after re-rating reload: ' + (await dueNow()));
+  notes.push('re-rated Again, persisted');
+
+  // --- Open all modal ---
+  await p.evaluate(`document.querySelector('${fc} .start-review').click(), true`);
+  await p.waitFor(`!!document.querySelector('${fc} .review-tiles .review-tile')`);
+  await sleep(300);
+  const hasOpenAll = await p.evaluate(`!!document.querySelector('${fc} .open-all-tiles')`);
+  if (hasOpenAll) {
+    await p.evaluate(`document.querySelector('${fc} .open-all-tiles').click(), true`);
+    await p.waitFor(`!!document.querySelector('dialog.tiles-modal[open]')`);
+    const mids = await p.evaluate(`[...document.querySelectorAll('.tiles-modal .review-tile')].map((t) => t.dataset.cardId)`);
+    const mid = mids.find((x) => !ids.includes(x)) || mids[mids.length - 1];
+    const mOrig = await dbCard(mid);
+    const mDue = await dueNow();
+    const scope = 'dialog.tiles-modal';
+    await toRate(scope, mid);
+    await grade(scope, mid, 'grade-easy');
+    st = await tile(scope, mid);
+    if (!st.present || !st.reviewed || st.label !== 'Reviewed' || !st.undo || !st.undo.nextTo) throw new Error('modal tile not Reviewed with Undo: ' + JSON.stringify(st));
+    const modalCount = await p.evaluate(`document.querySelectorAll('.tiles-modal .review-tile').length`);
+    if (modalCount !== mids.length) throw new Error('modal tile count changed after grading: ' + modalCount + ' vs ' + mids.length);
+    await undo(scope, mid);
+    st = await tile(scope, mid);
+    if (!st.present || st.reviewed || st.face !== 'is-face-rate') throw new Error('modal Undo did not return to Rate page: ' + JSON.stringify(st));
+    const mRestored = await dbCard(mid);
+    if (JSON.stringify(mRestored) !== JSON.stringify(mOrig)) throw new Error('modal Undo did not restore the card: ' + JSON.stringify({ mOrig, mRestored }));
+    if ((await dueNow()) !== mDue) throw new Error('modal Undo due count: ' + (await dueNow()) + ' expected ' + mDue);
+    await grade(scope, mid, 'grade-hard');
+    st = await tile(scope, mid);
+    if (!st.reviewed || !st.undo) throw new Error('modal re-rating failed: ' + JSON.stringify(st));
+    const cardTile = await tile(fc, mid);
+    if (cardTile.present && (!cardTile.reviewed || !cardTile.undo)) throw new Error('card view out of sync with modal: ' + JSON.stringify(cardTile));
+    await p.evaluate(`document.querySelector('.tiles-modal-close').click(), true`);
+    await p.waitFor(`!document.querySelector('dialog.tiles-modal')`);
+    notes.push('modal undo ok (' + mids.length + ' tiles)');
+  } else notes.push('no Open all button (3 or fewer tiles)');
+
+  // --- Finishing a batch of 3 keeps the faded tiles with Undo, and Next tiles moves on ---
+  await p.evaluate(`document.querySelector('${fc} .end-session')?.click(), true`);
+  await sleep(300);
+  await p.evaluate(`document.querySelector('${fc} .start-review').click(), true`);
+  await p.waitFor(`!!document.querySelector('${fc} .review-tiles .review-tile')`);
+  await sleep(300);
+  const bids = await p.evaluate(`[...document.querySelectorAll('${fc} .review-tiles .review-tile')].map((t) => t.dataset.cardId)`);
+  for (const b of bids) { await toRate(fc, b); await grade(fc, b, 'grade-good'); }
+  const held = await p.evaluate(`({ ids: [...document.querySelectorAll('${fc} .review-tiles .review-tile')].map((t) => t.dataset.cardId), reviewed: document.querySelectorAll('${fc} .review-tiles .review-tile.is-reviewed').length, undos: document.querySelectorAll('${fc} .review-tiles .tile-undo').length, next: !!document.querySelector('${fc} .next-tiles'), done: document.querySelector('${fc} .tiles-session-done')?.textContent || null })`);
+  if (JSON.stringify(held.ids) !== JSON.stringify(bids) || held.reviewed !== bids.length || held.undos !== bids.length) throw new Error('finished batch not kept with Undo: ' + JSON.stringify(held));
+  if (held.next) {
+    await p.evaluate(`document.querySelector('${fc} .next-tiles').click(), true`);
+    await sleep(400);
+    const nx = await p.evaluate(`[...document.querySelectorAll('${fc} .review-tiles .review-tile')].map((t) => t.dataset.cardId)`);
+    if (!nx.length || nx.some((x) => bids.includes(x))) throw new Error('Next tiles did not advance: ' + JSON.stringify(nx));
+    notes.push('finished batch held with Undo; Next tiles advanced');
+  } else notes.push('finished batch held with Undo; session done: ' + held.done);
+
+  await p.evaluate(`document.querySelector('${fc} .end-session')?.click(), true`);
+  await set('flashcards.reviewDisplay', pref);
+  await p.reload();
+  return notes.join('; ');
+});
+
 // @checks-end
 
 const p = await launch();
