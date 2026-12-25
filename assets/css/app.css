@@ -1823,3 +1823,14 @@ dialog.news-modal::backdrop { background: light-dark(rgba(20, 30, 26, .38), rgba
   .news-modal-head { padding-left: 16px; }
   .news-modal-body { padding: 12px 16px 16px; }
 }
+
+/* ---------- Self-Care Trackers ---------- */
+.selfcare-row { padding: 0; }
+.selfcare-link { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; padding: 10px; border-radius: 14px; color: inherit; text-decoration: none; }
+.selfcare-link:focus-visible { outline: 2px solid var(--pine); outline-offset: -2px; }
+.selfcare-glyph { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; flex: none; }
+.selfcare-glyph.balance { background: var(--pine-soft); color: var(--pine-ink); }
+.selfcare-glyph.nutrients { background: var(--marigold-soft); color: var(--marigold-ink); }
+.selfcare-glyph .icon { width: 17px; height: 17px; }
+.selfcare-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.selfcare-desc { font-size: 12.5px; color: var(--ink-3); line-height: 1.35; }
