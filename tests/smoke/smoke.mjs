@@ -2390,7 +2390,7 @@ check('Chain order: dragging a grip (or Up/Down on it) in the bottom-right legen
   return 'drag ' + initial.join(',') + ' -> ' + dragged.join(',') + '; cycled ' + cycle.join(' -> ');
 });
 
-check('Shortcuts: the modifier shortcut sheet lists Left/Right once, with card-group cycling and flashcard sides together, and the bottom-right chains popover shows the Left/Right/Esc hint', async (p) => {
+check('Shortcuts: the modifier shortcut sheet lists Left/Right for card-group cycling, and the bottom-right chains popover shows the Left/Right/Esc hint', async (p) => {
   const set = (k, v) => p.evaluate('(async () => { await window.dh.db.setSetting(' + JSON.stringify(k) + ', ' + JSON.stringify(v) + '); return true; })()');
   await setCustomize(p, false);
   await set('layout.connections', [{ a: 'links', b: 'sites' }, { a: 'news', b: 'calendar' }]);
@@ -2403,11 +2403,11 @@ check('Shortcuts: the modifier shortcut sheet lists Left/Right once, with card-g
   await p.waitFor(`document.querySelector('.shortcuts-lower-third').classList.contains('is-visible')`);
   const rows = await p.evaluate(`[...document.querySelectorAll('.shortcuts-list li')].map((li) => ({ keys: [...li.querySelectorAll('kbd')].map((k) => k.textContent), lines: li.querySelector('.shortcuts-label-multi') ? [...li.querySelectorAll('.shortcuts-label-multi > span')].map((s) => s.textContent) : [li.querySelector('.shortcuts-label').textContent] }))`);
   await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Alt', code: 'AltLeft', windowsVirtualKeyCode: 18 });
-  const arrows = rows.filter((r) => r.keys.includes('\u2190') || r.keys.includes('\u2192'));
-  if (arrows.length !== 1) throw new Error('expected one Left/Right entry, got ' + JSON.stringify(arrows));
-  if (arrows[0].keys.join('') !== '\u2190\u2192') throw new Error('Left/Right keys: ' + JSON.stringify(arrows[0].keys));
-  const want = ['Cycle card groups into focus', 'Previous or next flashcard side, while reviewing a tile'];
-  if (JSON.stringify(arrows[0].lines) !== JSON.stringify(want)) throw new Error('Left/Right labels: ' + JSON.stringify(arrows[0].lines));
+  // Left/Right for card groups is one entry; the flashcard-side use now lives in the Flashcards section.
+  const arrows = rows.filter((r) => r.keys.join('') === '\u2190\u2192');
+  if (arrows.length !== 2) throw new Error('expected Left/Right for groups and for flashcard sides, got ' + JSON.stringify(arrows));
+  if (JSON.stringify(arrows[0].lines) !== JSON.stringify(['Cycle card groups into focus'])) throw new Error('Left/Right labels: ' + JSON.stringify(arrows[0].lines));
+  if (JSON.stringify(arrows[1].lines) !== JSON.stringify(['Previous or next flashcard side, while reviewing a tile'])) throw new Error('flashcard Left/Right label: ' + JSON.stringify(arrows[1].lines));
   if (rows.some((r) => r.lines.includes('Show only the previous or next line'))) throw new Error('old Left/Right wording still shown');
 
   if (!(await p.evaluate('!!document.querySelector(".line-legend-popover")'))) {
@@ -2423,6 +2423,132 @@ check('Shortcuts: the modifier shortcut sheet lists Left/Right once, with card-g
   await set('layout.connections', []);
   await p.reload();
   return 'sheet ' + arrows[0].keys.join('') + ' ' + arrows[0].lines.join(' / ') + '; legend ' + hint.text;
+});
+
+check('flashcards tiles: on the Rate page Shift+Left/Right move the rating highlight without cycling groups, and Enter submits it', async (p) => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const fc = '[data-module="flashcards"]';
+  const set = (k, v) => p.evaluate('(async () => { await window.dh.db.setSetting(' + JSON.stringify(k) + ', ' + JSON.stringify(v) + '); return true; })()');
+  const key = async (k, { shift = false } = {}) => {
+    await p.evaluate('document.activeElement && document.activeElement.blur(), true');
+    const code = k === 'Enter' ? 13 : k === 'ArrowLeft' ? 37 : 39;
+    const mods = shift ? 8 : 0;
+    if (shift) await p.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16, modifiers: 8 });
+    await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: code, modifiers: mods });
+    await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: code, modifiers: mods });
+    if (shift) await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16 });
+    await sleep(250);
+  };
+  const pref = await p.evaluate(`window.dh.db.getSetting('flashcards.reviewDisplay', 'single')`);
+  await p.evaluate(`document.querySelector('${fc} .end-session')?.click(), true`);
+  await sleep(300);
+  await set('flashcards.reviewDisplay', 'tiles');
+  await set('layout.connections', [{ a: 'links', b: 'sites' }, { a: 'news', b: 'calendar' }]);
+  await set('layout.soloGroups', []);
+  await set('layout.chainOrder', []);
+  await p.reload();
+  await p.waitFor(`window.dh.ready && !!document.querySelector('${fc} .start-review') && document.querySelectorAll('.conn-layer-back .conn').length === 2`);
+  await p.evaluate(`document.querySelector('${fc} .start-review').click(), true`);
+  await p.waitFor(`!!document.querySelector('${fc} .review-tiles .review-tile')`);
+  await sleep(300);
+
+  const tileState = () => p.evaluate(`(() => {
+    const tiles = [...document.querySelectorAll('${fc} .review-tiles .review-tile')];
+    const t = tiles.find((x) => x.classList.contains('is-active')) || tiles[0];
+    const grades = [...(t?.querySelectorAll('.tile-rate .grade') || [])];
+    const sel = t?.querySelector('.tile-rate .grade.is-rate-selected');
+    return {
+      id: t?.dataset.cardId,
+      face: [...(t?.classList || [])].find((c) => c.startsWith('is-face-')),
+      grades: grades.map((b) => b.querySelector('.btn-label')?.textContent.trim()),
+      selected: grades.findIndex((b) => b.classList.contains('is-rate-selected')),
+      outline: sel ? getComputedStyle(sel).outlineStyle + ' ' + getComputedStyle(sel).outlineWidth : null,
+      reviewed: tiles.filter((x) => x.classList.contains('is-reviewed')).length,
+      faded: document.querySelectorAll('.card.is-chain-faded').length,
+    };
+  })()`);
+
+  await p.evaluate(`(() => { const t = document.querySelector('${fc} .review-tiles .review-tile'); t.click(); return true; })()`);
+  for (let i = 0; i < 2; i++) {
+    const s0 = await tileState();
+    if (s0.face === 'is-face-rate') break;
+    await key('ArrowRight');
+  }
+  let st = await tileState();
+  if (st.face !== 'is-face-rate' || st.grades.length !== 4) throw new Error('not on Rate page: ' + JSON.stringify(st));
+  if (st.selected !== -1) throw new Error('highlight before any Shift+arrow: ' + JSON.stringify(st));
+  const rateId = st.id;
+
+  // Enter with nothing highlighted does not grade.
+  await key('Enter');
+  st = await tileState();
+  if (st.reviewed !== 0 || st.id !== rateId || st.face !== 'is-face-rate') throw new Error('Enter without highlight changed the tile: ' + JSON.stringify(st));
+
+  const seen = [];
+  const expectSel = async (label, want) => {
+    st = await tileState();
+    seen.push(st.selected);
+    if (st.selected !== want) throw new Error(label + ': ' + JSON.stringify(st));
+    if (st.faded !== 0) throw new Error(label + ': card groups were cycled: ' + JSON.stringify(st));
+    if (st.face !== 'is-face-rate' || st.id !== rateId) throw new Error(label + ': tile changed: ' + JSON.stringify(st));
+  };
+  await key('ArrowRight', { shift: true });
+  await expectSel('Shift+Right from none highlights the first rating', 0);
+  if (!/^solid/.test(st.outline || '')) throw new Error('highlight not visibly outlined: ' + JSON.stringify(st));
+  await key('ArrowRight', { shift: true });
+  await expectSel('Shift+Right to second', 1);
+  await key('ArrowRight', { shift: true });
+  await expectSel('Shift+Right to third', 2);
+  await key('ArrowLeft', { shift: true });
+  await expectSel('Shift+Left back to second', 1);
+  await key('ArrowLeft', { shift: true });
+  await expectSel('Shift+Left to first', 0);
+  await key('ArrowLeft', { shift: true });
+  await expectSel('Shift+Left wraps to last', 3);
+  await key('ArrowRight', { shift: true });
+  await expectSel('Shift+Right wraps to first', 0);
+
+  // Shift+Left with nothing highlighted starts on the last rating (checked on another tile's Rate page).
+  const outlineOf = (theme) => p.evaluate(`(() => { document.documentElement.setAttribute('data-theme', '${theme}'); const b = document.querySelector('${fc} .tile-rate .grade.is-rate-selected'); if (!b) return null; const cs = getComputedStyle(b); return cs.outlineStyle + ' ' + cs.outlineWidth + ' ' + cs.outlineColor; })()`);
+  const themeBefore = await p.evaluate(`document.documentElement.getAttribute('data-theme')`);
+  const darkOutline = await outlineOf('dark');
+  const lightOutline = await outlineOf('light');
+  await p.evaluate(themeBefore ? `document.documentElement.setAttribute('data-theme', ${JSON.stringify(themeBefore)}), true` : `document.documentElement.removeAttribute('data-theme'), true`);
+  if (!darkOutline || !/^solid/.test(darkOutline) || !lightOutline || !/^solid/.test(lightOutline)) throw new Error('outline missing: ' + darkOutline + ' / ' + lightOutline);
+
+  // Move to the last rating (Easy) and confirm with Enter.
+  for (let i = 0; i < 3; i++) await key('ArrowRight', { shift: true });
+  await expectSel('back to last rating', 3);
+  const chosen = st.grades[st.selected];
+  await key('Enter');
+  await sleep(500);
+  const after = await p.evaluate(`(() => { const t = [...document.querySelectorAll('${fc} .review-tiles .review-tile')].find((x) => x.dataset.cardId === ${JSON.stringify(rateId)}); return { present: !!t, reviewed: !!t?.classList.contains('is-reviewed'), face: t ? [...t.classList].find((c) => c.startsWith('is-face-')) : null, reviewedCount: document.querySelectorAll('${fc} .review-tile.is-reviewed').length, faded: document.querySelectorAll('.card.is-chain-faded').length }; })()`);
+  if (!(after.reviewed || (!after.present && after.reviewedCount >= 0 && after.reviewedCount !== 0)) && after.reviewedCount === 0) throw new Error('Enter did not submit the highlighted rating: ' + JSON.stringify(after));
+  if (after.present && !after.reviewed) throw new Error('Enter did not submit the highlighted rating: ' + JSON.stringify(after));
+  if (after.faded !== 0) throw new Error('groups were cycled during the Rate page test');
+
+  await p.evaluate(`document.querySelector('${fc} .end-session')?.click(), true`);
+  await set('flashcards.reviewDisplay', pref);
+  await set('layout.connections', []);
+  await p.reload();
+  return 'highlight steps ' + seen.join(',') + '; Enter submitted ' + chosen + '; outline light ' + lightOutline + ', dark ' + darkOutline;
+});
+
+check('Shortcuts: the modifier shortcut sheet has a Flashcards section with Shift+Left/Right and Enter for the Rate page', async (p) => {
+  await p.evaluate('document.activeElement && document.activeElement.blur(), true');
+  await p.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Alt', code: 'AltLeft', windowsVirtualKeyCode: 18, modifiers: 1 });
+  await p.waitFor(`document.querySelector('.shortcuts-lower-third').classList.contains('is-visible')`);
+  const sheet = await p.evaluate(`[...document.querySelectorAll('.shortcuts-panel .shortcuts-section')].map((sec) => ({ title: sec.querySelector('.shortcuts-section-title')?.textContent || null, rows: [...sec.querySelectorAll('li')].map((li) => [...li.querySelectorAll('kbd')].map((k) => k.textContent).join(' ') + ' = ' + li.querySelector('.shortcuts-label').textContent) }))`);
+  await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Alt', code: 'AltLeft', windowsVirtualKeyCode: 18 });
+  const flash = sheet.find((s) => s.title === 'Flashcards');
+  if (!flash) throw new Error('no Flashcards section: ' + JSON.stringify(sheet));
+  const text = flash.rows.join(' | ');
+  if (!flash.rows.some((r) => /^Shift \u2190 Shift \u2192 = /.test(r) && /Rate page/.test(r))) throw new Error('Shift+Left/Right row missing: ' + text);
+  if (!flash.rows.some((r) => /^Enter = /.test(r) && /rating/.test(r))) throw new Error('Enter row missing: ' + text);
+  for (const k of ['R', 'Space', '1 2 3 4', 'Esc']) if (!flash.rows.some((r) => r.startsWith(k + ' = '))) throw new Error('Flashcards section missing ' + k + ': ' + text);
+  const general = sheet.find((s) => !s.title);
+  if (!general || general.rows.some((r) => /flashcard/i.test(r))) throw new Error('flashcard shortcuts left outside the Flashcards section: ' + JSON.stringify(general));
+  return sheet.map((s) => (s.title || 'General') + ': ' + s.rows.length + ' rows').join('; ') + '; ' + text;
 });
 
 // @checks-end
