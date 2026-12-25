@@ -5,6 +5,7 @@ import links from './links.js';
 import sites from './sites.js';
 import notes from './notes.js';
 import adhd from './adhd.js';
+import selfcare from './selfcare.js';
 import flashcards from './flashcards.js';
 import weather from './weather.js';
 import stocks from './stocks.js';
@@ -13,4 +14,4 @@ import learning from './learning.js';
 import habits from './habits.js';
 import calendar from './calendar.js';
 
-export const MODULES = [search, sites, links, notes, adhd, flashcards, weather, stocks, news, calendar, learning, habits];
+export const MODULES = [search, sites, links, notes, adhd, selfcare, flashcards, weather, stocks, news, calendar, learning, habits];
