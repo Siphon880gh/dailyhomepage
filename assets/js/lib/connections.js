@@ -469,3 +469,47 @@ export function legendColorsInUse(connections, legend, soloGroups = []) {
   const names = normalizeLegend(legend);
   return LINE_COLORS.filter((c) => used.has(c.id)).map((c) => ({ id: c.id, name: names[c.id] || '' }));
 }
+
+// ---- Custom cycling order for the legend's chains ----
+// Saved as a list of chain keys (settings key layout.chainOrder). A chain's key is its member
+// ids sorted and joined with '|', so it stays the same whichever card the chain starts from.
+
+export function chainKey(chain) {
+  const ids = Array.isArray(chain) ? chain : (chain && Array.isArray(chain.ids) ? chain.ids : []);
+  return ids.filter((id) => typeof id === 'string').slice().sort().join('|');
+}
+
+// Keeps non-empty strings, drops duplicates (first wins).
+export function normalizeChainOrder(saved) {
+  const out = [];
+  for (const k of Array.isArray(saved) ? saved : []) {
+    if (typeof k !== 'string' || !k || out.includes(k)) continue;
+    out.push(k);
+  }
+  return out;
+}
+
+// Chains in the saved custom order; chains not in it (new ones) follow in their default
+// screen order. Saved keys for chains that no longer exist are ignored.
+export function orderChains(chains, savedOrder) {
+  const list = Array.isArray(chains) ? chains.slice() : [];
+  const order = normalizeChainOrder(savedOrder);
+  if (!order.length) return list;
+  const rank = new Map(order.map((k, i) => [k, i]));
+  const known = [];
+  const fresh = [];
+  for (const ch of list) (rank.has(chainKey(ch)) ? known : fresh).push(ch);
+  known.sort((a, b) => rank.get(chainKey(a)) - rank.get(chainKey(b)));
+  return [...known, ...fresh];
+}
+
+// Move the chain with this key to finalIndex in the current displayed order.
+// Returns the full list of keys in the new order (stale saved keys are dropped).
+export function moveChainInOrder(chains, savedOrder, key, finalIndex) {
+  const keys = orderChains(chains, savedOrder).map(chainKey);
+  const from = keys.indexOf(key);
+  if (from < 0 || !Number.isInteger(finalIndex)) return keys;
+  keys.splice(from, 1);
+  keys.splice(Math.max(0, Math.min(keys.length, finalIndex)), 0, key);
+  return keys;
+}

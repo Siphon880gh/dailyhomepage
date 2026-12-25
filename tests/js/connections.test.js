@@ -240,3 +240,50 @@ test('legend colors in use include solo group colors', async () => {
     { id: 'pine', name: '' }, { id: 'blue', name: 'Solo' },
   ]);
 });
+
+test('chain order: key is sorted member ids; normalize drops bad and duplicate keys', async () => {
+  const { chainKey, normalizeChainOrder } = await import('../../assets/js/lib/connections.js');
+  assert.equal(chainKey({ ids: ['weather', 'calendar', 'news'] }), 'calendar|news|weather');
+  assert.equal(chainKey(['notes']), 'notes');
+  assert.equal(chainKey(null), '');
+  assert.deepEqual(normalizeChainOrder(['b', 'a', 'b', '', 3, null, 'c']), ['b', 'a', 'c']);
+  assert.deepEqual(normalizeChainOrder('nope'), []);
+});
+
+test('chain order: custom order applies, new groups append in screen order, stale keys are pruned', async () => {
+  const { connectionChains, orderChains, chainKey } = await import('../../assets/js/lib/connections.js');
+  const order = ['weather', 'news', 'notes', 'links', 'sites', 'calendar', 'stocks'];
+  const conns = [{ a: 'news', b: 'calendar' }, { a: 'links', b: 'sites' }];
+  const solos = [{ id: 'weather', color: 'amber' }, { id: 'notes' }];
+  const chains = connectionChains(conns, order, solos);
+  assert.deepEqual(chains.map(chainKey), ['weather', 'calendar|news', 'notes', 'links|sites']);
+  // No saved order: default screen order.
+  assert.deepEqual(orderChains(chains, []).map(chainKey), ['weather', 'calendar|news', 'notes', 'links|sites']);
+  // Custom order mixing solo groups and connected chains.
+  assert.deepEqual(orderChains(chains, ['links|sites', 'notes', 'weather', 'calendar|news']).map(chainKey),
+    ['links|sites', 'notes', 'weather', 'calendar|news']);
+  // Saved order names only some groups: the rest follow in screen order.
+  assert.deepEqual(orderChains(chains, ['notes', 'gone|away', 'links|sites']).map(chainKey),
+    ['notes', 'links|sites', 'weather', 'calendar|news']);
+  // A new solo group is appended after the ordered ones.
+  const more = connectionChains(conns, order, [...solos, { id: 'stocks' }]);
+  assert.deepEqual(orderChains(more, ['links|sites', 'notes']).map(chainKey),
+    ['links|sites', 'notes', 'weather', 'calendar|news', 'stocks']);
+  // A removed group (stale key) is ignored.
+  const fewer = connectionChains(conns, order, [{ id: 'notes' }]);
+  assert.deepEqual(orderChains(fewer, ['weather', 'links|sites', 'calendar|news', 'notes']).map(chainKey),
+    ['links|sites', 'calendar|news', 'notes']);
+  assert.deepEqual(orderChains(null, ['a']), []);
+});
+
+test('chain order: moving a group returns the full new order', async () => {
+  const { connectionChains, moveChainInOrder } = await import('../../assets/js/lib/connections.js');
+  const order = ['weather', 'news', 'notes', 'links', 'sites', 'calendar'];
+  const chains = connectionChains([{ a: 'news', b: 'calendar' }, { a: 'links', b: 'sites' }], order, [{ id: 'weather' }, { id: 'notes' }]);
+  assert.deepEqual(moveChainInOrder(chains, [], 'links|sites', 0), ['links|sites', 'weather', 'calendar|news', 'notes']);
+  assert.deepEqual(moveChainInOrder(chains, [], 'weather', 2), ['calendar|news', 'notes', 'weather', 'links|sites']);
+  assert.deepEqual(moveChainInOrder(chains, ['notes', 'weather'], 'notes', 3), ['weather', 'calendar|news', 'links|sites', 'notes']);
+  // Out-of-range targets clamp; unknown keys leave the order as displayed.
+  assert.deepEqual(moveChainInOrder(chains, [], 'weather', 99), ['calendar|news', 'notes', 'links|sites', 'weather']);
+  assert.deepEqual(moveChainInOrder(chains, ['notes'], 'missing', 0), ['notes', 'weather', 'calendar|news', 'links|sites']);
+});
