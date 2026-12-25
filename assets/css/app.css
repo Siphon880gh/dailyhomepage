@@ -1759,6 +1759,9 @@ body:has(.shortcuts-lower-third.is-visible) .line-legend-toggle {
 /* Showing one chain: cards outside it fade back. */
 .grid > .card { transition: opacity var(--t-mid) var(--ease-out); }
 .grid > .card.is-chain-faded { opacity: 0.25; }
+/* A card that is its own group: bordered in its group color (the color a connection line would have). */
+.grid > .card.is-solo-group,
+.is-customizing .grid > .card.is-solo-group { border: 2px solid var(--solo-color, var(--pine)); border-style: solid; box-shadow: 0 2px 0 var(--solo-color, var(--pine)); }
 .line-legend-swatches { display: flex; flex-wrap: wrap; gap: 4px; }
 @media (max-width: 720px) {
   /* Keep the theme and Customize triggers together on the right. */

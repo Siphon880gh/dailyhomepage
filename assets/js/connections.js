@@ -4,7 +4,8 @@
 // a "Connect…" picker for keyboard use, and clicking a line selects it for deletion.
 import { h, icon, openPopoverMenu, openPopover } from './dom.js';
 import { routeAround, roundedPath, pointsToPath, addConnection, removeConnection, hasConnection,
-  LINE_COLORS, colorOf, setConnectionColor, recolorConnections, setLegendName, moveLegendName, connectionChains, stepShownIndex, LEGEND_NAME_MAX } from './lib/connections.js';
+  LINE_COLORS, DEFAULT_LINE_COLOR, colorOf, setConnectionColor, recolorConnections, setLegendName, moveLegendName, connectionChains, stepShownIndex, LEGEND_NAME_MAX,
+  isStandalone, isSoloGroup, addSoloGroup, removeSoloGroup, setSoloGroupColor } from './lib/connections.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const SIDES = ['top', 'right', 'bottom', 'left'];
@@ -15,7 +16,7 @@ function svgEl(tag, attrs = {}) {
   return el;
 }
 
-export function createConnections({ grid, getConnections, setConnections, isCustomizing, titleOf, getLegend = () => ({}), setLegend = () => {} }) {
+export function createConnections({ grid, getConnections, setConnections, isCustomizing, titleOf, getLegend = () => ({}), setLegend = () => {}, getSoloGroups = () => [], setSoloGroups = () => {} }) {
   // Visible strokes sit behind the cards (cards have opaque backgrounds), so a line can never
   // draw over card content. Hit areas, the preview and the delete button live in a top layer.
   const svg = svgEl('svg', { class: 'conn-svg', 'aria-hidden': 'true' });
@@ -48,6 +49,7 @@ export function createConnections({ grid, getConnections, setConnections, isCust
   bar.parentNode.insertBefore(panel, bar.nextSibling);
   let panelOpen = false;
   let drag = null; // { from, pointerId, x0, y0, preview, target }
+  const CLICK_SLOP = 4; // px a pointer may move and still count as a click on a connector dot
   let frame = 0;
   const key = (a, b) => (a < b ? a + '|' + b : b + '|' + a);
 
@@ -87,10 +89,15 @@ export function createConnections({ grid, getConnections, setConnections, isCust
     let selectedMid = null;
     syncSolo();
     const chain = soloChain();
+    const ownGroups = new Map(visibleSoloGroups().map((g) => [g.id, colorOf(g)]));
     for (const card of cards()) {
       const id = card.dataset.module;
       const faded = !!chain && !chain.ids.includes(id);
       card.classList.toggle('is-chain-faded', faded);
+      // A card that is its own group gets a border in its group color.
+      card.classList.toggle('is-solo-group', ownGroups.has(id));
+      if (ownGroups.has(id)) card.style.setProperty('--solo-color', 'var(--line-' + ownGroups.get(id) + ')');
+      else card.style.removeProperty('--solo-color');
     }
     const drawing = chain ? chain.connections : getConnections();
     for (const c of drawing) {
@@ -231,6 +238,7 @@ export function createConnections({ grid, getConnections, setConnections, isCust
   function onMove(e) {
     if (!drag || e.pointerId !== drag.pointerId) return;
     Object.assign(drag, toLayer(e));
+    if (Math.hypot(e.clientX - drag.clientX0, e.clientY - drag.clientY0) > CLICK_SLOP) drag.moved = true;
     const over = cardUnder(e.clientX, e.clientY);
     const target = over && over.dataset.module !== drag.from ? over : null;
     if (target !== drag.target) { clearTarget(); if (target) { target.classList.add('conn-target'); drag.target = target; } }
@@ -240,8 +248,12 @@ export function createConnections({ grid, getConnections, setConnections, isCust
     if (!drag || e.pointerId !== drag.pointerId) return;
     const over = cardUnder(e.clientX, e.clientY);
     const from = drag.from;
+    const dot = drag.dot;
+    // A click (no real movement, released on its own card or empty space) on a standalone card opens its group menu.
+    const clicked = !drag.moved && (!over || over.dataset.module === from);
     endDrag();
     if (over && over.dataset.module !== from) setConnections(addConnection(getConnections(), from, over.dataset.module));
+    else if (clicked && isStandalone(getConnections(), from)) openSoloMenu(dot, from);
   }
   const onCancel = (e) => { if (drag && e.pointerId === drag.pointerId) endDrag(); };
 
@@ -251,13 +263,25 @@ export function createConnections({ grid, getConnections, setConnections, isCust
     const card = dot.closest('.card');
     e.preventDefault();
     e.stopPropagation();
-    drag = { from: card.dataset.module, side: dot.dataset.side, pointerId: e.pointerId, target: null, ...toLayer(e) };
+    drag = { from: card.dataset.module, side: dot.dataset.side, dot, pointerId: e.pointerId, target: null, clientX0: e.clientX, clientY0: e.clientY, moved: false, ...toLayer(e) };
     document.body.classList.add('is-connecting');
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
     schedule();
   });
+
+  // --- solo groups: click a standalone card's connector dot (Customize) ---
+  function openSoloMenu(dot, id) {
+    if (!dot || !dot.isConnected) return;
+    const own = isSoloGroup(getSoloGroups(), id);
+    openPopoverMenu(dot, [
+      { label: 'Cancel' },
+      own
+        ? { label: 'Remove own group', onclick: () => setSoloGroups(removeSoloGroup(getSoloGroups(), id)) }
+        : { label: 'Make its own group', onclick: () => setSoloGroups(addSoloGroup(getSoloGroups(), id, getConnections())) },
+    ]);
+  }
 
   // --- selecting / deleting a line (Customize only) ---
   hitSvg.addEventListener('click', (e) => {
@@ -310,7 +334,8 @@ export function createConnections({ grid, getConnections, setConnections, isCust
     const a = cardOf(c.a); const b = cardOf(c.b);
     return a && b;
   });
-  const chains = () => connectionChains(visibleConnections(), cards().map((c) => c.dataset.module));
+  const visibleSoloGroups = () => getSoloGroups().filter((g) => g && cardOf(g.id) && isStandalone(getConnections(), g.id));
+  const chains = () => connectionChains(visibleConnections(), cards().map((c) => c.dataset.module), visibleSoloGroups());
   const soloChain = () => (solo && chains().find((ch) => ch.ids.includes(solo))) || null;
   function syncSolo() {
     if (solo && !soloChain()) solo = null;
@@ -382,7 +407,7 @@ export function createConnections({ grid, getConnections, setConnections, isCust
   const setHighlight = (next) => { highlight = next; schedule(); };
   const pairLabel = (c) => titleOf(c.a) + ' \u2194 ' + titleOf(c.b);
   const chainLabel = (ch) => ch.ids.map(titleOf).join(ch.path ? ' \u2013 ' : ', ');
-  const chainColors = (ch) => LINE_COLORS.filter((lc) => ch.connections.some((c) => colorOf(c) === lc.id)).map((lc) => lc.id);
+  const chainColors = (ch) => (ch.soloGroup ? [ch.color || DEFAULT_LINE_COLOR] : LINE_COLORS.filter((lc) => ch.connections.some((c) => colorOf(c) === lc.id)).map((lc) => lc.id));
   const colorLabelOf = (id) => (LINE_COLORS.find((lc) => lc.id === id) || {}).label || id;
   const swatch = (id) => h('span', { class: 'line-swatch-dot', style: '--swatch: var(--line-' + id + ')', 'aria-hidden': 'true' });
   function dismissColor(refocus) {
@@ -395,10 +420,17 @@ export function createConnections({ grid, getConnections, setConnections, isCust
   function applyChainColor(ch, fromId, toId) {
     dismissColor(false);
     if (fromId === toId) return;
+    if (ch.soloGroup) {
+      const id = ch.ids[0];
+      if (!colorUsedElsewhere(fromId, { solo: id })) setLegend(moveLegendName(getLegend(), fromId, toId));
+      setSoloGroups(setSoloGroupColor(getSoloGroups(), id, toId));
+      announceLines(titleOf(id) + ' is now ' + colorLabelOf(toId));
+      return;
+    }
     const targets = ch.connections.filter((c) => colorOf(c) === fromId);
     if (!targets.length) return;
     const targetKeys = new Set(targets.map((c) => key(c.a, c.b)));
-    const others = getConnections().some((c) => colorOf(c) === fromId && !targetKeys.has(key(c.a, c.b)));
+    const others = colorUsedElsewhere(fromId, { keys: targetKeys });
     if (!others) setLegend(moveLegendName(getLegend(), fromId, toId));
     setConnections(recolorConnections(getConnections(), targets, toId));
     announceLines(colorLabelOf(fromId) + ' lines in ' + chainLabel(ch) + ' are now ' + colorLabelOf(toId));
@@ -434,11 +466,25 @@ export function createConnections({ grid, getConnections, setConnections, isCust
 
   // Recolor one line. If it was the last line of that color, the legend name follows it
   // unless the destination color already has a name.
+  // Is a color still used by a connection or solo group other than the ones being recolored?
+  function colorUsedElsewhere(color, { keys = new Set(), solo = null } = {}) {
+    return getConnections().some((c) => colorOf(c) === color && !keys.has(key(c.a, c.b)))
+      || getSoloGroups().some((g) => colorOf(g) === color && g.id !== solo);
+  }
+  function paintSolo(id, toId) {
+    const g = getSoloGroups().find((x) => x.id === id);
+    if (!g) return;
+    const from = colorOf(g);
+    if (from === toId) return;
+    if (!colorUsedElsewhere(from, { solo: id })) setLegend(moveLegendName(getLegend(), from, toId));
+    setSoloGroups(setSoloGroupColor(getSoloGroups(), id, toId));
+  }
+
   function paintLine(c, toId) {
     const from = colorOf(c);
     if (from === toId) return;
     const k = key(c.a, c.b);
-    const others = getConnections().some((x) => key(x.a, x.b) !== k && colorOf(x) === from);
+    const others = colorUsedElsewhere(from, { keys: new Set([k]) });
     if (!others) setLegend(moveLegendName(getLegend(), from, toId));
     setConnections(setConnectionColor(getConnections(), c.a, c.b, toId));
   }
@@ -449,14 +495,14 @@ export function createConnections({ grid, getConnections, setConnections, isCust
     const conns = visibleConnections();
     const allChains = chains();
     const current = soloChain();
-    legendBtn.hidden = conns.length === 0;
+    legendBtn.hidden = allChains.length === 0;
     legendBtn.classList.toggle('is-filtering', !!current);
     if (current) legendBtn.style.setProperty('--filter', 'var(--line-' + chainColors(current)[0] + ')');
     else legendBtn.style.removeProperty('--filter');
     const btnLabel = current ? 'Line legend, showing ' + chainLabel(current) : 'Line legend';
     legendBtn.title = btnLabel;
     legendBtn.setAttribute('aria-label', btnLabel);
-    if (!conns.length && closeLegend && legendBtn.getAttribute('aria-expanded') === 'true') { closeLegend(false); closeLegend = null; }
+    if (!allChains.length && closeLegend && legendBtn.getAttribute('aria-expanded') === 'true') { closeLegend(false); closeLegend = null; }
     const savedFocus = captureLegendFocus();
     const allBtn = h('button', {
       type: 'button', class: 'line-legend-all', 'aria-pressed': String(!current), 'aria-label': 'Show all lines', dataset: { focus: 'lg-all' },
@@ -517,7 +563,7 @@ export function createConnections({ grid, getConnections, setConnections, isCust
 
   function drawBarButton() {
     bar.querySelector('.lines-toggle')?.remove();
-    const n = getConnections().length;
+    const n = getConnections().length + getSoloGroups().length;
     if (!isCustomizing() || !n) { panelOpen = false; return; }
     const btn = h('button', { type: 'button', class: 'btn small lines-toggle', 'aria-expanded': String(panelOpen), 'aria-controls': 'lines-panel' },
       icon('link'), h('span', {}, 'Lines (' + n + ')'));
@@ -528,7 +574,7 @@ export function createConnections({ grid, getConnections, setConnections, isCust
 
   // Panel contents are rebuilt only when needed; typing in a legend name keeps focus.
   function drawPanel() {
-    const show = isCustomizing() && panelOpen && getConnections().length > 0;
+    const show = isCustomizing() && panelOpen && getConnections().length + getSoloGroups().length > 0;
     panel.hidden = !show;
     panel.id = 'lines-panel';
     if (!show) return;
@@ -552,6 +598,19 @@ export function createConnections({ grid, getConnections, setConnections, isCust
       row.addEventListener('focusout', () => setHighlight(null));
       return row;
     });
+    // Cards that are their own group: one row each, with the same color swatches.
+    for (const g of getSoloGroups()) {
+      const cur = colorOf(g);
+      const name = titleOf(g.id) + ' (own group)';
+      rows.push(h('div', { class: 'lines-row lines-row-solo', dataset: { solo: g.id } },
+        h('span', { class: 'lines-row-name' }, swatch(cur), h('span', {}, name)),
+        h('div', { class: 'lines-swatches', role: 'group', 'aria-label': 'Color for ' + name },
+          LINE_COLORS.map((lc) => h('button', {
+            type: 'button', class: 'line-swatch' + (lc.id === cur ? ' is-active' : ''), dataset: { color: lc.id, focus: 'sw-solo-' + g.id + '-' + lc.id },
+            style: '--swatch: var(--line-' + lc.id + ')', 'aria-label': lc.label + ' for ' + name, 'aria-pressed': String(lc.id === cur), title: lc.label,
+            onclick: () => paintSolo(g.id, lc.id),
+          })))));
+    }
     const legend = normalizeLegendEntries();
     const legendRows = legend.map((e) => {
       const input = h('input', { type: 'text', class: 'lines-legend-input', value: e.name, maxlength: String(LEGEND_NAME_MAX), placeholder: 'Name this color',
@@ -574,7 +633,7 @@ export function createConnections({ grid, getConnections, setConnections, isCust
   }
   function normalizeLegendEntries() {
     const names = getLegend() || {};
-    const used = new Set(getConnections().map(colorOf));
+    const used = new Set([...getConnections().map(colorOf), ...getSoloGroups().map(colorOf)]);
     return LINE_COLORS.filter((c) => used.has(c.id)).map((c) => ({ id: c.id, label: c.label, name: typeof names[c.id] === 'string' ? names[c.id] : '' }));
   }
 

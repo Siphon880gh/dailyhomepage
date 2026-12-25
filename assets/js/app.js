@@ -11,7 +11,7 @@ import { enableMasonry } from './masonry.js';
 import { runSeeds } from './seed.js';
 import { startAutoRefresh } from './lib/autoRefresh.js';
 import { createConnections } from './connections.js';
-import { normalizeConnections, normalizeLegend } from './lib/connections.js';
+import { normalizeConnections, normalizeLegend, normalizeSoloGroups } from './lib/connections.js';
 
 const config = window.DH_CONFIG || {};
 window.dh = { ready: false, db, config, modules: MODULES };
@@ -221,10 +221,22 @@ async function main() {
   // Legend names for line colors: { colorId: name }, settings key layout.lineLegend.
   let lineLegend = normalizeLegend(await db.getSetting('layout.lineLegend', {}));
   let connections = normalizeConnections(await db.getSetting('layout.connections', []), allModules.map((m) => m.id));
+  // Solo groups: standalone cards made their own group, [{ id, color? }], settings key layout.soloGroups.
+  const moduleIds = allModules.map((m) => m.id);
+  let soloGroups = normalizeSoloGroups(await db.getSetting('layout.soloGroups', []), moduleIds, connections);
   const conn = createConnections({
     grid,
     getConnections: () => connections,
-    setConnections: (next) => { connections = normalizeConnections(next); db.setSetting('layout.connections', connections); conn.update(); },
+    setConnections: (next) => {
+      connections = normalizeConnections(next);
+      db.setSetting('layout.connections', connections);
+      // A solo-group card that gets connected joins that chain, so drop its solo entry.
+      const kept = normalizeSoloGroups(soloGroups, moduleIds, connections);
+      if (kept.length !== soloGroups.length) { soloGroups = kept; db.setSetting('layout.soloGroups', soloGroups); }
+      conn.update();
+    },
+    getSoloGroups: () => soloGroups,
+    setSoloGroups: (next) => { soloGroups = normalizeSoloGroups(next, moduleIds, connections); db.setSetting('layout.soloGroups', soloGroups); conn.update(); },
     isCustomizing: () => customizing,
     titleOf: (id) => (allModules.find((m) => m.id === id) || {}).title || id,
     getLegend: () => lineLegend,
@@ -283,6 +295,8 @@ async function main() {
     db.setSetting('layout.connections', connections);
     lineLegend = {};
     db.setSetting('layout.lineLegend', lineLegend);
+    soloGroups = [];
+    db.setSetting('layout.soloGroups', soloGroups);
     featured = 0;
     db.setSetting('layout.featured', 0);
     if (mode !== 'mosaic') setLayoutMode('mosaic');
