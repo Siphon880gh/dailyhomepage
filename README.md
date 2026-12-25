@@ -14,7 +14,7 @@ By Weng (Weng Fei Fung)
 | Module | What it does |
 |--------|--------------|
 | **Google search** | Type and press Enter to open Google results in a new tab. |
-| **Status Checkers** | Track sites, app links and reminders with an optional "remind me every N hours / days / weeks / months" interval, grouped into categories. Shows time since your last visit, and turns **red** only when a site has an interval and the last visit is older than it. A never-visited site counts from when you added it. Last visit = the latest of Chrome history, a click on the link here, or the **Visited** button. Overdue sites sort first within each category until you set a custom checker order in Configuration. See [Status Checkers](#status-checkers) below. |
+| **Status Trackers** | Track sites, app links and reminders with an optional "remind me every N hours / days / weeks / months" interval, grouped into categories. Shows time since your last visit, and turns **red** only when a site has an interval and the last visit is older than it. A never-visited site counts from when you added it. Last visit = the latest of Chrome history, a click on the link here, or the **Visited** button. Overdue sites sort first within each category until you set a custom checker order in Configuration. See [Status Trackers](#status-trackers) below. |
 | **Quick Links** | Internal app links (relative paths, localhost, same host) open in the same tab. External links open a new tab. Links have optional groups. |
 | **Notes** | Quick capture where the first line is the title and `#tags` are picked up automatically. Edit, pin, give a note a folder and tags, search, and filter by folder or tag. |
 | **ADHD Focus Techniques** | Placed right after Notes. Four technique links (Interval hacking, Hand technique, Mosaic Notes, Music to help the brain tone in) that open in a new tab, each with an (i) button right after its name that explains it. The (i) next to the title explains why to keep coming back. See [ADHD Focus Techniques](#adhd-focus-techniques) below. |
@@ -156,9 +156,9 @@ The server only fetches `https://calendar.google.com/...` addresses, or `https:/
 
 The server asks Open-Meteo for 7 days and sends the hourly forecast from the current local hour onward (cached for 10 minutes under the `weather4` key); the page drops any hours that have passed since. The compact card still shows 3 days.
 
-### Status Checkers
+### Status Trackers
 
-![Status Checkers with example categories](docs/screenshots/status-checkers.png)
+![Status Trackers with example categories](docs/screenshots/status-checkers.png)
 
 **Intervals.** "Remind me every" takes a number and a unit: **hours**, **days**, **weeks** or **months**. Leave the number blank for no reminder. A checker is due one interval after its last visit (or after it was added, if never visited). Months are calendar months, so a visit on Jan 31 is due on Feb 28/29.
 
@@ -176,7 +176,7 @@ The server asks Open-Meteo for 7 days and sends the hourly forecast from the cur
 2. Edit it. `categories` lists category names in display order; each item has a `title`, a `url` (or `text` for a reminder), an optional `note`, an optional `category` (missing = Default) and an optional `interval` such as `{ "n": 2, "unit": "weeks" }` (or `null`) and an optional `startDate` such as `"2026-12-23"`.
 3. Reload the page.
 
-`private/` is gitignored except for the example file, and `.htaccess` blocks it from the web. `api/status-checkers-seed.php` returns the file's contents and a content hash. When the hash differs from the last one imported (stored in IndexedDB), the app replaces the Status Checkers list and categories with the file, keeping the visit history of checkers whose URL is unchanged. Edits made in the app stay until the file changes again. Without the file, nothing is imported. `scripts/verify.sh` fails if `private/status-checkers.json` is tracked or not ignored, and the smoke tests and screenshots always use the example file instead of the private one.
+`private/` is gitignored except for the example file, and `.htaccess` blocks it from the web. `api/status-checkers-seed.php` returns the file's contents and a content hash. When the hash differs from the last one imported (stored in IndexedDB), the app replaces the Status Trackers list and categories with the file, keeping the visit history of checkers whose URL is unchanged. Edits made in the app stay until the file changes again. Without the file, nothing is imported. `scripts/verify.sh` fails if `private/status-checkers.json` is tracked or not ignored, and the smoke tests and screenshots always use the example file instead of the private one.
 
 ### Learning
 
@@ -205,18 +205,18 @@ Each story shows a square thumbnail: the article image, or the publisher's favic
 - A visit matches a tracked site when the host matches (ignoring `www.`) and the page path starts with the tracked path. A tracked `https://news.ycombinator.com/` matches any page on that site.
 - To use a different Chrome profile, set `CHROME_HISTORY_PATH` in `.env` (for example `.../Chrome/Profile 1/History`).
 
-**macOS permission:** macOS privacy protection blocks the web server from reading another app's data by default. If the Status Checkers card says *"Chrome history unavailable (macOS blocked access; give MAMP Full Disk Access)"*:
+**macOS permission:** macOS privacy protection blocks the web server from reading another app's data by default. If the Status Trackers card says *"Chrome history unavailable (macOS blocked access; give MAMP Full Disk Access)"*:
 
 1. Open System Settings → Privacy & Security → Full Disk Access.
 2. Add `/Applications/MAMP/Library/bin/httpd` (or `MAMP.app`) and turn it on.
 3. Restart MAMP's servers.
 
-Until then, the app falls back to tracking clicks on links in Status Checkers plus the **Visited** button, and shows that small notice. The endpoint only runs on your Mac, so it doesn't work when the app is hosted elsewhere.
+Until then, the app falls back to tracking clicks on links in Status Trackers plus the **Visited** button, and shows that small notice. The endpoint only runs on your Mac, so it doesn't work when the app is hosted elsewhere.
 
 ## Usage
 
 - **Search:** the search box is focused when the page loads. Type and press Enter.
-- **Status Checkers:** use **+** to add a URL, app link or reminder, a name, an optional interval (number + hours/days/weeks/months; blank = no reminder) and a category. Open a site from its link, or press **Visited** after you've been there.
+- **Status Trackers:** use **+** to add a URL, app link or reminder, a name, an optional interval (number + hours/days/weeks/months; blank = no reminder) and a category. Open a site from its link, or press **Visited** after you've been there.
 - **Notes:** type in the quick box and press ⌘↵ or **Add note**. Click a `#tag` chip or pick a folder to filter, and use ☆ to pin a note.
 - **Flashcards:** **Review N due** starts a session. In the tiles layout, **Open all (N)** shows every tile in a modal. Use **Show answer**, then grade the card. Click a deck to add or remove cards. **+ Deck** creates a deck.
 - **Weather / Stocks / News:** use ⚙ to change the city and unit, the watchlist symbols, or the news topic.
