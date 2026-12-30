@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   isInternal, normalizeLink, groupLinks, normalizeView, normalizeCollapsed, isCollapsed, toggleCollapsed,
+  normalizeGroupOrder, moveLinkInGroup, moveGroup,
 } from '../../assets/js/lib/links.js';
 
 test('isInternal', () => {
@@ -34,6 +35,33 @@ test('groupLinks defaults group by kind', () => {
     { label: 'C', kind: 'external', group: 'Dev' },
   ]);
   assert.deepEqual(g.map(([k, v]) => [k, v.map((x) => x.label)]), [['Internal apps', ['A']], ['Web', ['B']], ['Dev', ['C']]]);
+});
+test('groupLinks follows a saved section order and appends new sections', () => {
+  const links = [
+    { id: 'a', label: 'A', kind: 'internal', group: '', order: 0 },
+    { id: 'b', label: 'B', kind: 'external', group: '', order: 1 },
+    { id: 'c', label: 'C', kind: 'external', group: 'Dev', order: 2 },
+  ];
+  assert.deepEqual(normalizeGroupOrder(['Web', 'Web', 3, '', null]), ['Web']);
+  assert.deepEqual(groupLinks(links, ['Dev', 'Web']).map(([k]) => k), ['Dev', 'Web', 'Internal apps']);
+});
+test('moveLinkInGroup swaps neighbors and reindexes that section', () => {
+  const links = [
+    { id: 'g', label: 'GitHub', kind: 'external', group: 'Web', order: 1 },
+    { id: 'm', label: 'Gmail', kind: 'external', group: 'Web', order: 2 },
+    { id: 'a', label: 'Apps', kind: 'internal', group: 'Internal apps', order: 0 },
+  ];
+  const moved = moveLinkInGroup(links, [], 'Web', 'm', -1);
+  assert.deepEqual(moved.map((l) => [l.id, l.order]), [['m', 0], ['g', 1]]);
+  assert.deepEqual(moveLinkInGroup(links, [], 'Web', 'g', -1), []);
+});
+test('moveGroup swaps neighboring sections', () => {
+  const links = [
+    { id: 'a', label: 'Apps', kind: 'internal', group: 'Internal apps', order: 0 },
+    { id: 'g', label: 'GitHub', kind: 'external', group: 'Web', order: 1 },
+  ];
+  assert.deepEqual(moveGroup(links, [], 'Web', -1), ['Web', 'Internal apps']);
+  assert.deepEqual(moveGroup(links, [], 'Internal apps', -1), ['Internal apps', 'Web']);
 });
 test('normalizeView accepts cards and falls back to list', () => {
   assert.equal(normalizeView('cards'), 'cards');

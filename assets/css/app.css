@@ -382,8 +382,9 @@ body:not(.is-customizing) .card[data-module='search'] .card-head { position: abs
 .links-options { margin: 0 0 12px; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; }
 .link-group + .link-group { margin-top: 10px; }
 .link-group-heading { margin: 0 0 2px; font-size: var(--text-sm); font-weight: 650; color: var(--ink-2); }
+.link-group-bar { display: flex; align-items: center; gap: 4px; }
 .link-group-btn {
-  display: flex; align-items: center; gap: 6px; width: 100%; margin: 0; padding: 4px 2px; border: none; border-radius: 8px;
+  display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; width: 100%; margin: 0; padding: 4px 2px; border: none; border-radius: 8px;
   background: none; font: inherit; color: inherit; cursor: pointer; text-align: left;
 }
 .link-group-btn:hover { color: var(--ink); }
@@ -412,9 +413,14 @@ body:not(.is-customizing) .card[data-module='search'] .card-head { position: abs
 .link-card .link-ext { margin-top: 2px; }
 .link-cards > li.editing { grid-column: 1 / -1; display: block; padding: 6px 0; min-height: 0; background: none; border: none; }
 .link-cards > li.editing:hover { background: none; }
+.links-rearrange-hint { margin: 0 0 10px; }
+.card-inner.is-rearranging .link-row .order-controls { margin-left: -4px; }
+.card-inner.is-rearranging .link-card { padding-bottom: 8px; }
+.card-inner.is-rearranging .link-card .order-controls { margin-top: auto; }
 @media (hover: hover) {
   .link-card > .row-actions { opacity: 0; transition: opacity var(--t-fast) var(--ease-out); }
   .link-card:hover > .row-actions, .link-card:focus-within > .row-actions { opacity: 1; }
+  .card-inner.is-rearranging .link-card > .row-actions { opacity: 1; }
 }
 
 /* Pills: neutral by default, marigold when something is due */

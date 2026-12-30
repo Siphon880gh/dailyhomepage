@@ -103,6 +103,52 @@ check('Quick Links: card view and collapsed groups persist', async (p) => {
   return true;
 });
 
+check('Quick Links: rearrange links and sections, persist order', async (p) => {
+  const sel = '[data-module="links"]';
+  await p.evaluate(`(async () => {
+    await window.dh.db.delete('settings', 'links.groupOrder');
+    await window.dh.shell.refresh('links');
+    return true;
+  })()`);
+  await p.waitFor(`!!document.querySelector('${sel} [aria-label="Rearrange links and sections"]')`);
+  const names = `(() => ({
+    groups: [...document.querySelectorAll('${sel} .link-group')].map((g) => g.dataset.group),
+    web: [...document.querySelectorAll('${sel} .link-group[data-group="Web"] li[data-kind] .link-label span, ${sel} .link-group[data-group="Web"] .link-card-label > span')].map((n) => n.textContent),
+  }))()`;
+  let st = await p.evaluate(names);
+  if (st.groups[0] !== 'Internal apps' || st.web.join() !== 'GitHub,Gmail') throw new Error('default order: ' + JSON.stringify(st));
+  await p.evaluate(`document.querySelector('${sel} [aria-label="Rearrange links and sections"]').click(), true`);
+  await p.waitFor(`!!document.querySelector('${sel} .card-inner.is-rearranging [aria-label="Move Gmail up"]')`);
+  await p.evaluate(`document.querySelector('${sel} [aria-label="Move Gmail up"]').click(), true`);
+  await p.waitFor(`(() => { const labels = [...document.querySelectorAll('${sel} .link-group[data-group="Web"] li[data-kind] .link-label span')].map((n) => n.textContent); return labels.join() === 'Gmail,GitHub'; })()`);
+  st = await p.evaluate(names);
+  if (st.groups.join() !== 'Internal apps,Web' || st.web.join() !== 'Gmail,GitHub') throw new Error('link move changed sections: ' + JSON.stringify(st));
+  await p.evaluate(`document.querySelector('${sel} [aria-label="Move Web section up"]').click(), true`);
+  await p.waitFor(`document.querySelector('${sel} .link-group')?.dataset.group === 'Web'`);
+  await p.reload();
+  await p.waitFor(`!!document.querySelector('${sel} .link-group')`);
+  st = await p.evaluate(names);
+  if (st.groups.join() !== 'Web,Internal apps' || st.web.join() !== 'Gmail,GitHub') throw new Error('not remembered: ' + JSON.stringify(st));
+  const saved = await p.evaluate(`window.dh.db.getSetting('links.groupOrder', null)`);
+  if (JSON.stringify(saved) !== '["Web","Internal apps"]') throw new Error('saved groups: ' + JSON.stringify(saved));
+  await p.evaluate(`(async () => {
+    const links = await window.dh.db.getAll('links');
+    const seed = [
+      { label: 'Weng apps (localhost)', order: 0 },
+      { label: 'GitHub', order: 1 },
+      { label: 'Gmail', order: 2 },
+    ];
+    for (const s of seed) {
+      const row = links.find((l) => l.label === s.label);
+      if (row) await window.dh.db.put('links', { ...row, order: s.order });
+    }
+    await window.dh.db.delete('settings', 'links.groupOrder');
+    await window.dh.shell.refresh('links');
+    return true;
+  })()`);
+  return true;
+});
+
 // E4.M2: Status Trackers
 check('Status Trackers table, kinds, notes, deeplinks', async (p) => {
   await p.evaluate(`(async () => {

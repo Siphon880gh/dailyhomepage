@@ -23,14 +23,47 @@ export function normalizeLink(input, appHost = '') {
   return { ...input, href, label, kind, group: String(input.group || '').trim() };
 }
 
-export function groupLinks(links) {
+export function linkGroup(link) {
+  return link.group || (link.kind === 'internal' ? 'Internal apps' : 'Web');
+}
+
+// Saved section names, cleaned the same way as collapsed groups.
+export function normalizeGroupOrder(list) {
+  return [...new Set((Array.isArray(list) ? list : []).filter((id) => typeof id === 'string' && id))];
+}
+
+export function groupLinks(links, groupOrder = []) {
   const groups = new Map();
   for (const l of [...links].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.label.localeCompare(b.label))) {
-    const g = l.group || (l.kind === 'internal' ? 'Internal apps' : 'Web');
+    const g = linkGroup(l);
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g).push(l);
   }
-  return [...groups.entries()];
+  const present = [...groups.keys()];
+  const saved = normalizeGroupOrder(groupOrder).filter((g) => groups.has(g));
+  const rest = present.filter((g) => !saved.includes(g));
+  return [...saved, ...rest].map((g) => [g, groups.get(g)]);
+}
+
+function swapAt(list, from, direction) {
+  const to = from + direction;
+  if (![-1, 1].includes(direction) || from < 0 || to < 0 || to >= list.length) return null;
+  const next = [...list];
+  [next[from], next[to]] = [next[to], next[from]];
+  return next;
+}
+
+// Move a link one place within its section. Returns the section's links with orders 0..n-1.
+export function moveLinkInGroup(links, groupOrder, group, id, direction) {
+  const items = groupLinks(links, groupOrder).find(([g]) => g === group)?.[1] || [];
+  const next = swapAt(items, items.findIndex((l) => l.id === id), direction);
+  return next ? next.map((l, i) => ({ ...l, order: i })) : [];
+}
+
+// Move a section one place. Returns the full list of current section names in the new order.
+export function moveGroup(links, groupOrder, name, direction) {
+  const names = groupLinks(links, groupOrder).map(([g]) => g);
+  return swapAt(names, names.indexOf(name), direction) || names;
 }
 
 // Display: 'list' (default) or 'cards'. Anything else falls back to list.
