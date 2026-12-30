@@ -6,6 +6,8 @@ import {
 } from '../lib/weather.js';
 
 const round = (n) => (typeof n === 'number' ? Math.round(n) : '–');
+// 60% and above is a likely-rain chance: solid blue badge. Below that, blue text.
+const rainChanceClass = (p) => (typeof p === 'number' && p >= 60 ? ' is-wet' : '');
 const dayName = (d, i) => (i === 0 ? 'Today' : new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' }));
 const fullDayName = (d, i) => (i === 0 ? 'today' : new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long' }));
 const shortCity = (c) => c.split(',')[0].trim();
@@ -56,7 +58,7 @@ function hourlyStrip(r, hourKey) {
     h('span', { class: 'weather-hour-label' }, time),
     h('span', { class: 'weather-icon small is-' + ic }, icon(ic)),
     trend,
-    h('span', { class: 'weather-hour-precip' + (x.precip >= 40 ? ' is-wet' : '') }, wet ? x.precip + '%' : ''));
+    h('span', { class: 'weather-hour-precip' + rainChanceClass(x.precip) }, wet ? x.precip + '%' : ''));
   });
 
   const track = h('div', { class: 'weather-hourly-track', role: 'list', 'aria-label': 'Hourly forecast for the next 24 hours' }, cols);
@@ -95,7 +97,7 @@ function weekList(r, unit) {
         h('span', { class: 'weather-week-name' }, dayName(d.date, i)),
         h('span', { class: 'weather-icon small is-' + ic, title: d.text }, icon(ic)),
         h('span', { class: 'sr-only' }, d.text),
-        h('span', { class: 'weather-week-precip' + (d.precip >= 40 ? ' is-wet' : '') },
+        h('span', { class: 'weather-week-precip' + rainChanceClass(d.precip) },
           d.precip != null && d.precip >= 10 ? [icon('umbrella'), d.precip + '%'] : ''),
         h('span', { class: 'weather-week-lo', 'aria-label': 'Low ' + round(d.lo) + '°' }, round(d.lo) + '°'),
         h('span', { class: 'weather-bar', 'aria-hidden': 'true' },
@@ -185,8 +187,8 @@ export default {
     // Rain view: chance of rain leads every day; amount and hours follow it.
     const dayRain = (d) => {
       const amount = rainAmount(d.rain, rainUnit);
-      return h('div', { class: 'weather-rain' + (d.precip >= 40 ? ' is-wet' : '') },
-        h('span', { class: 'weather-rain-pct' }, icon('umbrella'), (d.precip ?? '–') + '%'),
+      return h('div', { class: 'weather-rain' },
+        h('span', { class: 'weather-rain-pct' + rainChanceClass(d.precip) }, icon('umbrella'), (d.precip ?? '–') + '%'),
         h('span', { class: 'weather-rain-detail' },
           amount && d.rain > 0 ? amount : 'No rain',
           d.rainHours > 0 ? ' · ' + round(d.rainHours) + ' h' : ''));
@@ -205,8 +207,8 @@ export default {
             ? h('div', { class: 'meta weather-sun' }, h('span', { class: 'meta-item' }, 'Sunrise ' + clockLabel(today.sunrise)), h('span', { class: 'meta-item' }, 'Sunset ' + clockLabel(today.sunset)))
             : '')),
       rainView && today
-        ? h('div', { class: 'weather-rain-today' + (today.precip >= 40 ? ' is-wet' : '') },
-          h('span', { class: 'weather-rain-today-pct' }, icon('umbrella'), (today.precip ?? '–') + '%'),
+        ? h('div', { class: 'weather-rain-today' },
+          h('span', { class: 'weather-rain-today-pct' + rainChanceClass(today.precip) }, icon('umbrella'), (today.precip ?? '–') + '%'),
           h('span', { class: 'weather-rain-today-text' },
             h('strong', {}, 'Chance of rain today'),
             h('span', {}, [
@@ -223,7 +225,7 @@ export default {
           h('span', { class: 'weather-icon small is-' + ic, title: d.text }, icon(ic)),
           h('span', { class: 'sr-only' }, d.text),
           h('span', { class: 'weather-range' }, h('strong', {}, round(d.hi) + '°'), ' ', h('span', { class: 'lo' }, round(d.lo) + '°')),
-          !rainView && d.precip != null ? h('span', { class: 'meta-item precip' + (d.precip >= 40 ? ' is-wet' : '') }, icon('umbrella'), d.precip + '%') : null,
+          !rainView && d.precip != null ? h('span', { class: 'meta-item precip' + rainChanceClass(d.precip) }, icon('umbrella'), d.precip + '%') : null,
           hourlyLink(d, i, 'weather-hourly'));
       })),
       ctx.expanded ? expandedLayout(r, unit) : '',
