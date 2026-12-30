@@ -54,6 +54,52 @@ check('seeded internal and external links render', async (p) => {
   return p.evaluate(`!!document.querySelector('[data-module="links"] li[data-kind="internal"] a:not([target])') && !!document.querySelector('[data-module="links"] li[data-kind="external"] a[target="_blank"]')`);
 });
 
+check('Quick Links: card view and collapsed groups persist', async (p) => {
+  const sel = '[data-module="links"]';
+  await p.evaluate(`(async () => {
+    await window.dh.db.delete('settings', 'links.view');
+    await window.dh.db.delete('settings', 'links.collapsed');
+    await window.dh.shell.refresh('links');
+    return true;
+  })()`);
+  await p.waitFor(`!!document.querySelector('${sel} .link-group[data-group="Web"] .link-group-btn')`);
+  const web = `${sel} .link-group[data-group="Web"]`;
+  const groupState = `(() => { const g = document.querySelector('${web}'); const b = g.querySelector('.link-group-btn'); const body = g.querySelector('.list, .link-cards'); return { expanded: b.getAttribute('aria-expanded'), hidden: body.hidden || getComputedStyle(body).display === 'none', cards: !!g.querySelector('.link-card'), list: !!g.querySelector('.link-row') }; })()`;
+  let st = await p.evaluate(groupState);
+  if (st.expanded !== 'true' || st.hidden || !st.list || st.cards) throw new Error('default list: ' + JSON.stringify(st));
+  await p.evaluate(`document.querySelector('${sel} [aria-label="Quick Links options"]').click(), true`);
+  await p.waitFor(`!!document.querySelector('${sel} .links-options:not([hidden]) .segmented-option[data-value="cards"]')`);
+  await p.evaluate(`document.querySelector('${sel} .segmented-option[data-value="cards"]').click(), true`);
+  await p.waitFor(`!!document.querySelector('${sel} .link-card')`);
+  st = await p.evaluate(groupState);
+  if (!st.cards || st.list) throw new Error('card view: ' + JSON.stringify(st));
+  const hrefs = await p.evaluate(`({ internal: !!document.querySelector('${sel} li[data-kind="internal"] a:not([target])'), external: !!document.querySelector('${sel} li[data-kind="external"] a[target="_blank"]') })`);
+  if (!hrefs.internal || !hrefs.external) throw new Error('card links: ' + JSON.stringify(hrefs));
+  await p.evaluate(`document.querySelector('${web} .link-group-btn').click(), true`);
+  await p.waitFor(`document.querySelector('${web}')?.classList.contains('is-collapsed')`);
+  st = await p.evaluate(groupState);
+  if (st.expanded !== 'false' || !st.hidden) throw new Error('not collapsed: ' + JSON.stringify(st));
+  await p.reload();
+  await p.waitFor(`!!document.querySelector('${web} .link-group-btn')`);
+  st = await p.evaluate(groupState);
+  if (!st.cards || st.expanded !== 'false' || !st.hidden) throw new Error('not remembered: ' + JSON.stringify(st));
+  const saved = await p.evaluate(`Promise.all([window.dh.db.getSetting('links.view', null), window.dh.db.getSetting('links.collapsed', null)])`);
+  if (saved[0] !== 'cards' || JSON.stringify(saved[1]) !== '["Web"]') throw new Error('saved: ' + JSON.stringify(saved));
+  await p.evaluate(`document.querySelector('${web} .link-group-btn').click(), true`);
+  await p.waitFor(`!document.querySelector('${web}').classList.contains('is-collapsed')`);
+  await p.evaluate(`document.querySelector('${sel} [aria-label="Quick Links options"]').click(), true`);
+  await p.waitFor(`!!document.querySelector('${sel} .links-options:not([hidden]) .segmented-option[data-value="list"]')`);
+  await p.evaluate(`document.querySelector('${sel} .segmented-option[data-value="list"]').click(), true`);
+  await p.waitFor(`!!document.querySelector('${sel} .link-row')`);
+  await p.evaluate(`(async () => {
+    await window.dh.db.delete('settings', 'links.view');
+    await window.dh.db.delete('settings', 'links.collapsed');
+    await window.dh.shell.refresh('links');
+    return true;
+  })()`);
+  return true;
+});
+
 // E4.M2: Status Trackers
 check('Status Trackers table, kinds, notes, deeplinks', async (p) => {
   await p.evaluate(`(async () => {

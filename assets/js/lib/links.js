@@ -32,3 +32,23 @@ export function groupLinks(links) {
   }
   return [...groups.entries()];
 }
+
+// Display: 'list' (default) or 'cards'. Anything else falls back to list.
+export function normalizeView(view) {
+  return view === 'cards' ? 'cards' : 'list';
+}
+
+// Collapsed group headings: a list of group names in the 'links.collapsed' setting.
+// Groups not listed are expanded (the default).
+export function normalizeCollapsed(list) {
+  return [...new Set((Array.isArray(list) ? list : []).filter((id) => typeof id === 'string' && id))];
+}
+
+export function isCollapsed(collapsed, id) {
+  return normalizeCollapsed(collapsed).includes(id);
+}
+
+export function toggleCollapsed(collapsed, id) {
+  const list = normalizeCollapsed(collapsed);
+  return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+}

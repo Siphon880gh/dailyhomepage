@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isInternal, normalizeLink, groupLinks } from '../../assets/js/lib/links.js';
+import {
+  isInternal, normalizeLink, groupLinks, normalizeView, normalizeCollapsed, isCollapsed, toggleCollapsed,
+} from '../../assets/js/lib/links.js';
 
 test('isInternal', () => {
   assert.equal(isInternal('../other-app/'), true);
@@ -32,4 +34,20 @@ test('groupLinks defaults group by kind', () => {
     { label: 'C', kind: 'external', group: 'Dev' },
   ]);
   assert.deepEqual(g.map(([k, v]) => [k, v.map((x) => x.label)]), [['Internal apps', ['A']], ['Web', ['B']], ['Dev', ['C']]]);
+});
+test('normalizeView accepts cards and falls back to list', () => {
+  assert.equal(normalizeView('cards'), 'cards');
+  assert.equal(normalizeView('list'), 'list');
+  assert.equal(normalizeView('grid'), 'list');
+  assert.equal(normalizeView(null), 'list');
+  assert.equal(normalizeView(undefined), 'list');
+});
+test('collapse state: expanded by default, toggle per group, stored list is cleaned', () => {
+  assert.equal(isCollapsed(null, 'Web'), false);
+  assert.deepEqual(normalizeCollapsed(['Web', 'Web', 3, '', null]), ['Web']);
+  const one = toggleCollapsed(undefined, 'Web');
+  assert.deepEqual(one, ['Web']);
+  assert.equal(isCollapsed(one, 'Web'), true);
+  assert.equal(isCollapsed(one, 'Internal apps'), false);
+  assert.deepEqual(toggleCollapsed(one, 'Web'), []);
 });
