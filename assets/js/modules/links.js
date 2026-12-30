@@ -28,7 +28,7 @@ function linkForm(initial, onSave, onCancel) {
 }
 
 function linkAttrs(l) {
-  return { href: l.href, ...(l.kind === 'external' ? { target: '_blank', rel: 'noopener' } : {}) };
+  return { href: l.href, target: '_blank', rel: 'noopener' };
 }
 
 export default {

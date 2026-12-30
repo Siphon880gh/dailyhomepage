@@ -51,7 +51,10 @@ check('search form present', async (p) => p.evaluate(`!!document.querySelector('
 // E3.M2: links
 check('seeded internal and external links render', async (p) => {
   await p.waitFor(`document.querySelector('[data-module="links"]').dataset.state === 'ready'`);
-  return p.evaluate(`!!document.querySelector('[data-module="links"] li[data-kind="internal"] a:not([target])') && !!document.querySelector('[data-module="links"] li[data-kind="external"] a[target="_blank"]')`);
+  const rows = await p.evaluate(`[...document.querySelectorAll('[data-module="links"] li[data-kind] a')].map((a) => ({ kind: a.closest('li').dataset.kind, target: a.getAttribute('target'), rel: a.getAttribute('rel') }))`);
+  if (!rows.some((r) => r.kind === 'internal') || !rows.some((r) => r.kind === 'external')) throw new Error('missing kinds: ' + JSON.stringify(rows));
+  if (rows.some((r) => r.target !== '_blank' || !/\bnoopener\b/.test(r.rel || ''))) throw new Error('quick links should all open in a new tab: ' + JSON.stringify(rows));
+  return true;
 });
 
 check('Quick Links: card view and collapsed groups persist', async (p) => {
@@ -73,8 +76,8 @@ check('Quick Links: card view and collapsed groups persist', async (p) => {
   await p.waitFor(`!!document.querySelector('${sel} .link-card')`);
   st = await p.evaluate(groupState);
   if (!st.cards || st.list) throw new Error('card view: ' + JSON.stringify(st));
-  const hrefs = await p.evaluate(`({ internal: !!document.querySelector('${sel} li[data-kind="internal"] a:not([target])'), external: !!document.querySelector('${sel} li[data-kind="external"] a[target="_blank"]') })`);
-  if (!hrefs.internal || !hrefs.external) throw new Error('card links: ' + JSON.stringify(hrefs));
+  const hrefs = await p.evaluate(`[...document.querySelectorAll('${sel} li[data-kind] a')].map((a) => ({ kind: a.closest('li').dataset.kind, target: a.getAttribute('target') }))`);
+  if (!hrefs.length || hrefs.some((r) => r.target !== '_blank')) throw new Error('card links: ' + JSON.stringify(hrefs));
   await p.evaluate(`document.querySelector('${web} .link-group-btn').click(), true`);
   await p.waitFor(`document.querySelector('${web}')?.classList.contains('is-collapsed')`);
   st = await p.evaluate(groupState);
