@@ -65,6 +65,13 @@ export function rainAmount(value, unit) {
   return v + ' ' + unit;
 }
 
+// Same label, but only when the amount is large enough to show (skips 0 and traces that round away).
+export function rainShown(value, unit) {
+  if (!(typeof value === 'number' && value > 0)) return null;
+  const label = rainAmount(value, unit);
+  return label && parseFloat(label) > 0 ? label : null;
+}
+
 // ---- Expanded view helpers (RDH-7) ----
 
 // "YYYY-MM-DDTHH" for the current hour at the location (hourly times are local "YYYY-MM-DDTHH:MM").

@@ -1446,7 +1446,7 @@ label.habit-label { cursor: pointer; }
 .weather-hourly-scroll.has-more-left { --fade-l: 28px; }
 .weather-hourly-scroll.has-more-right { --fade-r: 28px; }
 .weather-hourly-scroll:focus-visible { box-shadow: 0 0 0 3px var(--pine-ring); }
-.weather-hourly-track { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(58px, 1fr); padding: 6px; }
+.weather-hourly-track { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(64px, 1fr); padding: 6px; }
 .weather-hour {
   display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0 6px; border-radius: 10px;
   font-size: 12px; scroll-snap-align: start; min-width: 0;
@@ -1467,22 +1467,28 @@ label.habit-label { cursor: pointer; }
   color: var(--on-rain); background: var(--rain-bg);
   padding: 0 5px; border-radius: 999px;
 }
+.weather-hour-rain {
+  min-height: 14px; line-height: 14px; font-size: 10px; font-weight: 650;
+  color: var(--rain); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
 /* 7-day forecast: aligned rows with a low-high range bar on the week's scale. */
 .weather-week { list-style: none; margin: 0; padding: 0; }
 .weather-week-day {
-  display: grid; grid-template-columns: 4.5em 28px 4.6em 2.6em minmax(60px, 1fr) 2.6em; align-items: center; gap: 10px;
+  display: grid; grid-template-columns: 4.5em 28px 5.8em 2.6em minmax(60px, 1fr) 2.6em; align-items: center; gap: 10px;
   padding: 7px 4px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums;
 }
 .weather-week-day:first-child { border-top: none; }
 .weather-week-name { font-weight: 650; }
 .weather-week-day.is-today .weather-week-name { color: var(--pine-ink); }
 .weather-week-day .weather-icon.small .icon { width: 22px; height: 22px; }
+.weather-week-rain { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 0; }
 .weather-week-precip { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; font-weight: 650; color: var(--rain); }
 .weather-week-precip .icon { width: 12px; height: 12px; }
 .weather-week-precip.is-wet {
   color: var(--on-rain); background: var(--rain-bg);
   padding: 1px 6px 1px 4px; border-radius: 999px; justify-self: start;
 }
+.weather-week-amount { font-size: 11px; font-weight: 650; color: var(--rain); white-space: nowrap; }
 .weather-week-lo { text-align: right; color: var(--ink-3); }
 .weather-week-hi { font-weight: 750; }
 .weather-bar { position: relative; height: 6px; border-radius: 999px; background: var(--surface-3); }

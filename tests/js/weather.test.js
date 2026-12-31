@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  parseCities, resolveCities, clampIndex, aheadHours, hourlyUrl, rainAmount, localHour,
+  parseCities, resolveCities, clampIndex, aheadHours, hourlyUrl, rainAmount, rainShown, localHour,
   localHourKey, upcomingHours, isNightAt, trendY, rangeBar, tempColor,
 } from '../../assets/js/lib/weather.js';
 
@@ -43,6 +43,16 @@ test('rainAmount formats per unit', () => {
   assert.equal(rainAmount(3.44, 'mm'), '3.4 mm');
   assert.equal(rainAmount(12.6, 'mm'), '13 mm');
   assert.equal(rainAmount(null, 'mm'), null);
+});
+
+test('rainShown hides zero and traces that round away', () => {
+  assert.equal(rainShown(0.04, 'in'), '0.04 in');
+  assert.equal(rainShown(0.854, 'in'), '0.85 in');
+  assert.equal(rainShown(0, 'in'), null);
+  assert.equal(rainShown(0.001, 'in'), null);
+  assert.equal(rainShown(0.4, 'mm'), '0.4 mm');
+  assert.equal(rainShown(0.04, 'mm'), null);
+  assert.equal(rainShown(null, 'mm'), null);
 });
 
 test('localHour reads the hour in a time zone', () => {

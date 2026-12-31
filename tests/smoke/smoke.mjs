@@ -717,6 +717,10 @@ check('expanded Weather: next-24-hours strip (Now first, equal columns, trend li
       days: w.querySelectorAll('.weather-week .weather-week-day').length, bars: w.querySelectorAll('.weather-week .weather-bar-fill').length,
       todayNow: !!w.querySelector('.weather-week-day.is-today .weather-bar-now'),
       collapsedListHidden: getComputedStyle(w.querySelector('.card-inner > .weather-days') || document.body).display === 'none',
+      weekRain: w.querySelectorAll('.weather-week .weather-week-rain').length,
+      hourRain: w.querySelectorAll('.weather-hour-rain').length,
+      hourRainFilled: [...w.querySelectorAll('.weather-hour-rain')].filter((n) => n.textContent.trim()).length,
+      weekAmounts: w.querySelectorAll('.weather-week-amount').length,
     };
   })()`);
   await p.evaluate(`document.querySelector('[data-module="weather"] .expand-toggle').click(), true`);
@@ -724,6 +728,8 @@ check('expanded Weather: next-24-hours strip (Now first, equal columns, trend li
   const compactDays = await p.evaluate(`document.querySelectorAll('[data-module="weather"] .card-inner > .weather-days .weather-day').length`);
   if (r.hours < 20 || r.first !== 'Now' || r.nowCount !== 1 || r.trend !== r.hours || !r.equalWidths || !r.scrolls) throw new Error('hourly: ' + JSON.stringify(r));
   if (r.days !== 7 || r.bars !== 7 || !r.todayNow || !r.collapsedListHidden) throw new Error('7-day: ' + JSON.stringify(r));
+  if (r.weekRain !== 7) throw new Error('7-day rain slots: ' + JSON.stringify(r));
+  if (r.hourRain && r.hourRain !== r.hours) throw new Error('hourly rain slots: ' + JSON.stringify(r));
   if (compactDays !== 3) throw new Error('compact card should keep 3 days, got ' + compactDays);
   return true;
 });

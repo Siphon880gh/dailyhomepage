@@ -1,7 +1,7 @@
 import { h, button, iconButton, settingsToggle, field, icon } from '../dom.js';
 import { weatherIcon } from '../icons.js';
 import {
-  resolveCities, parseCities, clampIndex, hourlyUrl, localHour, rainAmount,
+  resolveCities, parseCities, clampIndex, hourlyUrl, localHour, rainAmount, rainShown,
   localHourKey, upcomingHours, isNightAt, trendY, rangeBar, tempColor,
 } from '../lib/weather.js';
 
@@ -20,12 +20,12 @@ const clockLabel = (hhmm) => {
 
 // Expanded (full-row) layout, right of the current conditions:
 // 1. "Next 24 hours": a horizontally scrollable strip of equal columns (time, icon, temperature on a
-//    trend line, chance of rain), starting with a highlighted "Now".
-// 2. "7-day forecast": one aligned row per day (name, icon, rain chance, low, range bar, high). Each bar
-//    sits on the week's coldest-to-warmest scale, and today's bar marks the current temperature.
+//    trend line, chance of rain, rain amount), starting with a highlighted "Now".
+// 2. "7-day forecast": one aligned row per day (name, icon, rain chance and amount, low, range bar, high).
+//    Each bar sits on the week's coldest-to-warmest scale, and today's bar marks the current temperature.
 const TREND_TOP = 22, TREND_BOTTOM = 44; // px inside each column's trend cell (labels sit above the dot)
 
-function hourlyStrip(r, hourKey) {
+function hourlyStrip(r, hourKey, rainUnit) {
   const hours = upcomingHours(r.hourly, hourKey, 24);
   if (!hours.length) return h('p', { class: 'meta' }, 'Hourly forecast unavailable.');
   const temps = hours.map((x) => x.temp).filter((t) => typeof t === 'number');
@@ -33,6 +33,7 @@ function hourlyStrip(r, hourKey) {
   const y = (t) => trendY(t, min, max, TREND_TOP, TREND_BOTTOM);
   const NS = 'http://www.w3.org/2000/svg';
   const svg = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
+  const showHourRain = hours.some((x) => rainShown(x.rain, rainUnit));
 
   const cols = hours.map((x, i) => {
     const night = isNightAt(x.time, r.days);
@@ -49,16 +50,18 @@ function hourlyStrip(r, hourKey) {
     label.textContent = round(x.temp) + '°';
     trend.append(label);
     const wet = x.precip != null && x.precip >= 10;
+    const amount = rainShown(x.rain, rainUnit);
     // Midnight shows the new day's name so the strip reads across days.
     const time = i === 0 ? 'Now' : x.hour === 0 ? dayName(String(x.time).slice(0, 10), 1) : hourLabel(x.hour);
     return h('div', {
       class: 'weather-hour' + (i === 0 ? ' is-now' : '') + (x.hour === 0 && i > 0 ? ' is-midnight' : ''), role: 'listitem',
-      'aria-label': `${time}: ${round(x.temp)}°, ${x.text || ''}${x.precip != null ? `, ${x.precip}% chance of rain` : ''}`,
+      'aria-label': `${time}: ${round(x.temp)}°, ${x.text || ''}${x.precip != null ? `, ${x.precip}% chance of rain` : ''}${amount ? `, ${amount} rain` : ''}`,
     },
     h('span', { class: 'weather-hour-label' }, time),
     h('span', { class: 'weather-icon small is-' + ic }, icon(ic)),
     trend,
-    h('span', { class: 'weather-hour-precip' + rainChanceClass(x.precip) }, wet ? x.precip + '%' : ''));
+    h('span', { class: 'weather-hour-precip' + rainChanceClass(x.precip) }, wet ? x.precip + '%' : ''),
+    showHourRain ? h('span', { class: 'weather-hour-rain' }, amount || '') : null);
   });
 
   const track = h('div', { class: 'weather-hourly-track', role: 'list', 'aria-label': 'Hourly forecast for the next 24 hours' }, cols);
@@ -80,7 +83,7 @@ function hourlyStrip(r, hourKey) {
     scroller);
 }
 
-function weekList(r, unit) {
+function weekList(r, unit, rainUnit) {
   const lows = r.days.map((d) => d.lo).filter((t) => typeof t === 'number');
   const highs = r.days.map((d) => d.hi).filter((t) => typeof t === 'number');
   const min = Math.min(...lows), max = Math.max(...highs);
@@ -93,12 +96,18 @@ function weekList(r, unit) {
       const now = i === 0 && typeof r.current.temp === 'number'
         ? h('span', { class: 'weather-bar-now', style: `left: ${pct(r.current.temp)}%`, title: `Now ${round(r.current.temp)}°` })
         : null;
+      const amount = rainShown(d.rain, rainUnit);
+      const chance = d.precip != null && d.precip >= 10;
       return h('li', { class: 'weather-week-day' + (i === 0 ? ' is-today' : '') },
         h('span', { class: 'weather-week-name' }, dayName(d.date, i)),
         h('span', { class: 'weather-icon small is-' + ic, title: d.text }, icon(ic)),
         h('span', { class: 'sr-only' }, d.text),
-        h('span', { class: 'weather-week-precip' + rainChanceClass(d.precip) },
-          d.precip != null && d.precip >= 10 ? [icon('umbrella'), d.precip + '%'] : ''),
+        h('span', { class: 'weather-week-rain' },
+          chance || amount
+            ? h('span', { class: 'weather-week-precip' + rainChanceClass(d.precip) },
+              chance ? [icon('umbrella'), d.precip + '%'] : '')
+            : '',
+          amount ? h('span', { class: 'weather-week-amount' }, amount) : ''),
         h('span', { class: 'weather-week-lo', 'aria-label': 'Low ' + round(d.lo) + '°' }, round(d.lo) + '°'),
         h('span', { class: 'weather-bar', 'aria-hidden': 'true' },
           h('span', { class: 'weather-bar-fill', style: `left: ${bar.left}%; width: ${bar.width}%; background: linear-gradient(90deg, ${tempColor(d.lo, unit)}, ${tempColor(d.hi, unit)})` }),
@@ -108,9 +117,10 @@ function weekList(r, unit) {
 }
 
 function expandedLayout(r, unit) {
+  const rainUnit = r.units.rain || (unit === 'c' ? 'mm' : 'in');
   return h('div', { class: 'weather-expanded' },
-    hourlyStrip(r, localHourKey(r.location.timezone)),
-    weekList(r, unit));
+    hourlyStrip(r, localHourKey(r.location.timezone), rainUnit),
+    weekList(r, unit, rainUnit));
 }
 
 export default {
