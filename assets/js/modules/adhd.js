@@ -28,7 +28,7 @@ const TECHNIQUES = [
   {
     name: 'Stickies',
     href: 'shortcuts://run-shortcut?name=Open%20Stickies',
-    info: 'Name sections of the monitors with stickies to keep you focused',
+    info: 'Name sections of the monitors with stickies to keep you focused.\nOnly if a stickies exist: CTRL+OPT+CMD+S',
   },
 ];
 

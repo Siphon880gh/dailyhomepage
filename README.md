@@ -49,7 +49,7 @@ The card lists five links, each with its own (i) button right after the name. We
 - **Hand technique** (Google Sheet): "Maintains awareness of the tasks you can juggle."
 - **Mosaic Notes** (local app): "Laying it out on a board, categorized into columns and colors, may give you enough of a signal to choose and start a task."
 - **Music to help the brain tone in** (local player, playlists filtered to `ADHD-`): "Focus music tagged ADHD- (stationary or moving), for when sound is what gets the brain to tone in."
-- **Stickies** (Shortcuts): "Name sections of the monitors with stickies to keep you focused"
+- **Stickies** (Shortcuts): "Name sections of the monitors with stickies to keep you focused. Only if a stickies exist: CTRL+OPT+CMD+S"
 
 The (i) buttons are separate from the links, so clicking one doesn't open the link. Only one popover is open at a time; it closes on an outside click, Esc, or a second click on the same (i). The links are fixed in the code.
 

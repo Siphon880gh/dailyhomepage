@@ -1642,7 +1642,7 @@ check('ADHD Focus Techniques: popovers open with their text, one at a time, clos
     ['[data-module="adhd"] .adhd-row[data-technique="Hand technique"] .adhd-info', 'Maintains awareness of the tasks you can juggle.'],
     ['[data-module="adhd"] .adhd-row[data-technique="Mosaic Notes"] .adhd-info', 'categorized into columns and colors'],
     ['[data-module="adhd"] .adhd-row[data-technique="Music to help the brain tone in"] .adhd-info', 'Focus music tagged ADHD-'],
-    ['[data-module="adhd"] .adhd-row[data-technique="Stickies"] .adhd-info', 'Name sections of the monitors with stickies to keep you focused'],
+    ['[data-module="adhd"] .adhd-row[data-technique="Stickies"] .adhd-info', 'Only if a stickies exist: CTRL+OPT+CMD+S'],
   ];
   for (const [sel, text] of steps) {
     await p.evaluate(`document.querySelector(${JSON.stringify(sel)}).click(), true`);
