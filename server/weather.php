@@ -35,6 +35,7 @@ function weather_upcoming_hours($f, $count = 27)
             'code' => $f['hourly']['weather_code'][$i],
             'text' => weather_code_text($f['hourly']['weather_code'][$i]),
             'precip' => isset($f['hourly']['precipitation_probability'][$i]) ? $f['hourly']['precipitation_probability'][$i] : null,
+            'rain' => isset($f['hourly']['precipitation'][$i]) ? $f['hourly']['precipitation'][$i] : null,
         );
         if (count($out) >= $count) {
             break;
@@ -55,7 +56,7 @@ function weather_fetch($city, $unit)
         'longitude' => $loc['longitude'],
         'current' => 'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation',
         'daily' => 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,precipitation_hours,sunrise,sunset',
-        'hourly' => 'temperature_2m,weather_code,precipitation_probability',
+        'hourly' => 'temperature_2m,weather_code,precipitation_probability,precipitation',
         'timezone' => 'auto',
         'forecast_days' => 7, // compact card shows 3 days, the expanded view all 7
         'temperature_unit' => $unit === 'c' ? 'celsius' : 'fahrenheit',

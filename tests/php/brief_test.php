@@ -92,7 +92,7 @@ test('weather upcoming hours start at the current local hour and cross midnight'
     }
     $f = array(
         'current' => array('time' => '2026-12-08T22:45'),
-        'hourly' => array('time' => $times, 'temperature_2m' => $temps, 'weather_code' => array_fill(0, 48, 1), 'precipitation_probability' => array_fill(0, 48, 10)),
+        'hourly' => array('time' => $times, 'temperature_2m' => $temps, 'weather_code' => array_fill(0, 48, 1), 'precipitation_probability' => array_fill(0, 48, 10), 'precipitation' => array_fill(0, 48, 0.04)),
     );
     $h = weather_upcoming_hours($f, 5);
     eq(count($h), 5);
@@ -100,6 +100,7 @@ test('weather upcoming hours start at the current local hour and cross midnight'
     eq($h[2]['time'], '2026-12-09T00:00');
     eq($h[2]['hour'], 0);
     eq($h[0]['precip'], 10);
+    eq($h[0]['rain'], 0.04);
     eq($h[0]['text'], 'Mostly clear');
     eq(weather_upcoming_hours(array(), 5), array());
 });
