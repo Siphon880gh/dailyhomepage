@@ -890,6 +890,24 @@ li.note { align-items: flex-start; }
 .quiz-done-actions { display: flex; gap: 8px; }
 .quiz-done-actions .btn { flex: 1; }
 
+/* Keep the Flashcards title readable now that the header also holds a search icon. */
+.card[data-module='flashcards'] .card-head { flex-wrap: wrap; row-gap: 6px; }
+.card[data-module='flashcards'] .card-head h2 { min-width: max-content; }
+.card[data-module='flashcards'] .card-tools { margin-left: auto; }
+
+/* Card search: header icon opens a panel of front/back matches, then Quiz or Review. */
+.flash-search.settings-panel { margin: 0 0 12px; padding: 10px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; display: grid; gap: 8px; }
+.flash-search .input-icon { display: block; }
+.flash-search .input-icon > input { width: 100%; }
+.flash-search-status { margin: 0; }
+.flash-search-results { max-height: 240px; overflow: auto; }
+.flash-search-results[hidden], .flash-search-actions[hidden] { display: none; }
+.flash-search-hit { align-items: flex-start; }
+.flash-search-hit .card-a { white-space: pre-wrap; overflow-wrap: anywhere; }
+.flash-search-deck { flex: none; max-width: 38%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flash-search-actions { display: flex; gap: 8px; }
+.flash-search-actions .btn { flex: 1; }
+
 /* Manage a deck */
 .manage-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -4px 0 8px; }
 .manage-back { margin-left: -9px; }

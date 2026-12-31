@@ -3155,6 +3155,45 @@ check('Context menus: Status Trackers items show icons and Archive opens Move to
   return notes.join('; ');
 });
 
+// Flashcards: search icon opens a field; front/back matches can be quizzed or reviewed
+check('flashcards search: icon opens a field; matches on front or back can be quizzed or reviewed', async (p) => {
+  const fc = '[data-module="flashcards"]';
+  await p.waitFor(`document.querySelector('${fc}').dataset.state === 'ready'`);
+  await p.evaluate(`(async () => {
+    const decks = await window.dh.db.getAll('decks');
+    const deck = decks.find((d) => d.name !== 'Archived') || decks[0];
+    const now = Date.now();
+    const card = (id, front, back) => ({ id, deckId: deck.id, front, back, reps: 0, interval: 0, ease: 2.5, due: now, lapses: 0, lastReviewedAt: null, createdAt: now });
+    await window.dh.db.put('cards', card('smoke-search-front', 'SmokeSearchFrontToken', 'front-hit-answer'));
+    await window.dh.db.put('cards', card('smoke-search-back', 'back-hit-question', 'SmokeSearchBackToken'));
+    await window.dh.shell.refresh('flashcards');
+    return true;
+  })()`);
+  await p.waitFor(`!!document.querySelector('${fc} .flash-search-toggle')`);
+  if (await p.evaluate(`document.querySelector('${fc} .flash-search')?.hidden !== true`)) throw new Error('search panel should start closed');
+  await p.evaluate(`document.querySelector('${fc} .flash-search-toggle').click(), true`);
+  await p.waitFor(`document.querySelector('${fc} .flash-search') && !document.querySelector('${fc} .flash-search').hidden`);
+  await p.evaluate(`(() => { const i = document.querySelector('${fc} input[name="flash-search"]'); i.value = 'SmokeSearchFrontToken'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await p.waitFor(`document.querySelectorAll('${fc} .flash-search-hit').length === 1`);
+  const frontHit = await p.evaluate(`document.querySelector('${fc} .flash-search-hit .card-q')?.textContent`);
+  if (frontHit !== 'SmokeSearchFrontToken') throw new Error('front search missed: ' + frontHit);
+  await p.evaluate(`(() => { const i = document.querySelector('${fc} input[name="flash-search"]'); i.value = 'SmokeSearchBackToken'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await p.waitFor(`document.querySelector('${fc} .flash-search-hit .card-a')?.textContent === 'SmokeSearchBackToken'`);
+  await p.evaluate(`document.querySelector('${fc} .flash-search-quiz').click(), true`);
+  await p.waitFor(`!!document.querySelector('${fc} .show-answer, ${fc} .review-tile')`);
+  const quizTitle = await p.evaluate(`document.querySelector('${fc} .session-disclosure summary')?.textContent || ''`);
+  if (!/Quiz/.test(quizTitle)) throw new Error('quiz session title: ' + quizTitle);
+  await p.evaluate(`document.querySelector('${fc} .end-session').click(), true`);
+  await p.waitFor(`!!document.querySelector('${fc} .flash-search-review')`);
+  await p.evaluate(`document.querySelector('${fc} .flash-search-review').click(), true`);
+  await p.waitFor(`!!document.querySelector('${fc} .show-answer, ${fc} .review-tile')`);
+  const reviewTitle = await p.evaluate(`document.querySelector('${fc} .session-disclosure summary')?.textContent || ''`);
+  if (!/Review/.test(reviewTitle)) throw new Error('review session title: ' + reviewTitle);
+  await p.evaluate(`document.querySelector('${fc} .end-session').click(), true`);
+  await p.evaluate(`(async () => { await window.dh.db.delete('cards', 'smoke-search-front'); await window.dh.db.delete('cards', 'smoke-search-back'); await window.dh.shell.refresh('flashcards'); return true; })()`);
+  return true;
+});
+
 // @checks-end
 
 const p = await launch();

@@ -1,4 +1,4 @@
-// Flashcards: global weighted review, plus per-deck Review / Quiz me / Manage / Delete from the deck list.
+// Flashcards: global weighted review, card search, plus per-deck Review / Quiz me / Manage / Delete from the deck list.
 import { h, emptyState, field, icon, panelToggle, iconButton, button, openPopoverMenu } from '../dom.js';
 import { uid, timeUntil } from '../lib/util.js';
 import { review, dueCards, newCard } from '../lib/sm2.js';
@@ -7,6 +7,7 @@ import { initWeights, adjustWeights, toggleWeight, buildWeightedQueue } from '..
 import {
   normalizeReviewDisplay, displayModeLabel, removeCardFromQueue, tileBatchComplete, TILE_FACES, stepTileFace,
   deckDueQueue, quizQueue, scoreQuiz, allSessionTiles, dueNudge,
+  isQuizKind, searchCards, quizCards, searchReviewQueue,
 } from '../lib/flashcardReview.js';
 import { flashActionButton, appendFlashKeyChrome, syncFlashcardCardChrome, wireFlashcardKeys } from '../lib/flashcardKeys.js';
 import { ensureArchivedDeck, isArchivedDeck, visibleDecks } from '../lib/flashcardDecks.js';
@@ -39,10 +40,15 @@ const view = {
   // Tiles graded from the "Open all" modal that aren't in the current batch of 3; kept visible so they can be undone.
   heldGraded: [],
   // 'global' | 'deck' (one deck's due cards) | 'quiz' (whole deck, no scheduling changes)
+  // | 'search-quiz' | 'search-review' (cards that matched a front-or-back search)
   sessionKind: 'global',
   sessionDeckId: null,
+  sessionCardIds: null,
+  sessionQuery: '',
   quizStats: null,
   quizTotal: 0,
+  searchOpen: false,
+  searchQuery: '',
   // mode 'manage': edit one deck's cards
   manageDeckId: null,
   managePage: 0,
@@ -73,7 +79,7 @@ function reviewTile(card, decks, go, gradeCard, undoCard) {
       focus: `${sel} ${(dir > 0 ? next < TILE_FACES.length - 1 : next === 0) ? '.tile-next' : '.tile-prev'}`,
     });
   };
-  const doneLabel = view.sessionKind === 'quiz' ? 'Answered' : 'Reviewed';
+  const doneLabel = isQuizKind(view.sessionKind) ? 'Answered' : 'Reviewed';
   const body = saved
     ? h('div', { class: 'review-tile-done' }, icon('check'), h('span', {}, doneLabel),
       view.tileUndo?.[card.id] ? h('button', {
@@ -87,7 +93,7 @@ function reviewTile(card, decks, go, gradeCard, undoCard) {
       ? h('div', { class: 'tile-face tile-front' }, card.front)
       : face === 'back'
         ? h('div', { class: 'tile-face tile-back' }, card.back)
-        : Object.assign(gradeButtons((g) => gradeCard(card.id, g)), { className: 'grade-row tile-rate' + (view.sessionKind === 'quiz' ? ' grade-row-quiz' : '') });
+        : Object.assign(gradeButtons((g) => gradeCard(card.id, g)), { className: 'grade-row tile-rate' + (isQuizKind(view.sessionKind) ? ' grade-row-quiz' : '') });
 
   const chevron = (dir) => h('button', {
     type: 'button',
@@ -194,6 +200,8 @@ function sessionReset() {
     heldGraded: [],
     sessionKind: 'global',
     sessionDeckId: null,
+    sessionCardIds: null,
+    sessionQuery: '',
     quizStats: null,
     quizTotal: 0,
     manageDeckId: null,
@@ -209,6 +217,8 @@ function sessionDeckName(decks) {
 }
 
 function sessionTitle(decks) {
+  if (view.sessionKind === 'search-quiz') return view.sessionQuery ? 'Quiz · “' + view.sessionQuery + '”' : 'Search quiz';
+  if (view.sessionKind === 'search-review') return view.sessionQuery ? 'Review · “' + view.sessionQuery + '”' : 'Search review';
   if (view.sessionKind === 'quiz') return sessionDeckName(decks) + ' quiz';
   if (view.sessionKind === 'deck') return sessionDeckName(decks) + ' review';
   return 'Global review';
@@ -218,7 +228,7 @@ function sessionTitle(decks) {
 function sessionDisclosure(decks, suffix = '') {
   const elapsed = view.sessionStartedAt ? duration(Date.now() - view.sessionStartedAt) : null;
   const row = (label, val) => h('div', { class: 'session-info-row' }, h('span', {}, label), h('span', { class: 'session-info-val' }, String(val)));
-  const rows = view.sessionKind === 'quiz'
+  const rows = isQuizKind(view.sessionKind)
     ? [row('Got it', view.quizStats?.got || 0), row('Missed', view.quizStats?.missed || 0), row('Cards remaining', view.queue.length)]
     : [row('Reviewed this session', view.reviewedCount || 0), row('Cards remaining', view.queue.length)];
   return h('details', { class: 'disclosure session-disclosure' },
@@ -229,7 +239,7 @@ function sessionDisclosure(decks, suffix = '') {
 // Rating buttons. A quiz only asks "did you know it?" and never changes scheduling.
 function gradeButtons(onGrade) {
   const b = (label, key, g, cls) => flashActionButton(label, key, () => onGrade(g), cls, null);
-  if (view.sessionKind === 'quiz') {
+  if (isQuizKind(view.sessionKind)) {
     return h('div', { class: 'grade-row grade-row-quiz', role: 'group', 'aria-label': 'Did you know it?' },
       b('Missed', '1', 'again', 'btn grade grade-again'),
       b('Got it', '2', 'good', 'btn primary grade grade-good'));
@@ -484,6 +494,65 @@ function renderManage(el, ctx, deck, deckCards, decks, now, go, deleteDeck) {
   if (view.focus) { focusLater(el, view.focus); view.focus = null; }
 }
 
+function searchStatusText(query, count) {
+  const q = String(query ?? '').trim();
+  if (!q) return 'Type a word from the front or back of a card.';
+  if (!count) return 'No cards match “' + q + '”.';
+  return count + (count === 1 ? ' card matches' : ' cards match');
+}
+
+// Search panel: live matches on front or back, then Quiz or Review those cards.
+function buildSearchPanel(cards, decks, startReview) {
+  const panel = h('div', { class: 'settings-panel flash-search', hidden: !view.searchOpen });
+  const input = h('input', {
+    type: 'search', name: 'flash-search',
+    placeholder: 'Search front or back', value: view.searchQuery,
+    'aria-label': 'Search cards by front or back',
+  });
+  const status = h('p', { class: 'meta flash-search-status', role: 'status' });
+  const results = h('ul', { class: 'list flash-search-results' });
+  const startMatches = (kind) => {
+    const ids = searchCards(cards, view.searchQuery).map((c) => c.id);
+    if (!ids.length) return;
+    startReview(kind, null, ids, view.searchQuery.trim());
+  };
+  const quizBtn = button('Quiz', () => startMatches('search-quiz'), 'btn small primary flash-search-quiz', 'book');
+  const reviewBtn = button('Review', () => startMatches('search-review'), 'btn small flash-search-review', 'play');
+  const actions = h('div', { class: 'flash-search-actions' }, quizBtn, reviewBtn);
+
+  const draw = (toggle) => {
+    const matches = searchCards(cards, view.searchQuery);
+    status.textContent = searchStatusText(view.searchQuery, matches.length);
+    results.replaceChildren(...matches.map((c) => {
+      const deck = decks.find((d) => d.id === c.deckId);
+      return h('li', { class: 'flash-search-hit' },
+        h('div', { class: 'grow' },
+          h('div', { class: 'card-q' }, c.front),
+          h('div', { class: 'meta card-a' }, c.back)),
+        h('span', { class: 'meta flash-search-deck' }, deck ? deck.name : '–'));
+    }));
+    results.hidden = !matches.length;
+    const canStart = matches.length > 0;
+    quizBtn.disabled = !canStart;
+    reviewBtn.disabled = !canStart;
+    actions.hidden = !view.searchQuery.trim();
+    if (toggle) toggle.classList.toggle('has-dot', !!view.searchQuery.trim());
+  };
+
+  input.addEventListener('input', () => {
+    view.searchQuery = input.value;
+    draw(panel._searchToggle);
+  });
+  panel.append(
+    h('div', { class: 'input-icon' }, icon('search'), input),
+    status,
+    results,
+    actions,
+  );
+  panel._drawSearch = draw;
+  return panel;
+}
+
 export default {
   id: 'flashcards',
   title: 'Flashcards',
@@ -528,14 +597,17 @@ export default {
     const badge = h('span', { class: 'pill due-badge' + (due.length ? ' has-due' : ''), id: 'due-count', dataset: { count: String(due.length) } },
       due.length ? due.length + ' due' : 'All done');
 
-    // kind: 'global' | 'deck' | 'quiz'. All three follow the "Start global review" layout setting.
-    const startReview = (kind = 'global', deckId = null) => {
+    // kind: 'global' | 'deck' | 'quiz' | 'search-quiz' | 'search-review'.
+    // All of them follow the "Start global review" layout setting.
+    const startReview = (kind = 'global', deckId = null, cardIds = null, query = '') => {
       const display = view.displayPref;
       go({
         mode: 'review',
         sessionKind: kind,
         sessionDeckId: deckId,
-        quizStats: kind === 'quiz' ? { got: 0, missed: 0 } : null,
+        sessionCardIds: cardIds,
+        sessionQuery: query,
+        quizStats: isQuizKind(kind) ? { got: 0, missed: 0 } : null,
         revealed: false,
         tileFaceById: {},
         activeTileId: null,
@@ -556,8 +628,10 @@ export default {
     if (view.mode === 'review') {
       if (!view.queue) {
         view.queue = view.sessionKind === 'quiz' ? quizQueue(cards, view.sessionDeckId)
-          : view.sessionKind === 'deck' ? deckDueQueue(allDue, view.sessionDeckId)
-            : buildWeightedQueue(due, activeDecks, weights);
+          : view.sessionKind === 'search-quiz' ? quizCards(cards, view.sessionCardIds)
+            : view.sessionKind === 'deck' ? deckDueQueue(allDue, view.sessionDeckId)
+              : view.sessionKind === 'search-review' ? searchReviewQueue(cards, view.sessionCardIds)
+                : buildWeightedQueue(due, activeDecks, weights);
         view.quizTotal = view.queue.length;
         view.sessionStartedAt = view.sessionStartedAt || Date.now();
         if (!view.sessionDisplay) view.sessionDisplay = view.displayPref;
@@ -581,19 +655,22 @@ export default {
           onEndSession: () => go(sessionReset()),
           shortcutsBlocked: () => view.displayMenuOpen,
         });
-        if (view.sessionKind === 'quiz') {
+        if (isQuizKind(view.sessionKind)) {
           const st = view.quizStats || { got: 0, missed: 0 };
           const deckId = view.sessionDeckId;
+          const quizAgain = () => view.sessionKind === 'search-quiz'
+            ? startReview('search-quiz', null, view.sessionCardIds, view.sessionQuery)
+            : startReview('quiz', deckId);
           el.append(
-            emptyState(view.quizTotal ? `You got ${st.got} of ${view.quizTotal}` : 'This deck has no cards to quiz.', 'party'),
+            emptyState(view.quizTotal ? `You got ${st.got} of ${view.quizTotal}` : (view.sessionKind === 'search-quiz' ? 'No matching cards to quiz.' : 'This deck has no cards to quiz.'), 'party'),
             h('div', { class: 'review-cta quiz-done-actions' },
-              h('button', { type: 'button', class: 'btn small primary', onclick: () => startReview('quiz', deckId) }, icon('refresh'), 'Quiz again'),
+              h('button', { type: 'button', class: 'btn small primary', onclick: quizAgain }, icon('refresh'), 'Quiz again'),
               h('button', { type: 'button', class: 'btn small', onclick: () => go(sessionReset()) }, 'Done')));
           appendFlashKeyChrome(el);
           return;
         }
         el.append(
-          emptyState(view.sessionKind === 'deck' ? sessionDeckName(decks) + ': all caught up!' : 'All caught up!', 'party'),
+          emptyState(view.sessionKind === 'search-review' ? 'Search review complete!' : view.sessionKind === 'deck' ? sessionDeckName(decks) + ': all caught up!' : 'All caught up!', 'party'),
           h('details', { class: 'disclosure session-disclosure session-done' },
             h('summary', {}, 'Session complete'),
             h('div', { class: 'session-info-body' },
@@ -631,7 +708,7 @@ export default {
         const inBatch = !!view.tileBatchCards?.some((c) => c.id === cardId);
         view.savingIds = { ...view.savingIds, [cardId]: true };
         try {
-          if (view.sessionKind === 'quiz') view.quizStats = scoreQuiz(view.quizStats, g);
+          if (isQuizKind(view.sessionKind)) view.quizStats = scoreQuiz(view.quizStats, g);
           else await ctx.db.put('cards', review(card, g, Date.now()));
           view.queue = removeCardFromQueue(view.queue, cardId);
           view.tileSaved = { ...view.tileSaved, [cardId]: true };
@@ -659,7 +736,7 @@ export default {
         view.savingIds = { ...view.savingIds, [cardId]: true };
         try {
           const restored = { ...snap.card };
-          if (view.sessionKind === 'quiz') view.quizStats = snap.quizStats ? { ...snap.quizStats } : { got: 0, missed: 0 };
+          if (isQuizKind(view.sessionKind)) view.quizStats = snap.quizStats ? { ...snap.quizStats } : { got: 0, missed: 0 };
           else await ctx.db.put('cards', restored);
           view.queue = insertRestoredCard(view.queue, restored, snap.laterIds);
           if (view.tileBatchCards) view.tileBatchCards = view.tileBatchCards.map((c) => (c.id === cardId ? restored : c));
@@ -718,13 +795,13 @@ export default {
         renderTileReview(el, ctx, decks, go, gradeCard, endSession, undoCard);
         if (!view.queue.length) {
           // Every card is graded: show the result under the faded tiles, which keep their Undo buttons.
-          if (view.sessionKind === 'quiz') {
+          if (isQuizKind(view.sessionKind)) {
             const st = view.quizStats || { got: 0, missed: 0 };
             el.append(h('p', { class: 'tiles-session-done', role: 'status' }, icon('party'),
-              view.quizTotal ? `You got ${st.got} of ${view.quizTotal}` : 'This deck has no cards to quiz.'));
+              view.quizTotal ? `You got ${st.got} of ${view.quizTotal}` : (view.sessionKind === 'search-quiz' ? 'No matching cards to quiz.' : 'This deck has no cards to quiz.')));
           } else {
             el.append(h('p', { class: 'tiles-session-done', role: 'status' }, icon('party'),
-              (view.sessionKind === 'deck' ? sessionDeckName(decks) + ': all caught up!' : 'All caught up!')
+              (view.sessionKind === 'search-review' ? 'Search review complete!' : view.sessionKind === 'deck' ? sessionDeckName(decks) + ': all caught up!' : 'All caught up!')
               + ' Reviewed this session: ' + (view.reviewedCount || 0) + '.'));
           }
         }
@@ -737,7 +814,7 @@ export default {
       const card = view.queue[0] ?? null;
       const deck = decks.find(d => d.id === card.deckId);
       const grade = async g => {
-        if (view.sessionKind === 'quiz') view.quizStats = scoreQuiz(view.quizStats, g);
+        if (isQuizKind(view.sessionKind)) view.quizStats = scoreQuiz(view.quizStats, g);
         else await ctx.db.put('cards', review(card, g, Date.now()));
         view.queue = view.queue.slice(1);
         view.reviewedCount = (view.reviewedCount || 0) + 1;
@@ -851,9 +928,21 @@ export default {
       h('p', { class: 'weight-hint' }, 'Drag to set how often each deck appears in global review:'),
       slidersBody);
 
-    ctx.setTools(badge,
+    const canSearch = cards.length > 0 && listedDecks.length > 0;
+    const searchPanel = canSearch ? buildSearchPanel(cards, decks, startReview) : null;
+    const searchBtn = searchPanel
+      ? panelToggle('search', view.searchQuery.trim() ? 'Search cards (on)' : 'Search cards', searchPanel,
+        (open) => { view.searchOpen = open; },
+        'flash-search-toggle' + (view.searchQuery.trim() ? ' has-dot' : ''))
+      : null;
+    if (searchPanel) {
+      searchPanel._searchToggle = searchBtn;
+      searchPanel._drawSearch(searchBtn);
+    }
+
+    ctx.setTools(...[badge, searchBtn,
       panelToggle('sliders', 'Review weights', weightsPanel),
-      panelToggle('plus', 'New deck', addDeckForm));
+      panelToggle('plus', 'New deck', addDeckForm)].filter(Boolean));
 
     syncFlashcardCardChrome(el, false);
     wireFlashcardKeys(el, {
@@ -876,6 +965,7 @@ export default {
     el.append(
       addDeckForm,
       weightsPanel,
+      ...(searchPanel ? [searchPanel] : []),
       renderReviewDisplayCta(el, ctx, due, () => startReview(), view.displayPref, go)
         ?? (() => {
           const nextDueAt = cards.filter((c) => c.deckId !== archived.id).reduce((min, c) => (c.due ?? 0) > now ? Math.min(min, c.due) : min, Infinity);

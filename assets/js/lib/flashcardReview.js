@@ -38,8 +38,36 @@ export function stepTileFace(face, dir) {
   return Math.max(0, Math.min(TILE_FACES.length - 1, i + dir));
 }
 
-/** Session kinds: global weighted review, one deck's due cards, or a quiz over a whole deck. */
-export const SESSION_KINDS = ['global', 'deck', 'quiz'];
+/** Session kinds: global weighted review, one deck's due cards, a quiz over a whole deck,
+ * or a quiz / review over cards that matched a front-or-back search. */
+export const SESSION_KINDS = ['global', 'deck', 'quiz', 'search-quiz', 'search-review'];
+
+export function isQuizKind(kind) {
+  return kind === 'quiz' || kind === 'search-quiz';
+}
+
+/** Cards whose front or back contains the query (case-insensitive). Empty query matches nothing. */
+export function searchCards(cards, query) {
+  const q = String(query ?? '').trim().toLowerCase();
+  if (!q) return [];
+  return (cards || []).filter((c) =>
+    String(c.front ?? '').toLowerCase().includes(q) || String(c.back ?? '').toLowerCase().includes(q));
+}
+
+export function cardsByIds(cards, ids) {
+  const want = new Set(ids || []);
+  return (cards || []).filter((c) => want.has(c.id));
+}
+
+/** Matching cards for a search quiz, shuffled. Quizzes don't touch scheduling. */
+export function quizCards(cards, ids, rand = Math.random) {
+  return shuffled(cardsByIds(cards, ids), rand);
+}
+
+/** Matching cards for a search review, most overdue first. Includes cards that are not due yet. */
+export function searchReviewQueue(cards, ids) {
+  return cardsByIds(cards, ids).sort((a, b) => (a.due ?? 0) - (b.due ?? 0));
+}
 
 /** One deck's due cards, most overdue first. */
 export function deckDueQueue(dueList, deckId) {

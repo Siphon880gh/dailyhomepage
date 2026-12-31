@@ -18,7 +18,7 @@ By Weng (Weng Fei Fung)
 | **Quick Links** | Every link opens in a new tab, including internal app links (relative paths, localhost, same host). Links have optional groups. The sliders button opens options: **List** or **Cards**, where each link is a card. Click a group heading to collapse or expand it. The grip button turns on rearranging: arrows move a section, or a link within its section. The view, collapsed groups, link order, and section order are saved. |
 | **Notes** | Quick capture where the first line is the title and `#tags` are picked up automatically. Edit, pin, give a note a folder and tags, search, and filter by folder or tag. |
 | **ADHD Focus Techniques** | Placed right after Notes. Four technique links (Interval hacking, Hand technique, Mosaic Notes, Music to help the brain tone in) that open in a new tab, each with an (i) button right after its name that explains it. The (i) next to the title explains why to keep coming back. See [ADHD Focus Techniques](#adhd-focus-techniques) below. |
-| **Flashcards** | Decks and cards with **SM-2** spaced repetition (Again / Hard / Good / Easy), a due badge, a review session, and a "Nothing due" state. |
+| **Flashcards** | Decks and cards with **SM-2** spaced repetition (Again / Hard / Good / Easy), a due badge, a review session, and a "Nothing due" state. The search icon opens a field that finds cards whose front or back contains a word; **Quiz** or **Review** then runs on those matches. |
 | **Weather** | Current conditions plus a 3-day forecast (7 days when expanded to full row) from [Open-Meteo](https://open-meteo.com/) (no key needed). City and °F/°C are configurable. |
 | **Stocks** | Watchlist showing today's price vs yesterday's close and the change, from [Finnhub](https://finnhub.io/) (free key). |
 | **News** | Top 10 headlines from Google News RSS, or headlines for a topic you set (no key needed). Each story has a uniform square thumbnail on the left: the article's image (found by the server from the article's `og:image`, cached per article for 24h) or, when none is found, the publisher's favicon in a neutral tile. Hovering a real image shows a larger 16:9 preview next to it (not on touch devices). |
@@ -85,6 +85,8 @@ The top bar groups three compact controls on the right: a **Line legend** button
 ### Flashcards: Open all tiles
 
 **Archived cards.** Archived is a fixed, muted deck at the top of the deck list, hidden when empty. Its cards are excluded from global review and the due badge; you can still review or quiz them from its menu. In **Manage cards**, use the folder button beside a card to **Move to deck**, including Archived. Moving preserves review progress and schedule. Flashcards has no built-in Default deck.
+
+**Search cards.** The search icon in the Flashcards header opens a field. Typing a word lists every card whose front or back contains it, with the deck name. **Quiz** quizzes those matches (Missed / Got it, no schedule change). **Review** reviews those matches with the usual ratings. Both follow the current review layout (1 by 1, or 3 tiles).
 
 ![All tiles modal](docs/screenshots/flashcards-all.png)
 
@@ -218,7 +220,7 @@ Until then, the app falls back to tracking clicks on links in Status Trackers pl
 - **Search:** the search box is focused when the page loads. Type and press Enter.
 - **Status Trackers:** use **+** to add a URL, app link or reminder, a name, an optional interval (number + hours/days/weeks/months; blank = no reminder) and a category. Open a site from its link, or press **Visited** after you've been there.
 - **Notes:** type in the quick box and press ⌘↵ or **Add note**. Click a `#tag` chip or pick a folder to filter, and use ☆ to pin a note.
-- **Flashcards:** **Review N due** starts a session. In the tiles layout, **Open all (N)** shows every tile in a modal. Use **Show answer**, then grade the card. Click a deck to add or remove cards. **+ Deck** creates a deck.
+- **Flashcards:** **Review N due** starts a session. In the tiles layout, **Open all (N)** shows every tile in a modal. Use **Show answer**, then grade the card. Click a deck to add or remove cards. **+ Deck** creates a deck. The search icon finds cards by a word on the front or back, then **Quiz** or **Review** those matches.
 - **Weather / Stocks / News:** use ⚙ to change the city and unit, the watchlist symbols, or the news topic.
 - **Learning:** enter a topic and minutes, then press **Log**. Older days are under **Show older days**; app names open the app.
 - **Habits:** opens to this week (Monday–Sunday). Each bubble shows its weekday and date. Use the chevrons to browse past weeks and return toward this week, or **Back to this week** to jump home. Tick today's box or click a past date to check in. One completion covers the habit's whole interval, including intervals that cross weeks. Green means done, amber means the current interval is due, and a missed interval turns brick red after its last day ends. Future dates and dates before the habit started are inactive. Use **Edit** to rename a habit, change its interval, or delete it.

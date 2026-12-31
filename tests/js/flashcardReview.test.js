@@ -50,6 +50,24 @@ test('stepTileFace clamps between front and rate', async () => {
   assert.equal(stepTileFace(undefined, 1), 1);
 });
 
+test('searchCards matches front or back, ignoring case; empty query matches nothing', async () => {
+  const { searchCards, quizCards, searchReviewQueue, isQuizKind } = await import('../../assets/js/lib/flashcardReview.js');
+  const cards = [
+    { id: 'a', deckId: 'd1', front: 'Mac Dock autohide', back: 'CMD+OPT+D', due: 30 },
+    { id: 'b', deckId: 'd2', front: 'Pharmacy', back: 'Preveon Specialty', due: 10 },
+    { id: 'c', deckId: 'd1', front: 'Trash night', back: 'Monday dock', due: 20 },
+  ];
+  assert.deepEqual(searchCards(cards, 'dock').map((c) => c.id), ['a', 'c']);
+  assert.deepEqual(searchCards(cards, 'PREVEON').map((c) => c.id), ['b']);
+  assert.deepEqual(searchCards(cards, '  '), []);
+  assert.deepEqual(searchCards(cards, 'missing'), []);
+  assert.equal(isQuizKind('quiz'), true);
+  assert.equal(isQuizKind('search-quiz'), true);
+  assert.equal(isQuizKind('search-review'), false);
+  assert.deepEqual(quizCards(cards, ['c', 'a'], () => 0).map((c) => c.id).sort(), ['a', 'c']);
+  assert.deepEqual(searchReviewQueue(cards, ['a', 'c']).map((c) => c.id), ['c', 'a']);
+});
+
 test('deck queues and quiz scoring', async () => {
   const { deckDueQueue, shuffled, quizQueue, scoreQuiz } = await import('../../assets/js/lib/flashcardReview.js');
   const cards = [
