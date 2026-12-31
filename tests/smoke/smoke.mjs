@@ -47,6 +47,56 @@ check('hide a module via Customize, persists across reload, reset restores', asy
 
 // E3.M1: Google search
 check('search form present', async (p) => p.evaluate(`!!document.querySelector('[data-module="search"] form#search-form input[name="q"]')`));
+check('Google search is branded and module mode persists', async (p) => {
+  await p.evaluate(`localStorage.removeItem('dh.searchMode')`);
+  await p.reload();
+  await p.waitFor(`!!document.querySelector('#search-form .search-combo')`);
+  const google = await p.evaluate(`(() => {
+    const form = document.querySelector('#search-form');
+    const input = form.querySelector('input[name="q"]');
+    return {
+      mode: form.dataset.mode,
+      placeholder: input.placeholder,
+      googleMark: !!form.querySelector('.search-google-g'),
+      sep: !!form.querySelector('.search-combo-sep'),
+      submit: form.querySelector('.search-submit')?.getAttribute('aria-label'),
+    };
+  })()`);
+  if (google.mode !== 'google' || google.placeholder !== 'Search Google' || !google.googleMark || !google.sep || google.submit !== 'Search Google') {
+    throw new Error('google mode: ' + JSON.stringify(google));
+  }
+  await p.evaluate(`document.querySelector('#search-form .search-mode').click(), true`);
+  await p.waitFor(`!!document.querySelector('.popover-menu')`);
+  await p.evaluate(`[...document.querySelectorAll('.popover-menu-item')].find((b) => b.textContent.includes('Modules')).click(), true`);
+  await p.waitFor(`document.querySelector('#search-form')?.dataset.mode === 'modules'`);
+  const modules = await p.evaluate(`(() => {
+    const form = document.querySelector('#search-form');
+    return { mode: form.dataset.mode, placeholder: form.querySelector('input[name="q"]').placeholder, stored: localStorage.getItem('dh.searchMode') };
+  })()`);
+  if (modules.mode !== 'modules' || modules.placeholder !== 'Find a module' || modules.stored !== 'modules') {
+    throw new Error('modules mode: ' + JSON.stringify(modules));
+  }
+  await p.reload();
+  await p.waitFor(`document.querySelector('#search-form')?.dataset.mode === 'modules'`);
+  const restored = await p.evaluate(`document.querySelector('#search-form input[name="q"]').placeholder`);
+  if (restored !== 'Find a module') throw new Error('mode did not persist: ' + restored);
+  await p.evaluate(`(() => {
+    const input = document.querySelector('#search-form input[name="q"]');
+    input.value = 'weather';
+    document.querySelector('#search-form').requestSubmit();
+    return true;
+  })()`);
+  await p.waitFor(`document.querySelector('[data-module="weather"]')?.classList.contains('is-search-hit')`);
+  const hit = await p.evaluate(`(() => {
+    const card = document.querySelector('[data-module="weather"]');
+    const r = card.getBoundingClientRect();
+    return { hit: card.classList.contains('is-search-hit'), top: r.top, bottom: r.bottom, vh: window.innerHeight };
+  })()`);
+  if (!hit.hit || hit.bottom < 0 || hit.top > hit.vh) throw new Error('module search did not land on Weather: ' + JSON.stringify(hit));
+  await p.evaluate(`localStorage.setItem('dh.searchMode', 'google')`);
+  await p.reload();
+  return true;
+});
 
 // E3.M2: links
 check('seeded internal and external links render', async (p) => {
