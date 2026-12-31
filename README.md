@@ -90,7 +90,7 @@ The top bar groups three compact controls on the right: a **Line legend** button
 
 ![All tiles modal](docs/screenshots/flashcards-all.png)
 
-The review layout can be set to **3 at a time — tiles** (the menu next to **Start global review**). When a tile session has more than 3 tiles, an **Open all (N)** button appears next to the session summary, where N is every tile in the session. It opens a modal with all of them in a scrollable grid. The modal uses the same tiles as the card: the side chevrons step Front → Back → Rate, and grading a tile there grades it in the session. Close it with the × button, Esc, or a click on the backdrop. Focus moves into the modal when it opens, stays inside it, and returns to **Open all** when it closes; the page behind doesn't scroll. With 3 or fewer tiles the button is hidden, since the card already shows them all.
+The review layout can be set to **3 at a time — tiles** (the menu next to **Start global review**). When a tile session has more than 3 tiles, an **Open all (N)** button appears next to the session summary, where N is every tile in the session. It opens a modal with all of them in a scrollable grid. The modal uses the same tiles as the card: the side chevrons step Front → Back → Rate, the Front, Back, and Rate labels jump to that side, and grading a tile there grades it in the session. Close it with the × button, Esc, or a click on the backdrop. Focus moves into the modal when it opens, stays inside it, and returns to **Open all** when it closes; the page behind doesn't scroll. With 3 or fewer tiles the button is hidden, since the card already shows them all.
 
 ## Setup
 

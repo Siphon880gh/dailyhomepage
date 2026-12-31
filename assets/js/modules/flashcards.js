@@ -60,8 +60,8 @@ const view = {
 
 const FACE_LABELS = { front: 'Front', back: 'Back', rate: 'Rate' };
 
-// One review tile (front → back → rate, stepped with the side chevrons). Shared by the 3-tile
-// review view and the "Open all" modal.
+// One review tile (front → back → rate, stepped with the side chevrons or the Front / Back / Rate labels).
+// Shared by the 3-tile review view and the "Open all" modal.
 function reviewTile(card, decks, go, gradeCard, undoCard) {
   const deck = decks.find((d) => d.id === card.deckId);
   const saved = !!view.tileSaved[card.id];
@@ -77,6 +77,13 @@ function reviewTile(card, decks, go, gradeCard, undoCard) {
       activeTileId: card.id,
       // Keep focus on the chevron that was used; at either end it disables, so hand focus to the other one.
       focus: `${sel} ${(dir > 0 ? next < TILE_FACES.length - 1 : next === 0) ? '.tile-next' : '.tile-prev'}`,
+    });
+  };
+  const showFace = (i) => {
+    go({
+      tileFaceById: { ...view.tileFaceById, [card.id]: i },
+      activeTileId: card.id,
+      focus: `${sel} .tile-step[data-face="${TILE_FACES[i]}"]`,
     });
   };
   const doneLabel = isQuizKind(view.sessionKind) ? 'Answered' : 'Reviewed';
@@ -114,8 +121,19 @@ function reviewTile(card, decks, go, gradeCard, undoCard) {
   h('div', { class: 'tile-main' },
     h('div', { class: 'tile-head' },
       h('span', { class: 'tile-deck' }, deck ? deck.name : '–'),
-      saved ? null : h('span', { class: 'tile-steps', 'aria-label': 'Side ' + (faceIdx + 1) + ' of 3: ' + FACE_LABELS[face] },
-        ...TILE_FACES.map((f, i) => h('span', { class: 'tile-step' + (i === faceIdx ? ' is-current' : '') }, FACE_LABELS[f])))),
+      saved ? null : h('span', { class: 'tile-steps', role: 'group', 'aria-label': 'Side ' + (faceIdx + 1) + ' of 3: ' + FACE_LABELS[face] },
+        ...TILE_FACES.map((f, i) => h('button', {
+          type: 'button',
+          class: 'tile-step' + (i === faceIdx ? ' is-current' : ''),
+          dataset: { face: f },
+          'aria-current': i === faceIdx ? 'true' : null,
+          'aria-label': 'Show ' + FACE_LABELS[f].toLowerCase(),
+          onclick: (e) => {
+            e.stopPropagation();
+            if (i === faceIdx) { view.activeTileId = card.id; return; }
+            showFace(i);
+          },
+        }, FACE_LABELS[f])))),
     body,
     saving ? h('p', { class: 'meta' }, 'Saving…') : null),
   chevron(1));
