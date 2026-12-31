@@ -25,6 +25,11 @@ const TECHNIQUES = [
     href: 'http://localhost:8888/weng/app/yt/?filter=ADHD-',
     info: 'Focus music tagged ADHD- (stationary or moving), for when sound is what gets the brain to tone in.',
   },
+  {
+    name: 'Stickies',
+    href: 'shortcuts://run-shortcut?name=Open%20Stickies',
+    info: 'Name sections of the monitors with stickies to keep you focused',
+  },
 ];
 
 export default {
@@ -34,11 +39,15 @@ export default {
   insertAfter: 'notes',
   headerInfo: { label: 'About ADHD Focus Techniques', text: HEADER_INFO },
   render(el) {
-    el.replaceChildren(h('ul', { class: 'list adhd-list' }, TECHNIQUES.map((t) =>
-      h('li', { class: 'adhd-row', dataset: { technique: t.name } },
+    el.replaceChildren(h('ul', { class: 'list adhd-list' }, TECHNIQUES.map((t) => {
+      const appLink = !/^https?:/i.test(t.href);
+      return h('li', { class: 'adhd-row', dataset: { technique: t.name } },
         h('span', { class: 'adhd-item' },
-          h('a', { class: 'link-label', href: t.href, target: '_blank', rel: 'noopener' },
-            h('span', {}, t.name), icon('external', 'link-ext')),
-          infoButton('About ' + t.name, t.info, 'adhd-info', 'adhd-popover'))))));
+          h('a', {
+            class: 'link-label', href: t.href,
+            ...(appLink ? {} : { target: '_blank', rel: 'noopener' }),
+          }, h('span', {}, t.name), icon('external', 'link-ext')),
+          infoButton('About ' + t.name, t.info, 'adhd-info', 'adhd-popover')));
+    })));
   },
 };

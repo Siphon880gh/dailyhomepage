@@ -1581,7 +1581,7 @@ check('Habits show dated weeks, missed intervals, and backfilled history', async
   return true;
 });
 
-check('ADHD Focus Techniques: card right after Notes, header (i) and 4 links with (i) buttons', async (p) => {
+check('ADHD Focus Techniques: card right after Notes, header (i) and 5 links with (i) buttons', async (p) => {
   await p.waitFor(`document.querySelector('[data-module="adhd"]')?.dataset.state === 'ready'`);
   const r = await p.evaluate(`(() => {
     const cards = [...document.querySelectorAll('#grid > [data-module]')].map((c) => c.dataset.module);
@@ -1601,14 +1601,18 @@ check('ADHD Focus Techniques: card right after Notes, header (i) and 4 links wit
   if (r.title !== 'ADHD Focus Techniques' || r.afterNotes !== 'adhd') throw new Error('placement/title: ' + JSON.stringify(r));
   if (!r.headInfo || r.headInfo.expanded !== 'false' || !r.headInfo.afterTitle || !r.headInfo.label) throw new Error('header info: ' + JSON.stringify(r.headInfo));
   const want = [
-    ['Interval hacking', 'https://docs.google.com/spreadsheets/d/12kDsyiiyeEgl7t87sRy1TkOd4XH4cRa-/edit?gid=409693151#gid=409693151'],
-    ['Hand technique', 'https://docs.google.com/spreadsheets/d/12kDsyiiyeEgl7t87sRy1TkOd4XH4cRa-/edit?gid=323761575#gid=323761575'],
-    ['Mosaic Notes', 'http://localhost:8888/weng/app/mosaic-notes/'],
-    ['Music to help the brain tone in', 'http://localhost:8888/weng/app/yt/?filter=ADHD-'],
+    ['Interval hacking', 'https://docs.google.com/spreadsheets/d/12kDsyiiyeEgl7t87sRy1TkOd4XH4cRa-/edit?gid=409693151#gid=409693151', true],
+    ['Hand technique', 'https://docs.google.com/spreadsheets/d/12kDsyiiyeEgl7t87sRy1TkOd4XH4cRa-/edit?gid=323761575#gid=323761575', true],
+    ['Mosaic Notes', 'http://localhost:8888/weng/app/mosaic-notes/', true],
+    ['Music to help the brain tone in', 'http://localhost:8888/weng/app/yt/?filter=ADHD-', true],
+    ['Stickies', 'shortcuts://run-shortcut?name=Open%20Stickies', false],
   ];
-  if (r.rows.length !== 4) throw new Error('rows: ' + r.rows.length);
+  if (r.rows.length !== 5) throw new Error('rows: ' + r.rows.length);
   r.rows.forEach((row, i) => {
-    if (row.name !== want[i][0] || row.href !== want[i][1] || row.target !== '_blank' || !/\bnoopener\b/.test(row.rel || '')) throw new Error('link ' + i + ': ' + JSON.stringify(row));
+    if (row.name !== want[i][0] || row.href !== want[i][1]) throw new Error('link ' + i + ': ' + JSON.stringify(row));
+    if (want[i][2]) {
+      if (row.target !== '_blank' || !/\bnoopener\b/.test(row.rel || '')) throw new Error('link ' + i + ': ' + JSON.stringify(row));
+    } else if (row.target) throw new Error('app link should not open a new tab: ' + JSON.stringify(row));
     if (!row.info || row.info[0] !== 'About ' + want[i][0] || row.info[1] !== 'false') throw new Error('info ' + i + ': ' + JSON.stringify(row));
   });
   // Each (i) is a separate button right after its link text, on the same line (not at the row end).
@@ -1638,6 +1642,7 @@ check('ADHD Focus Techniques: popovers open with their text, one at a time, clos
     ['[data-module="adhd"] .adhd-row[data-technique="Hand technique"] .adhd-info', 'Maintains awareness of the tasks you can juggle.'],
     ['[data-module="adhd"] .adhd-row[data-technique="Mosaic Notes"] .adhd-info', 'categorized into columns and colors'],
     ['[data-module="adhd"] .adhd-row[data-technique="Music to help the brain tone in"] .adhd-info', 'Focus music tagged ADHD-'],
+    ['[data-module="adhd"] .adhd-row[data-technique="Stickies"] .adhd-info', 'Name sections of the monitors with stickies to keep you focused'],
   ];
   for (const [sel, text] of steps) {
     await p.evaluate(`document.querySelector(${JSON.stringify(sel)}).click(), true`);
