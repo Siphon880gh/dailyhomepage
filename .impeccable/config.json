@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "assets/css/app.css"
+        ],
+        "createdAt": "2026-12-16T11:50:48.133Z",
+        "reason": "Agent: calendar event chips use a left color rail to show which calendar an event belongs to; that is event identity, not a decorative card accent"
+      }
+    ]
+  }
+}
